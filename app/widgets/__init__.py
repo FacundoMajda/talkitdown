@@ -10,6 +10,7 @@ from app.widgets.empty_state import EmptyState
 from app.widgets.help_screen import HelpScreen
 from app.widgets.level_meter import LevelMeter
 from app.widgets.notes_panel import NotesPanel
+from app.widgets.session_browser import SessionBrowserScreen
 from app.widgets.transcript_panel import TranscriptPanel
 
 __all__ = [
@@ -20,5 +21,6 @@ __all__ = [
     "HelpScreen",
     "LevelMeter",
     "NotesPanel",
+    "SessionBrowserScreen",
     "TranscriptPanel",
 ]

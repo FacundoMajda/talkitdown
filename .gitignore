@@ -8,3 +8,5 @@ __pycache__/
 
 # Large model binaries — download separately
 models/**/*.onnx
+models/*
+sessions/*

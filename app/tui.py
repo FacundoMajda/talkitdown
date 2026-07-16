@@ -16,17 +16,24 @@ composition, plumbing, and persistence.
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 import time
 from datetime import datetime
 from pathlib import Path
 
 from textual.app import App, ComposeResult
+
+from app.command_provider import SessionCommandProvider
+
+logger = logging.getLogger(__name__)
 from textual.binding import Binding
+from textual.command import Provider, Hit
 from textual.containers import Horizontal, Vertical
 from textual.reactive import reactive
 from textual.widgets import TextArea
 
+from app.db import SessionDB
 from app.enhancer import get_provider
 from app.pipeline_runner import PipelineRunner
 from app.session import SessionData, SessionStore
@@ -38,6 +45,7 @@ from app.widgets import (
     HelpScreen,
     LevelMeter,
     NotesPanel,
+    SessionBrowserScreen,
     TranscriptPanel,
 )
 
@@ -111,8 +119,18 @@ class TalkitdownApp(App):
         Binding("n", "focus_notes", "Notes", priority=True),
         Binding("e", "enhance", "Enhance", priority=True),
         Binding("tab", "focus_next", "Next", priority=False),
+        Binding("ctrl+n", "new_session", "New session", priority=True),
+        Binding("ctrl+l", "list_sessions", "Sessions", priority=True),
+        Binding("ctrl+r", "resume_last", "Resume", priority=True),
+        Binding("ctrl+k", "command_palette", "Palette", priority=True),
         Binding("?", "help", "Help", priority=False),
     ]
+
+    # ------------------------------------------------------------------
+    # Command palette provider — registers a fuzzy-searchable action menu
+    # ------------------------------------------------------------------
+
+    COMMANDS: type[Provider] = SessionCommandProvider
 
     # ------------------------------------------------------------------
     # Reactives — the contract widgets read from
@@ -148,11 +166,14 @@ class TalkitdownApp(App):
             "capture_active": False,
             "start_time": None,
             "enhanced": None,
+            "session_id": self._new_session_id(),  # unique ID, persists into DB
         }
 
         # Pipeline integration
         self.runner = PipelineRunner(dispatch_callback=self._on_jsonl_record)
         self.session_store = SessionStore(session_dir=self._sessions_dir)
+        # SQLite index — created lazily on first use (see SessionDB).
+        self.session_db: SessionDB = self.session_store.db
 
         # Internal
         self._asyncio_queue: asyncio.Queue = asyncio.Queue()
@@ -162,13 +183,106 @@ class TalkitdownApp(App):
         self._session_start_time: float | None = None
         self._draining = False
 
+    _session_id_counter: int = 0
+
+    @classmethod
+    def _new_session_id(cls) -> str:
+        """Generate a session ID — same shape the SessionStore uses for MD files.
+
+        Wall-clock timestamp + a per-class monotonic counter to guarantee
+        uniqueness within a single second. Required so ``Ctrl+N`` pressed
+        twice in rapid succession produces two distinct rows and never
+        collides on the SQLite PRIMARY KEY.
+        """
+        cls._session_id_counter += 1
+        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        return f"{stamp}_{cls._session_id_counter}"
+
     @property
     def _sessions_dir(self) -> Path:
         return Path("sessions")
 
     # ------------------------------------------------------------------
-    # Reactive wiring — keep derived values in sync
+    # Lifecycle
     # ------------------------------------------------------------------
+
+    def on_mount(self) -> None:
+        """Start draining the asyncio queue, optionally show EmptyState.
+
+        A session row is created in SQLite **immediately** so the user
+        owns an open session from the moment the app launches — even
+        before any audio is captured. Empty sessions are valid.
+        """
+        self.set_interval(0.05, self._drain_queue)
+
+        # First-launch: if the DB is empty but there are existing MD
+        # files (e.g. from an older version), back-fill the index.
+        self._maybe_backfill_index()
+
+        # Create the empty session row up-front.
+        self._spawn_session_row()
+
+        # First-launch onboarding — only when there is no prior content.
+        if not self._has_prior_sessions():
+            self.push_screen(EmptyState())
+
+    def _spawn_session_row(self, *, title: str | None = None) -> None:
+        """Insert or refresh the current session_id row in SQLite."""
+        model = getattr(self.args, "model_dir", None) if self.args else None
+        device = getattr(self.args, "device", None) if self.args else None
+        sid = self.session_state["session_id"]
+        try:
+            self.session_db.create_session(
+                session_id=sid,
+                model=str(model) if model else None,
+                device=str(device) if device is not None else None,
+                title=title,
+            )
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.warning("Could not spawn session row %s: %s", sid, exc)
+
+    def _maybe_backfill_index(self) -> None:
+        """If the SQLite index is empty but MD files exist, rebuild it.
+
+        Idempotent — only walks the session directory when the index has
+        no rows, so a healthy DB is left alone.
+        """
+        try:
+            stats = self.session_db.stats()
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.warning("Could not read DB stats: %s", exc)
+            return
+        if stats.get("sessions", 0) > 0:
+            return
+        # No DB rows yet — index anything we can find.
+        try:
+            count = self.session_store.rebuild_index()
+            if count > 0:
+                self.notify(f"Indexed {count} existing session(s) from MD files")
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.warning("Backfill failed: %s", exc)
+
+    def _has_prior_sessions(self) -> bool:
+        """True if SQLite knows about any completed session, OR if there
+        are MD files in ``sessions/``. Either condition means the user
+        has used the app before.
+        """
+        try:
+            stats = self.session_db.stats()
+            if stats.get("sessions", 0) > 0:
+                return True
+        except Exception:  # pylint: disable=broad-except
+            pass
+        try:
+            if not self._sessions_dir.exists():
+                return False
+            for entry in self._sessions_dir.iterdir():
+                if entry.name.startswith("."):
+                    continue
+                return True
+        except OSError:
+            return False
+        return False
 
     def watch_state(self, new_state: str) -> None:
         """Derive :attr:`capture_active` from :attr:`state`."""
@@ -191,20 +305,17 @@ class TalkitdownApp(App):
             yield NotesPanel()
         yield ActionFooter()
 
-    def on_mount(self) -> None:
-        """Start draining the asyncio queue, optionally show EmptyState."""
-        self.set_interval(0.05, self._drain_queue)
-
-        # First-launch onboarding — only when there is no prior content.
-        if not self._has_prior_sessions():
-            self.push_screen(EmptyState())
-
     def _has_prior_sessions(self) -> bool:
-        """True if there is at least one *real* session file.
-
-        Ignores dotfiles like ``.gitkeep`` / ``.DS_Store`` so a fresh
-        checkout still counts as "first launch".
+        """True if SQLite knows about any completed session, OR if there
+        are MD files in ``sessions/``. Either condition means the user
+        has used the app before.
         """
+        try:
+            stats = self.session_db.stats()
+            if stats.get("sessions", 0) > 0:
+                return True
+        except Exception:  # pylint: disable=broad-except
+            pass
         try:
             if not self._sessions_dir.exists():
                 return False
@@ -280,9 +391,44 @@ class TalkitdownApp(App):
             self.word_count = sum(
                 len(e["text"].split()) for e in self.session_state["transcript"]
             )
+            # Auto-title the session after ~6 finals so the SQLite list
+            # shows a useful preview even before the user saves.
+            if self.word_count >= 6:
+                self._maybe_auto_title()
 
         # Render the current state of the transcript
         self._render_transcript()
+
+    def _maybe_auto_title(self) -> None:
+        """Set the session title from the first ~8 words of transcript.
+
+        Idempotent — only fires when the existing title is unset or is a
+        date string (the default id used as the display name).
+        """
+        try:
+            row = self.session_db.get_session(self.session_state["session_id"])
+        except Exception:  # pylint: disable=broad-except
+            return
+        if row is None:
+            return
+        # If there's a custom title already, don't overwrite.
+        if row.title and not (
+            row.title.startswith("20") and len(row.title) >= 10  # ISO date string
+        ):
+            return
+        head = " ".join(
+            e["text"] for e in self.session_state["transcript"][:3]
+        ).strip()
+        head = head.split()
+        title = " ".join(head[:8])
+        if not title:
+            return
+        try:
+            self.session_db.update_session_meta(
+                self.session_state["session_id"], title=title
+            )
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.debug("Auto-title update failed: %s", exc)
 
     def _render_transcript(self) -> None:
         """Push the latest transcript + partial into the TranscriptPanel."""
@@ -395,6 +541,10 @@ class TalkitdownApp(App):
         if self.state == "listening":
             self.runner.stop()
         self._auto_save()
+        try:
+            self.session_db.close()
+        except Exception:  # pylint: disable=broad-except
+            pass
         self.exit()
 
     # -- N: focus notes ------------------------------------------------
@@ -407,6 +557,155 @@ class TalkitdownApp(App):
             self.query_one("#notes-area", TextArea).focus()
         except Exception:
             pass
+
+    # -- Ctrl+N: start a new (empty) session -----------------------------
+
+    def action_new_session(self) -> None:
+        """Discard in-flight transcript + notes, start a fresh session.
+
+        If capture is active we stop it first (so the current session
+        ends gracefully and is marked completed in SQLite).
+
+        Empty sessions count too — the row exists from the moment the
+        app launches.
+        """
+        if self._enhancing:
+            return
+
+        # Capture current session before discarding it.
+        if self.state == "listening":
+            self._do_stop_capture()
+        if self.session_state.get("transcript") or self.session_state.get("notes"):
+            self._save_session()  # auto-save the just-finished session
+            # If still running, mark ended in DB
+            try:
+                self.session_db.end_session(
+                    self.session_state["session_id"],
+                    duration_sec=self._elapsed,
+                    word_count=sum(
+                        len(t["text"].split())
+                        for t in self.session_state["transcript"]
+                    ),
+                )
+            except Exception:  # pylint: disable=broad-except
+                pass
+
+        # Reset in-memory state and start a new session row.
+        self.session_state["transcript"] = []
+        self.session_state["notes"] = ""
+        self.session_state["enhanced"] = None
+        self.session_state["capture_active"] = False
+        self.session_state["session_id"] = self._new_session_id()
+        self._current_partial = ""
+        self._elapsed = 0
+        self._session_start_time = None
+        self.word_count = 0
+        self.notes_word_count = 0
+        # Clear notes widget text
+        try:
+            self.query_one("#notes-area", TextArea).text = ""
+        except Exception:  # pylint: disable=broad-except
+            pass
+        # Re-render the (now empty) transcript panel
+        self._render_transcript()
+        # Spawn the new DB row immediately — empty is valid.
+        self._spawn_session_row()
+        self.notify(f"New session: {self.session_state['session_id']}")
+
+    # -- Ctrl+L: open the session browser modal --------------------------
+
+    def action_list_sessions(self) -> None:
+        """Open the SessionBrowserScreen modal for fuzzy-search browsing."""
+        if self._enhancing:
+            self.notify("Wait for enhancement to finish first", severity="warning")
+            return
+
+        def _on_select(session_id: str | None) -> None:
+            if session_id:
+                self._load_session_into_memory(session_id)
+
+        self.push_screen(
+            SessionBrowserScreen(self.session_db, self.session_store),
+            _on_select,
+        )
+
+    # -- Ctrl+R: resume the most recent session --------------------------
+
+    def action_resume_last(self) -> None:
+        most_recent = self.session_db.most_recent()
+        if most_recent is None:
+            self.notify("No previous sessions")
+            return
+        # Don't "resume" into the very session we just opened.
+        if most_recent.id == self.session_state["session_id"]:
+            self.notify("Already in the most recent session", severity="information")
+            return
+        self._load_session_into_memory(most_recent.id)
+        self.notify(f"Resumed {most_recent.title or most_recent.id}")
+
+    # -- Ctrl+K: open the command palette explicitly ---------------------
+
+    def action_command_palette(self) -> None:
+        """Open Textual's built-in command palette via the action."""
+        # Textual 1.x ships action_command_palette; calling the action by
+        # name avoids a hard import that varies between releases.
+        self.run_action("command_palette")
+
+    # ------------------------------------------------------------------
+    # Session loading
+    # ------------------------------------------------------------------
+
+    def _load_session_into_memory(self, session_id: str) -> None:
+        """Replace current in-memory state with the stored session_id.
+
+        Stops capture if running, then loads transcript + notes back
+        into the UI widgets.
+        """
+        if self.state == "listening":
+            self._do_stop_capture()
+
+        row = self.session_db.get_session(session_id)
+        if row is None:
+            self.notify(f"Session {session_id} not found", severity="error")
+            return
+        lines = self.session_db.get_transcript(session_id)
+        # Project DB shape → in-memory transcript shape.
+        transcript = []
+        for line in lines:
+            ts = self._format_timestamp(line.get("start_sec"))
+            transcript.append({
+                "time": ts,
+                "text": line.get("text", ""),
+                "start": line.get("start_sec"),
+                "type": line.get("type", "final"),
+            })
+
+        # Try to read notes from the MD file if it exists.
+        notes = ""
+        if row.md_path and Path(row.md_path).exists():
+            try:
+                data = self.session_store.load(Path(row.md_path))
+                notes = data.notes or ""
+            except Exception:  # pylint: disable=broad-except
+                notes = ""
+
+        self.session_state["transcript"] = transcript
+        self.session_state["notes"] = notes
+        self.session_state["session_id"] = session_id
+        self.session_state["enhanced"] = None
+        self.word_count = sum(len(t["text"].split()) for t in transcript)
+
+        # Update notes textarea text (TextArea keeps text in .text).
+        try:
+            notes_widget = self.query_one("#notes-area", TextArea)
+            notes_widget.text = notes
+        except Exception:  # pylint: disable=broad-except
+            pass
+
+        self._current_partial = ""
+        self._elapsed = int(row.duration_sec)
+        self._render_transcript()
+        self.notify(f"Loaded session {session_id}")
 
     # -- Tab: cycle focus between App (keybindings) ↔ Notes (text input) ---
 

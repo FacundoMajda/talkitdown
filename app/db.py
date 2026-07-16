@@ -163,6 +163,21 @@ class SessionDB:
             self._local.conn = conn
         return conn
 
+    def close(self) -> None:
+        """Close all per-thread connections so the file lock is released.
+
+        Essential on Windows, where an open sqlite3 handle keeps ``index.db``
+        (and its ``-wal``/``-shm`` siblings) locked and prevents deletion or
+        move of the directory. Called on app shutdown and from tests.
+        """
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        self._local.conn = None
+
     @contextmanager
     def transaction(self):
         """Atomic write transaction with retries on lock contention.
