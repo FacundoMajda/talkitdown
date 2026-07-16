@@ -39,12 +39,17 @@ class SessionCommandProvider(Provider):
         hits.append(DiscoveryHit(
             "New empty session",  # displayed text
             self.app.action_new_session,
-            help="Start a fresh empty session (Ctrl+N)",
+            help="Start a fresh empty session (Ctrl+T)",
         ))
         hits.append(DiscoveryHit(
             "Browse & open sessions",
             self.app.action_list_sessions,
             help="Show a fuzzy-searchable list of past sessions (Ctrl+L)",
+        ))
+        hits.append(DiscoveryHit(
+            "Rename current session",
+            self.app.action_rename_session,
+            help="Edit the session title inline (F2)",
         ))
         hits.append(DiscoveryHit(
             "Resume last session",
@@ -107,7 +112,7 @@ class SessionCommandProvider(Provider):
         candidates: list[tuple[str, str, object, str | None]] = []
         # tuple: (display_name, summary, callback, optional help)
 
-        candidates.append(("New session", "start fresh", app.action_new_session, "Ctrl+N"))
+        candidates.append(("New session", "start fresh", app.action_new_session, "Ctrl+T"))
         candidates.append(("Sessions", "browse past sessions", app.action_list_sessions, "Ctrl+L"))
         candidates.append(("Resume last", "open most-recent session", app.action_resume_last, "Ctrl+R"))
         candidates.append(("Save", "persist current", app.action_save_session, "Ctrl+S"))

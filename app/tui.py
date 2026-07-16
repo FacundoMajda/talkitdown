@@ -119,10 +119,12 @@ class TalkitdownApp(App):
         Binding("n", "focus_notes", "Notes", priority=True),
         Binding("e", "enhance", "Enhance", priority=True),
         Binding("tab", "focus_next", "Next", priority=False),
-        Binding("ctrl+n", "new_session", "New session", priority=True),
+        Binding("ctrl+t", "new_session", "New session", priority=True),
         Binding("ctrl+l", "list_sessions", "Sessions", priority=True),
         Binding("ctrl+r", "resume_last", "Resume", priority=True),
         Binding("ctrl+k", "command_palette", "Palette", priority=True),
+        Binding("f2", "rename_session", "Rename", priority=True),
+        Binding("ctrl+f", "search_transcript", "Find", priority=True),
         Binding("?", "help", "Help", priority=False),
     ]
 
@@ -214,6 +216,10 @@ class TalkitdownApp(App):
         before any audio is captured. Empty sessions are valid.
         """
         self.set_interval(0.05, self._drain_queue)
+        # Periodic resume-state sync (every 3s): persists elapsed time and
+        # capture flag so "retomar donde se dejó" works even without an
+        # explicit save. Cheap UPSERT on the current row.
+        self.set_interval(3.0, self._sync_resume_state)
 
         # First-launch: if the DB is empty but there are existing MD
         # files (e.g. from an older version), back-fill the index.
@@ -240,6 +246,25 @@ class TalkitdownApp(App):
             )
         except Exception as exc:  # pylint: disable=broad-except
             logger.warning("Could not spawn session row %s: %s", sid, exc)
+
+    def _sync_resume_state(self) -> None:
+        """Best-effort periodic persist of resume-critical state.
+
+        Keeps ``elapsed_sec`` and ``capture_active`` current on the active
+        row so a later resume (or crash recovery) continues from the right
+        clock. Notes are persisted live from NotesPanel; transcript lines
+        are persisted on save. This is the missing link for "retomar donde
+        se dejó" without requiring an explicit Ctrl+S.
+        """
+        try:
+            sid = self.session_state["session_id"]
+            self.session_db.update_session_meta(
+                sid,
+                elapsed_sec=float(self._elapsed),
+                capture_active=self.state == "listening",
+            )
+        except Exception:  # pylint: disable=broad-except
+            pass
 
     def _maybe_backfill_index(self) -> None:
         """If the SQLite index is empty but MD files exist, rebuild it.
@@ -381,9 +406,25 @@ class TalkitdownApp(App):
             self._current_partial = f"{ts} {record['text']}"
 
         elif record["type"] == "final":
+            text = record["text"].strip()
+            if not text:
+                return
+            # De-overlap against the recent transcript. The pipeline already
+            # strips immediate window overlap, but the ASR model can still
+            # re-emit a phrase that landed across a line boundary or that
+            # the model produced twice. Strip any leading run that is a
+            # suffix of the last few lines.
+            history = [e["text"] for e in self.session_state["transcript"]]
+            clean = self._dedupe_against_history(text, history)
+            if not clean:
+                # Fully duplicated (e.g. model repeated the whole window) —
+                # keep the existing transcript intact and just refresh the
+                # partial preview so the screen stays live.
+                self._current_partial = ""
+                return
             self.session_state["transcript"].append({
                 "time": ts,
-                "text": record["text"],
+                "text": clean,
                 "start": record.get("start"),
                 "type": "final",
             })
@@ -651,6 +692,25 @@ class TalkitdownApp(App):
         # name avoids a hard import that varies between releases.
         self.run_action("command_palette")
 
+    # -- F2: rename the current session (inline edit in the header) --------
+    # -- Ctrl+F: search within the transcript ---------------------------------
+
+    def action_rename_session(self) -> None:
+        """Open the inline title editor in the dashboard header."""
+        try:
+            header = self.query_one(DashboardHeader)
+            header.start_edit()
+        except Exception:  # pylint: disable=broad-except
+            self.notify("Header not ready", severity="warning")
+
+    def action_search_transcript(self) -> None:
+        """Open the transcript find-bar (filters visible lines)."""
+        try:
+            panel = self.query_one(TranscriptPanel)
+            panel.start_search()
+        except Exception:  # pylint: disable=broad-except
+            self.notify("Transcript not ready", severity="warning")
+
     # ------------------------------------------------------------------
     # Session loading
     # ------------------------------------------------------------------
@@ -680,20 +740,31 @@ class TalkitdownApp(App):
                 "type": line.get("type", "final"),
             })
 
-        # Try to read notes from the MD file if it exists.
-        notes = ""
-        if row.md_path and Path(row.md_path).exists():
+        # Source of truth is SQLite — notes/enhanced/elapsed live there.
+        # Fall back to the MD file only if the DB columns are empty
+        # (older sessions migrated without these fields).
+        notes = row.notes or ""
+        if not notes and row.md_path and Path(row.md_path).exists():
             try:
                 data = self.session_store.load(Path(row.md_path))
                 notes = data.notes or ""
             except Exception:  # pylint: disable=broad-except
                 notes = ""
 
+        enhanced = row.enhanced
+        if not enhanced and row.md_path and Path(row.md_path).exists():
+            try:
+                data = self.session_store.load(Path(row.md_path))
+                enhanced = data.enhanced
+            except Exception:  # pylint: disable=broad-except
+                enhanced = None
+
         self.session_state["transcript"] = transcript
         self.session_state["notes"] = notes
         self.session_state["session_id"] = session_id
-        self.session_state["enhanced"] = None
+        self.session_state["enhanced"] = enhanced
         self.word_count = sum(len(t["text"].split()) for t in transcript)
+        self.notes_word_count = len(notes.split()) if notes else 0
 
         # Update notes textarea text (TextArea keeps text in .text).
         try:
@@ -703,7 +774,8 @@ class TalkitdownApp(App):
             pass
 
         self._current_partial = ""
-        self._elapsed = int(row.duration_sec)
+        # Resume the elapsed clock from where it was left.
+        self._elapsed = int(row.elapsed_sec or row.duration_sec or 0)
         self._render_transcript()
         self.notify(f"Loaded session {session_id}")
 
@@ -804,8 +876,18 @@ class TalkitdownApp(App):
             self.notify("Nothing to save — transcript is empty", severity="warning")
             return
 
+        sid = self.session_state["session_id"]
+        # Use the existing auto-title if present, else fall back to date.
+        title = sid
+        try:
+            row = self.session_db.get_session(sid)
+            if row and row.title and not row.title.startswith("20"):
+                title = row.title
+        except Exception:  # pylint: disable=broad-except
+            pass
+
         data = SessionData(
-            date=datetime.now().isoformat(),
+            date=datetime.now().isoformat(timespec="seconds"),
             duration_sec=self._elapsed,
             word_count=sum(len(t["text"].split()) for t in self.session_state["transcript"]),
             model=getattr(self.args, "model_dir", None) or "default",
@@ -817,7 +899,21 @@ class TalkitdownApp(App):
         )
 
         try:
-            path = self.session_store.save(data)
+            path = self.session_store.save(data, session_id=sid)
+            # Persist rich state to SQLite so the session can be fully
+            # resumed later — notes, enhanced text, and elapsed time are
+            # the source of truth here (MD is just a human-readable export).
+            try:
+                self.session_db.update_session_meta(
+                    sid,
+                    title=title,
+                    notes=self.session_state["notes"],
+                    enhanced=self.session_state.get("enhanced"),
+                    elapsed_sec=float(self._elapsed),
+                    capture_active=self.state == "listening",
+                )
+            except Exception:  # pylint: disable=broad-except
+                pass
             self.notify(f"Session saved: {path.name}")
         except OSError as exc:
             self.notify(f"Could not save session — {exc}", severity="error")
@@ -840,3 +936,25 @@ class TalkitdownApp(App):
         m = (secs % 3600) // 60
         s = secs % 60
         return f"[{h:02d}:{m:02d}:{s:02d}]"
+
+    @staticmethod
+    def _dedupe_against_history(new_text: str, history: list[str], *, max_lookback: int = 8) -> str:
+        """Strip any leading portion of ``new_text`` that already appears at
+        the tail of the recent transcript (sliding-window overlap).
+
+        Delegates to :func:`core.audio_buffer._strip_prefix`, which uses a
+        difflib longest-matching-block comparison on normalized words — this
+        tolerates the ASR model re-phrasing the overlap region mid-window
+        (e.g. "conoces" → "conoce"), which naive suffix/prefix equality
+        missed and caused duplicated lines on screen.
+
+        Returns the de-overlapped text (may be empty if fully duplicated).
+        """
+        from core.audio_buffer import _strip_prefix
+
+        if not history:
+            return new_text.strip()
+        recent = " ".join(history[-max_lookback:]).strip()
+        if not recent:
+            return new_text.strip()
+        return _strip_prefix(recent, new_text)

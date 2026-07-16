@@ -2,8 +2,8 @@
 
 Two outputs, one source of truth:
 
-- **Markdown** (``sessions/<timestamp>.md``) — human-readable, Obsidian-friendly.
-- **SQLite** (``app.db``) — queryable, full-text searchable, with FTS5 index.
+- **Markdown** (``sessions/<session_id>.md``) — human-readable, Obsidian-friendly.
+- **SQLite** (``sessions/index.db``) — queryable, full-text searchable, with FTS5 index.
 
 The MD file is the *export*; the SQLite row is the *index*. Both are written
 together by :meth:`SessionStore.save`. Either can be regenerated from the
@@ -46,7 +46,7 @@ class SessionData:
 
 
 class SessionStore:
-    """Writes session files to ``sessions/`` (MD export) and ``app.db`` (index).
+    """Writes session files to ``sessions/`` (MD export) and ``sessions/index.db`` (index).
 
     The MD file remains the human-readable surface; SQLite is the durable
     queryable store with FTS5 search. Both are written together.
@@ -98,35 +98,37 @@ class SessionStore:
             self._db = SessionDB(self.session_dir / "index.db")
         return self._db
 
-    def save(self, data: SessionData) -> Path:
+    def save(self, data: SessionData, session_id: str | None = None) -> Path:
         """Write a session file, returning the path written.
 
-        Writes both the MD file and a SQLite row. Collisions on the MD
-        filename are handled by appending ``_N`` (e.g. ``_1``, ``_2``)
-        to the stem before the ``.md`` extension. Uses atomic exclusive
-        creation to avoid races between concurrent writers.
+        Writes both the MD file and a SQLite row. The caller's
+        ``session_id`` is the canonical identity: the MD file is written
+        as ``sessions/<session_id>.md`` and the SQLite row is UPSERTed on
+        that same key. This guarantees one logical session == one file ==
+        one DB row, eliminating the duplicate ``_N`` files caused by
+        regenerating a timestamp at save time.
 
         On write failure, attempts a fallback write to the home directory
         so the in-memory session data isn't silently lost, then re-raises.
         """
-        timestamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+        if not session_id:
+            session_id = datetime.now().strftime("%Y-%m-%d_%H%M%S")
         content = self._build_content(data)
-
-        md_path: Path
+        # Reuse the canonical session_id as the filename stem.
+        md_path = self.session_dir / f"{session_id}.md"
         try:
-            md_path = self._write_unique(timestamp, content)
+            md_path.write_text(content, encoding="utf-8")
         except OSError as e:
-            logger.error("Failed to write session to %s: %s", self.session_dir, e)
-            fallback = self._write_fallback(timestamp, content)
+            logger.error("Failed to write session to %s: %s", md_path, e)
+            fallback = self._write_fallback(session_id, content)
             raise RuntimeError(
-                f"Failed to write session to {self.session_dir}; "
+                f"Failed to write session to {md_path}; "
                 f"backup saved to {fallback}"
             ) from e
 
         # Best-effort SQLite index write — log but don't raise on failure
         # so a transient DB issue never loses the MD.
         try:
-            session_id = md_path.stem
             self.db.create_session(
                 session_id=session_id,
                 model=data.model or None,
@@ -134,7 +136,6 @@ class SessionStore:
             )
             self.db.update_session_meta(
                 session_id,
-                title=data.date,
                 md_path=str(md_path),
                 duration_sec=data.duration_sec,
                 word_count=data.word_count,
@@ -200,24 +201,6 @@ class SessionStore:
             + self._enhanced_section(data)
             + "\n"
         )
-
-    def _write_unique(self, timestamp: str, content: str) -> Path:
-        """Atomically create a unique file, incrementing suffix on collision."""
-        counter = 0
-        while True:
-            suffix = f"_{counter}" if counter else ""
-            path = self.session_dir / f"{timestamp}{suffix}.md"
-            try:
-                with path.open("x", encoding="utf-8") as f:
-                    f.write(content)
-                return path
-            except FileExistsError:
-                counter += 1
-                if counter > 1000:
-                    raise OSError(
-                        f"Could not find a unique filename after 1000 attempts "
-                        f"in {self.session_dir}"
-                    )
 
     def _write_fallback(self, timestamp: str, content: str) -> Path:
         """Best-effort emergency write so data isn't lost if the primary write fails."""

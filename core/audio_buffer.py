@@ -38,35 +38,82 @@ def _has_speech(samples_float32, sample_rate=16000):
     return rms >= _ENERGY_THRESHOLD
 
 
+def _norm_words(text: str) -> list[str]:
+    """Lowercase words with punctuation stripped — for fuzzy overlap match."""
+    out = []
+    for w in text.strip().lower().split():
+        w = "".join(ch for ch in w if ch.isalnum())
+        if w:
+            out.append(w)
+    return out
+
+
 def _strip_prefix(previous: str, current: str) -> str:
     """Strip the leading overlap between two sliding-window transcriptions.
 
-    With ``overlap_duration > 0`` the new window starts 2s before the
-    previous window ends, so its text **begins** with words that already
-    appeared at the **tail** of the previous window — not from index 0.
+    With ``overlap_duration > 0`` the new window starts before the previous
+    window ends, so its text overlaps the **tail** of the previous window.
+    The overlap is rarely verbatim — the ASR model re-phrases words mid-way
+    through the overlap (e.g. "conoces" → "conoce", accent drift), so a
+    naive "tail of prev == head of curr" check misses it and the screen
+    duplicates lines.
 
-    Algorithm — find the longest ``k`` such that the last ``k`` words of
-    ``previous`` equal the first ``k`` words of ``current``. The new
-    content begins right after that overlap.
-
-    Requires ``k >= 2`` consecutive matching words. Lower thresholds add
-    too many false positives because each word alone is noise-prone.
+    Algorithm — find the longest *contiguous* matching run of normalized
+    words between the **tail** of ``previous`` and the **head** of
+    ``current`` (via ``difflib``), then drop everything in ``current`` up to
+    and including that run. Requiring >= 3 matched words avoids false
+    positives on single noisy tokens. The kept tail is mapped back to the
+    original casing.
     """
+    import difflib
+
     if not previous or not current:
         return current
-    prev_words = previous.strip().split()
-    curr_words = current.strip().split()
+    prev_words = _norm_words(previous)
+    curr_words = _norm_words(current)
     if not prev_words or not curr_words:
         return current
 
-    max_overlap = min(len(prev_words), len(curr_words))
-    # Try the longest overlap first; descend until we find one.
-    for k in range(max_overlap, 1, -1):
-        if prev_words[-k:] == curr_words[:k]:
-            tail = " ".join(curr_words[k:])
-            return tail if tail.strip() else ""
+    # Only the tail of previous can overlap the head of current.
+    # Bound the search to a reasonable window to keep it cheap.
+    tail = prev_words[-min(len(prev_words), 40):]
+    head = curr_words[: min(len(curr_words), 40)]
 
-    return current
+    matcher = difflib.SequenceMatcher(None, tail, head, autojunk=False)
+    best = None
+    for block in matcher.get_matching_blocks():
+        # block.a is offset into `tail` (the prev suffix); block.b into `head`.
+        # We want the match that touches the END of `tail` AND the START of
+        # `head` (i.e. a true boundary overlap), preferring the longest.
+        size = block.size
+        if size < 3:
+            continue
+        reaches_prev_end = (block.a + size) >= len(tail) - 1
+        reaches_curr_start = block.b <= 1
+        if reaches_prev_end and reaches_curr_start:
+            best = block
+            break
+        if best is None or size > best.size:
+            best = block
+
+    if best is None or best.size < 3:
+        return current
+
+    # Strip current up to the END of the matched run (in original words).
+    orig_curr = current.strip().split()
+    # Map normalized-index offset back to original-index offset.
+    # best.b is the index in the normalized head; convert via cumulative
+    # count of normalized words consumed before best.b.
+    norm_idx = best.b + best.size  # words consumed in normalized head
+    stripped = 0
+    cons = 0
+    for w in orig_curr:
+        if cons >= norm_idx:
+            break
+        cons += 1
+        stripped += 1
+    tail_text = " ".join(orig_curr[stripped:])
+    return tail_text if tail_text.strip() else ""
 
 
 class _BufferManager:

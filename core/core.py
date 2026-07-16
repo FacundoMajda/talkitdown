@@ -97,18 +97,22 @@ def run_pipeline(args, shutdown_event=None):
                     rms = float(np.sqrt(np.mean(window.samples**2)))
                     level = min(1.0, rms * 50)
 
+                    # `partial` shows the FULL window text (what's being read);
+                    # `final` carries ONLY the new tail (deduped overlap removed).
+                    # Emitting both with `deduped` duplicated the line on screen.
                     emit_jsonl(
-                        "partial", deduped,
+                        "partial", clean,
                         window.start_time - time_base,
                         window.end_time - time_base,
                         level=level,
                     )
-                    emit_jsonl(
-                        "final", deduped,
-                        window.start_time - time_base,
-                        window.end_time - time_base,
-                        level=level,
-                    )
+                    if deduped.strip():
+                        emit_jsonl(
+                            "final", deduped,
+                            window.start_time - time_base,
+                            window.end_time - time_base,
+                            level=level,
+                        )
 
                 except Exception as exc:
                     print(f"[ERROR] Inference failed: {exc}", file=sys.stderr)
@@ -139,16 +143,18 @@ def run_pipeline(args, shutdown_event=None):
             text = transcribe(model, window.samples)
             if text and text.strip():
                 deduped = _strip_prefix(buffer_mgr.last_text, text.strip())
+                buffer_mgr.last_text = text.strip()
                 if time_base is None:
                     time_base = window.start_time
                 rms = float(np.sqrt(np.mean(window.samples**2)))
                 level = min(1.0, rms * 50)
-                emit_jsonl(
-                    "final", deduped,
-                    window.start_time - time_base,
-                    window.end_time - time_base,
-                    level=level,
-                )
+                if deduped.strip():
+                    emit_jsonl(
+                        "final", deduped,
+                        window.start_time - time_base,
+                        window.end_time - time_base,
+                        level=level,
+                    )
     except queue.Empty:
         pass
 

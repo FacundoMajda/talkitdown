@@ -48,7 +48,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     word_count      INTEGER NOT NULL DEFAULT 0,
     duration_sec    REAL NOT NULL DEFAULT 0,
     title           TEXT,
-    md_path         TEXT
+    md_path         TEXT,
+    notes           TEXT,
+    enhanced        TEXT,
+    elapsed_sec     REAL NOT NULL DEFAULT 0,
+    capture_active  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_ended   ON sessions(ended_at DESC);
@@ -78,7 +82,7 @@ CREATE TABLE IF NOT EXISTS prefs (
 );
 """
 
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 
 
 @dataclass
@@ -94,6 +98,10 @@ class SessionRow:
     duration_sec: float
     title: str | None
     md_path: str | None
+    notes: str | None = None
+    enhanced: str | None = None
+    elapsed_sec: float = 0.0
+    capture_active: bool = False
 
     @property
     def started_iso(self) -> str:
@@ -215,6 +223,17 @@ class SessionDB:
                 "INSERT INTO schema_version(version) VALUES (?)",
                 (CURRENT_SCHEMA_VERSION,),
             )
+            return
+        # Migrate older DBs that lack the resume columns (added in v2).
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
+        for col, ddl in (
+            ("notes", "ALTER TABLE sessions ADD COLUMN notes TEXT"),
+            ("enhanced", "ALTER TABLE sessions ADD COLUMN enhanced TEXT"),
+            ("elapsed_sec", "ALTER TABLE sessions ADD COLUMN elapsed_sec REAL NOT NULL DEFAULT 0"),
+            ("capture_active", "ALTER TABLE sessions ADD COLUMN capture_active INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if col not in cols:
+                conn.execute(ddl)
 
     # ------------------------------------------------------------------
     # Session lifecycle
@@ -257,6 +276,24 @@ class SessionDB:
                 (time.time(), duration_sec, word_count, session_id),
             )
 
+    def delete_session(self, session_id: str) -> None:
+        """Hard-delete a session and all its transcript lines (cascade).
+
+        Also removes the Markdown export if its path is recorded, so the
+        on-disk history stays consistent with the index.
+        """
+        row = self.get_session(session_id)
+        if row is not None and row.md_path:
+            try:
+                Path(row.md_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+        with self.transaction() as conn:
+            conn.execute("DELETE FROM transcript_lines WHERE session_id = ?", (session_id,))
+            conn.execute("DELETE FROM transcript_fts WHERE rowid IN "
+                         "(SELECT id FROM transcript_lines WHERE session_id = ?)", (session_id,))
+            conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+
     def update_session_meta(
         self,
         session_id: str,
@@ -265,6 +302,10 @@ class SessionDB:
         md_path: str | None = None,
         duration_sec: float | None = None,
         word_count: int | None = None,
+        notes: str | None = None,
+        enhanced: str | None = None,
+        elapsed_sec: float | None = None,
+        capture_active: bool | None = None,
     ) -> None:
         """Patch session metadata. Only non-None fields are written."""
         fields: dict[str, object] = {}
@@ -276,6 +317,14 @@ class SessionDB:
             fields["duration_sec"] = duration_sec
         if word_count is not None:
             fields["word_count"] = word_count
+        if notes is not None:
+            fields["notes"] = notes
+        if enhanced is not None:
+            fields["enhanced"] = enhanced
+        if elapsed_sec is not None:
+            fields["elapsed_sec"] = elapsed_sec
+        if capture_active is not None:
+            fields["capture_active"] = 1 if capture_active else 0
         if not fields:
             return
         assignments = ", ".join(f"{k} = ?" for k in fields)
@@ -494,6 +543,10 @@ def _row_to_session(row: sqlite3.Row) -> SessionRow:
         duration_sec=row["duration_sec"],
         title=row["title"],
         md_path=row["md_path"],
+        notes=row["notes"],
+        enhanced=row["enhanced"],
+        elapsed_sec=row["elapsed_sec"] if row["elapsed_sec"] is not None else 0.0,
+        capture_active=bool(row["capture_active"]),
     )
 
 

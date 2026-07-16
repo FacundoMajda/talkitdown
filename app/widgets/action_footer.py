@@ -26,7 +26,8 @@ class ActionFooter(Static):
     Groups (left → right):
       - Capture (Space) — red/primary, swaps to "STOP" during listening.
       - Save (Ctrl+S) — green.
-      - Navigate (Q, N) — neutral.
+      - Sessions (Ctrl+T new, Ctrl+L browse, Ctrl+R resume, Ctrl+K palette).
+      - Navigate (N notes, Q quit).
       - Enhance (E) — accent; dimmed when the transcript is empty.
       - Help (?) — muted.
     """
@@ -78,8 +79,16 @@ class ActionFooter(Static):
         parts.append(_separator())
         parts.append(_cap("Ctrl+S", "Save", "green"))
         parts.append(_separator())
-        parts.append(_cap("Q", "Quit", "white"))
+        # Sessions group — the part that was missing from the legend.
+        parts.append(_cap("Ctrl+T", "New", "magenta"))
+        parts.append(_cap("Ctrl+L", "History", "magenta"))
+        parts.append(_cap("Ctrl+R", "Resume", "magenta"))
+        parts.append(_cap("F2", "Rename", "magenta"))
+        parts.append(_cap("Ctrl+F", "Find", "magenta"))
+        parts.append(_cap("Ctrl+K", "Search", "magenta"))
+        parts.append(_separator())
         parts.append(_cap("N", "Notes", "white"))
+        parts.append(_cap("Q", "Quit", "white"))
         parts.append(_separator())
         parts.append(
             _cap("E", "Enhance", "cyan", active=self._has_transcript())
