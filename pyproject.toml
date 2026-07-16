@@ -1,0 +1,40 @@
+[project]
+name = "talkitdown"
+version = "0.1.0"
+description = "Real-time system audio transcription for Windows (WASAPI loopback + Parakeet-TDT)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "talkitdown contributors" }]
+dependencies = [
+    "pyaudiowpatch>=0.1.4",
+    "onnx-asr>=0.10.0",
+    "onnxruntime>=1.18.0",
+    "huggingface-hub>=0.24.0",
+    "soundfile>=0.12.1",
+    "numpy>=1.26.0",
+    "textual>=1.0.0",
+    "httpx",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+talkitdown = "app.__main__:main"
+talkitdown-devices = "app.__main__:list_devices_main"
+
+# pipx run talksitdown. Required to make `pipx run talkitdown` map to the
+# "talkitdown" entry point above (pipx run prefers the script whose name
+# matches the project name; this is redundant in our case but future-proof).
+[project.entry-points."pipx.run"]
+talkitdown = "app.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app", "app.widgets", "core"]
+include-package-data = true
+
+[tool.setuptools.package-data]
+"app.widgets" = ["*.tcss"]
