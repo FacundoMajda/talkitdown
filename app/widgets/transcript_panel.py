@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, Input, RichLog, Static
+from textual.widgets import Input, RichLog, Static
 
 
 class _PartialLine(Static):
@@ -26,7 +26,6 @@ class TranscriptPanel(Vertical):
 
     DEFAULT_CSS = """
     TranscriptPanel {
-        width: 3fr;
         border: solid $primary;
     }
 
@@ -44,20 +43,13 @@ class TranscriptPanel(Vertical):
         content-align: left middle;
     }
 
-    #tp-copy {
-        width: 12;
-        min-width: 12;
-        height: 1;
-        margin: 0;
+    #tp-summary {
+        height: auto;
         padding: 0 1;
-        border: tall $primary;
-        background: $primary;
-        color: $text;
-        text-style: bold;
-        content-align: center middle;
+        color: $text-muted;
+        background: $surface;
     }
-
-    #tp-copy:hover { background: $primary-lighten-2; }
+    #tp-summary:empty { display: none; }
 
     TranscriptPanel > RichLog {
         height: 1fr;
@@ -92,10 +84,10 @@ class TranscriptPanel(Vertical):
     def compose(self):
         with Horizontal(id="tp-header"):
             yield Static("Transcript", id="tp-title")
-            yield Button("Copy", id="tp-copy", variant="primary")
+        yield Static("", id="tp-summary")
         yield RichLog(id="transcript-log", highlight=True, markup=True, wrap=True)
         yield _PartialLine(id="tp-partial")
-        yield Input(placeholder="Find in transcript… (Esc to close)", id="tp-find", classes="-hidden")
+        yield Input(placeholder="Search transcript… (Esc to close)", id="tp-find", classes="-hidden")
 
     def update_transcript(
         self,
@@ -105,6 +97,7 @@ class TranscriptPanel(Vertical):
         """Append new finals to RichLog; render partial in dedicated widget."""
         self._entries = list(entries)
         self._partial = current_partial or ""
+        self._update_summary()
 
         if self._search:
             self._full_render()
@@ -126,6 +119,37 @@ class TranscriptPanel(Vertical):
             partial_widget.update("")
         if not self._entries and not self._partial:
             partial_widget.update("[dim italic]Waiting for audio…[/dim italic]")
+
+    def _update_summary(self) -> None:
+        """Render duration · words · segments summary line."""
+        secs = 0
+        if self._entries and self._entries[0].get("start") is not None:
+            first = self._entries[0]["start"]
+            last = next(
+                (e["start"] for e in reversed(self._entries) if e.get("start")),
+                first,
+            )
+            secs = int(float(last) - float(first)) if last and first else 0
+        words = sum(len(e.get("text", "").split()) for e in self._entries)
+        segs = len(self._entries)
+        try:
+            summary = self.query_one("#tp-summary", Static)
+            if secs > 0 or words > 0:
+                dur = self._format_dur(secs)
+                summary.update(f"[dim]{dur} · {words} words · {segs} segments[/dim]")
+            else:
+                summary.update("")
+        except Exception:
+            pass
+
+    @staticmethod
+    def _format_dur(secs: int) -> str:
+        m, s = divmod(secs, 60)
+        if secs >= 3600:
+            h, rem = divmod(secs, 3600)
+            m, s = divmod(rem, 60)
+            return f"{h}:{m:02d}:{s:02d}"
+        return f"{m}:{s:02d}"
 
     def _full_render(self) -> None:
         log = self.query_one("#transcript-log", RichLog)
@@ -183,29 +207,6 @@ class TranscriptPanel(Vertical):
         if event.key == "escape" and not self.query_one("#tp-find", Input).has_class("-hidden"):
             self._close_search()
             event.stop()
-
-    # Copy
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "tp-copy":
-            text = self.plain_text()
-            if not text.strip():
-                self.app.notify("Transcript is empty — nothing to copy", severity="warning")
-                return
-            try:
-                self.app.copy_to_clipboard(text)
-                self.app.notify("Transcript copied to clipboard")
-            except Exception as exc:
-                self.app.notify(f"Copy failed: {exc}", severity="error")
-
-    def plain_text(self) -> str:
-        lines = [
-            (f"{e.get('time', '')} {e.get('text', '')}".strip())
-            for e in self._entries
-        ]
-        if self._partial:
-            lines.append(self._partial)
-        return "\n".join(lines)
 
     @staticmethod
     def _format_final(entry: TranscriptEntry) -> str:

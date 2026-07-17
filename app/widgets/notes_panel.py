@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Button, Static, TextArea
+from textual.widgets import Static, TextArea
 
 
 class NotesPanel(Vertical):
@@ -11,7 +11,6 @@ class NotesPanel(Vertical):
 
     DEFAULT_CSS = """
     NotesPanel {
-        width: 2fr;
         border: solid $secondary;
     }
 
@@ -30,22 +29,10 @@ class NotesPanel(Vertical):
         content-align: left middle;
     }
 
-    #notes-copy {
-        width: 12;
-        min-width: 12;
-        height: 1;
-        margin: 0;
-        padding: 0 1;
-        border: tall $secondary;
-        background: $secondary;
-        color: $text;
-        text-style: bold;
-        content-align: center middle;
+    #notes-area {
+        height: 1fr;
+        border: none;
     }
-
-    #notes-copy:hover { background: $secondary-lighten-2; }
-
-    #notes-area { height: 1fr; }
 
     #notes-hint {
         dock: bottom;
@@ -60,8 +47,7 @@ class NotesPanel(Vertical):
     def compose(self):
         with Horizontal(id="notes-header"):
             yield Static("Notes — 0 words", id="notes-title")
-            yield Button("Copy", id="notes-copy", variant="primary")
-        yield TextArea(id="notes-area", text="", show_line_numbers=True)
+        yield TextArea(id="notes-area", text="", show_line_numbers=False)
         yield Static("Ctrl+S to save session", id="notes-hint")
 
     def on_mount(self) -> None:
@@ -75,18 +61,6 @@ class NotesPanel(Vertical):
             self.query_one("#notes-title", Static).update(f"Notes — {label}")
         except Exception:
             pass
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "notes-copy":
-            text = self.note_text()
-            if not text.strip():
-                self.app.notify("Notes are empty — nothing to copy", severity="warning")
-                return
-            try:
-                self.app.copy_to_clipboard(text)
-                self.app.notify("Notes copied to clipboard")
-            except Exception as exc:
-                self.app.notify(f"Copy failed: {exc}", severity="error")
 
     def note_text(self) -> str:
         try:

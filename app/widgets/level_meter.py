@@ -19,10 +19,10 @@ class LevelMeter(Static):
     LevelMeter {
         height: 1;
         width: 100%;
-        margin: 0 1 1 1;
+        margin: 1 1 0 0;
         padding: 0 1;
+        content-align: left middle;
     }
-
     LevelMeter.-active { background: $panel 50%; }
     """
 

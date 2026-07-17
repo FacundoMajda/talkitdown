@@ -12,7 +12,7 @@ from textual.widget import Widget
 
 
 class DashboardHeader(Widget):
-    """Top bar showing session title, capture state, elapsed time, word counts, and device."""
+    """Top bar: session ID, device, WPM, [MIC], duration, word count."""
 
     DEFAULT_CSS = """
     DashboardHeader {
@@ -20,36 +20,19 @@ class DashboardHeader(Widget):
         height: 1;
         padding: 0 1;
         background: $surface;
-        color: $text;
         layout: horizontal;
     }
-
-    DashboardHeader.-idle { background: $success 20%; }
     DashboardHeader.-listening { background: $warning 30%; }
-    DashboardHeader.-loading { background: $primary 30%; }
-    DashboardHeader.-error { background: $error 40%; }
+    DashboardHeader.-loading   { background: $primary 30%; }
+    DashboardHeader.-error     { background: $error 40%; }
 
-    #dh-title {
-        color: $accent;
-        text-style: bold;
-        width: 1fr;
-    }
-    #dh-edit {
-        width: 40%;
-        max-width: 60;
-    }
+    #dh-title { color: $accent; text-style: bold; width: 1fr; }
+    #dh-edit  { width: 40%; max-width: 60; }
     #dh-edit.-hidden { display: none; }
     """
 
     state: reactive[str] = reactive("idle", init=False)
     title: reactive[str] = reactive("", init=False)
-
-    _STATE_ICONS = {
-        "idle": ("●", "green"),
-        "listening": ("●", "yellow"),
-        "loading": ("\\[○\\]", "blue"),
-        "error": ("\\[X\\]", "red"),
-    }
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -185,36 +168,28 @@ class DashboardHeader(Widget):
 
     def _render_line(self) -> str:
         state = getattr(self.app, "state", "idle")
-        icon, colour = self._STATE_ICONS.get(state, ("●", "green"))
         elapsed = self._elapsed_str()
         words = getattr(self.app, "word_count", 0)
-        notes = getattr(self.app, "notes_word_count", 0)
         wpm = getattr(self.app, "wpm", 0.0)
         device = self._device_name()
         audio_level = float(getattr(self.app, "audio_level", 0.0) or 0.0)
-        word_label = "1 word" if words == 1 else f"{words} words"
-        notes_label = "1 note" if notes == 1 else f"{notes} notes"
-
-        if state == "listening":
-            left = f"[bold {colour}]LISTENING[/]"
-        elif state == "loading":
-            left = f"[bold {colour}]LOADING MODEL…[/]"
-        elif state == "error":
-            left = f"[bold {colour}]ERROR[/]"
-        else:
-            left = f"[bold {colour}]IDLE[/]"
+        title = self.title or self._fallback_title()
 
         mic = "\\[MIC\\]" if audio_level > 0.01 else "\\[MUTE\\]"
-        wpm_str = f"  [accent]{wpm} wpm[/]" if wpm > 0 else ""
+        wpm_str = f"[accent]{wpm} wpm[/]" if wpm > 0 else "[dim]-[/] wpm"
 
-        right = (
+        return (
+            f"[accent]{title}[/]   "
+            f"[dim]{device}[/]   "
+            f"{wpm_str}   "
+            f"{'[bold green]' + mic + '[/]' if audio_level > 0.01 else '[dim]' + mic + '[/]'}   "
             f"[dim]{elapsed}[/]   "
-            f"[bold]{words}[/] [dim]{word_label}[/]{wpm_str}   "
-            f"{mic} [dim]{device}[/]   "
-            f"[dim]{notes} {notes_label}[/]"
+            f"[bold]{words}[/] [dim]words[/]"
         )
-        title = self.title or "(untitled)"
-        return f"{icon} {left}   [accent]\\[NOTE\\] {title}[/]   {right}"
+
+    def _fallback_title(self) -> str:
+        sid = getattr(self.app, "session_state", {}).get("session_id", "")
+        return sid or "(untitled)"
 
     def _device_name(self) -> str:
         """Resolve device label — falls back to #<index> when unavailable."""

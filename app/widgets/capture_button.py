@@ -8,33 +8,24 @@ from textual.widgets import Static
 
 
 class CaptureButton(Static):
-    """Capture toggle. Shows [START] when idle, [STOP] REC with pulsing dot while listening."""
+    """Compact pill toggle: [START] / [STOP] with pulsing REC dot."""
 
     DEFAULT_CSS = """
     CaptureButton {
-        width: 1fr;
         height: 3;
         content-align: center middle;
         text-style: bold;
         background: $panel;
         color: $text;
         border: round $primary;
-        margin: 1 1 0 1;
+        margin: 1 0 0 1;
     }
-
     CaptureButton:hover { background: $boost; }
-
     CaptureButton.-listening {
-        background: $error 60%;
-        color: $text;
+        background: $error 50%;
         border: heavy $error;
     }
-
-    CaptureButton.-pulse {
-        background: $error;
-        color: $text;
-    }
-
+    CaptureButton.-pulse { background: $error 80%; }
     CaptureButton.-disabled { opacity: 60%; }
     """
 
@@ -76,9 +67,9 @@ class CaptureButton(Static):
     def render(self):
         if self.state == "listening":
             dot = "[bold reverse] [/]" if self.pulsing else "[dim reverse] [/]"
-            return f"{dot}  [bold]\\[STOP\\] REC[/bold]  — press Space or click to stop"
+            return f"{dot} [bold]\\[STOP\\][/]"
         if self.state == "loading":
-            return "[dim]\\[○\\]  LOADING MODEL…[/dim]"
+            return "[dim]\\[○\\]  loading…[/dim]"
         if self.state == "error":
-            return "[bold red]\\[X\\]  PIPELINE ERROR — click or press Space to retry[/bold red]"
-        return "[bold green]\\[START\\]  START CAPTURE[/bold green]   [dim](or press Space)[/dim]"
+            return "[bold red]\\[X\\][/]"
+        return "[bold green]\\[START\\][/]"

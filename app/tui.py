@@ -45,11 +45,17 @@ class TalkitdownApp(App):
     """Textual TUI for real-time system-audio transcription."""
 
     CSS = """
+    #capture-block { layout: horizontal; height: auto; min-height: 4; }
+    CaptureButton { width: 28%; min-width: 22; }
+    LevelMeter { width: 1fr; }
+
     #body { layout: horizontal; height: 1fr; }
-    #capture-block { height: auto; }
-    TranscriptPanel, NotesPanel { height: 1fr; }
+    #body > TranscriptPanel { width: 3fr; }
+    #body > NotesPanel { width: 2fr; }
+
     DashboardHeader { dock: top; }
     ActionFooter { dock: bottom; }
+
     HelpScreen, EmptyState { align: center middle; }
     """
 
