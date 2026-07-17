@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 from textual.containers import Horizontal, Vertical
-from textual.widgets import Input, RichLog, Static
+from textual.widgets import Input, RichLog, Rule, Static
 
 
 class _PartialLine(Static):
@@ -86,6 +86,7 @@ class TranscriptPanel(Vertical):
             yield Static("Transcript", id="tp-title")
         yield Static("", id="tp-summary")
         yield RichLog(id="transcript-log", highlight=True, markup=True, wrap=True)
+        yield Rule()
         yield _PartialLine(id="tp-partial")
         yield Input(placeholder="Search transcript… (Esc to close)", id="tp-find", classes="-hidden")
 
