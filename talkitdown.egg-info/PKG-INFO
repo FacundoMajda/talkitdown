@@ -1,0 +1,215 @@
+Metadata-Version: 2.4
+Name: talkitdown
+Version: 0.1.0
+Summary: Real-time system audio transcription for Windows (WASAPI loopback + Parakeet-TDT)
+Author: talkitdown contributors
+License: MIT
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: pyaudiowpatch>=0.1.4
+Requires-Dist: onnx-asr>=0.10.0
+Requires-Dist: onnxruntime>=1.18.0
+Requires-Dist: huggingface-hub>=0.24.0
+Requires-Dist: soundfile>=0.12.1
+Requires-Dist: numpy>=1.26.0
+Requires-Dist: textual>=1.0.0
+Requires-Dist: typer>=0.12
+Requires-Dist: httpx
+Requires-Dist: pyyaml>=6.0
+
+# talkitdown
+
+> Transcripción de audio del sistema en tiempo real para Windows.
+
+Captura cualquier audio que salga por tus parlantes (USB, Bluetooth, onboard — el que esté sonando) vía **WASAPI loopback**, lo transcribe con **Parakeet-TDT ONNX INT8** en CPU y lo muestra en una **TUI interactiva** (Textual) con sesiones persistentes y mejora opcional vía LLM.
+
+![Python](https://img.shields.io/badge/python-3.12-blue?logo=python)
+![Platform](https://img.shields.io/badge/platform-Windows-lightgrey?logo=windows)
+![Runtime](https://img.shields.io/badge/runtime-CPU%20only-orange)
+![Model](https://img.shields.io/badge/model-Parakeet--TDT%200.6B%20INT8-green)
+
+---
+
+## Instalación (plug & play)
+
+Después de clonar el repo, un solo comando lo deja instalado en cualquier terminal:
+
+```powershell
+git clone <url-del-repo> talkitdown
+cd talkitdown
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+`install.ps1` usa [`uv`](https://github.com/astral-sh/uv) para instalar `talkitdown` globalmente y aislado (`uv tool install .`). Quedan dos ejecutables en `~/.local/bin/`:
+
+- `talkitdown` — la TUI.
+- `talkitdown-devices` — lista los devices WASAPI loopback disponibles.
+
+> Si `uv` no está, `install.ps1` lo instala automáticamente.
+
+---
+
+## Uso
+
+Abrí cualquier terminal y corré:
+
+```powershell
+talkitdown
+```
+
+Dentro de la TUI:
+
+- **Space** → iniciar / detener grabación.
+- **Ctrl+S** → guardar sesión.
+- **Ctrl+L** → buscar sesiones pasadas.
+- **Ctrl+R** → reanudar la última sesión.
+- **Ctrl+N** → nueva sesión vacía.
+- **E** → mejorar transcript con LLM (opcional, requiere API key).
+- **?** → ayuda con todos los atajos.
+- **Q** → salir (auto-guarda).
+
+Comandos extra:
+
+```powershell
+talkitdown stats     # diagnóstico rápido: sesiones, líneas, db, modelo
+talkitdown-devices   # lista los devices WASAPI loopback disponibles
+talkitdown --device 14   # override explícito del device (omite auto-detect)
+```
+
+---
+
+## Qué es automático y qué es manual
+
+| Qué | Cómo |
+|------|------|
+| **Detección de parlantes** | Auto — al apretar Space, mide RMS de cada loopback durante ~0.5s y elige el que tiene audio (USB > Bluetooth > onboard). Sin diálogos. |
+| **Descarga del modelo** | Auto — la primera vez tarda ~60s (670 MB). Después carga del caché en ~4s. Se baja del repo `istupakov/parakeet-tdt-0.6b-v3-onnx` en HuggingFace. |
+| **Persistencia de sesiones** | Auto — cada 3s flushea las líneas nuevas a SQLite. Ctrl+S escribe el MD export. Cerrar sin guardar NO pierde el transcript. |
+| **Búsqueda full-text** | Auto — FTS5 sobre el transcript, búsqueda tipo `/` desde `Ctrl+L`. |
+| **Dispositivo explícito** | Manual — `talkitdown --device N` si querés forzar uno. |
+| **Mejora con LLM** | Manual — `E` con API key de OpenAI/Groq/Ollama. Opcional. |
+
+---
+
+## Dónde guarda los datos
+
+Todo bajo `%APPDATA%\talkitdown\` (estable por usuario, no importa desde dónde instalaste):
+
+```
+%APPDATA%\talkitdown\
+├── config.yaml                  # config (escrito por talkitdown init)
+├── models\parakeet-v3\          # Parakeet-TDT ONNX INT8 (~670 MB)
+│   ├── config.json
+│   ├── vocab.txt
+│   ├── encoder-model.int8.onnx
+│   ├── decoder_joint-model.int8.onnx
+│   └── nemo128.onnx
+└── sessions\                    # sesiones guardadas
+    ├── 2026-07-16_143022_1.md   # Markdown legible
+    └── index.db                 # SQLite con WAL + FTS5 (fuente de verdad)
+```
+
+Borrar `%APPDATA%\talkitdown\models\parakeet-v3` fuerza re-descarga en la próxima corrida.
+
+---
+
+## Arquitectura
+
+```
+WASAPI loopback (auto-detect) → deque(200) → BufferMgr (VAD + ring) → Queue(2) → Parakeet ONNX → stdout JSONL
+   Thread 1                       Thread 2                              Thread 3
+```
+
+| Hilo       | Rol                                          | Cola entrada | Cola salida   |
+|------------|----------------------------------------------|--------------|---------------|
+| Capture    | WASAPI loopback → mono → 16 kHz              | —            | `deque(200)`  |
+| Buffer/VAD | Ventana 5s + energy VAD (threshold 0.0005)  | `deque(200)` | `Queue(2)`    |
+| Inference  | Parakeet TDT + prefix dedup                  | `Queue(2)`   | stdout JSONL  |
+
+La capa `app/` es una TUI Textual que orquesta el pipeline, maneja sesiones, notas, paleta de comandos y el enhancer LLM.
+
+---
+
+## Mejora con LLM (opcional)
+
+El comando `Enhance` (`E`) limpia muletillas y disfluencias. Soporta cualquier endpoint OpenAI-compatible u Ollama nativo. Configurar con variables de entorno:
+
+```powershell
+# Ollama local
+$env:TALKITDOWN_LLM_BASE_URL = "http://localhost:11434/v1"
+$env:TALKITDOWN_LLM_MODEL    = "llama3.2"
+
+# OpenAI-compatible
+$env:TALKITDOWN_LLM_BASE_URL = "https://api.openai.com/v1"
+$env:TALKITDOWN_LLM_API_KEY  = "sk-..."
+$env:TALKITDOWN_LLM_MODEL    = "gpt-4o-mini"
+```
+
+Si el LLM falla, la app cae al transcript original sin interrumpir la captura.
+
+---
+
+## Limitaciones
+
+- **Windows only** — depende de `pyaudiowpatch` para WASAPI loopback.
+- **CPU only** — ONNX Runtime con `CPUExecutionProvider`, ~27× real-time.
+- **~4 GB de RAM** mientras el modelo está cargado.
+
+---
+
+## Desarrollo
+
+Para modificar el código:
+
+```powershell
+uv venv --python 3.12
+.venv\Scripts\activate
+uv pip install -e .
+```
+
+Los cambios se reflejan al instante (modo editable). Para volver a la instalación global:
+
+```powershell
+uv tool install . --force
+```
+
+---
+
+## Estructura del proyecto
+
+```
+talkitdown/
+├── core/                       # Pipeline de transcripción (3 hilos)
+│   ├── audio_capture.py        # WASAPI loopback + auto-detect
+│   ├── audio_buffer.py         # Sliding buffer + energy VAD + prefix dedup
+│   ├── transcriber.py          # Carga + inferencia Parakeet ONNX INT8
+│   ├── locations.py            # Rutas portables (%APPDATA%/talkitdown)
+│   └── core.py                 # Orquestación de hilos
+├── app/                        # TUI Textual + capa de aplicación
+│   ├── __main__.py             # Entrypoint CLI (talkitdown + stats)
+│   ├── tui.py                  # App principal (Textual)
+│   ├── session.py              # Estado de sesión + MD export
+│   ├── pipeline_runner.py      # Puente TUI ↔ core
+│   ├── db.py                   # Índice SQLite (WAL + FTS5)
+│   ├── enhancer.py             # Mejora LLM (OpenAI-compatible / Ollama)
+│   └── widgets/                # Widgets de la UI
+├── install.ps1                 # One-command install (uv tool install)
+├── pyproject.toml              # Entry points: talkitdown, talkitdown-devices
+└── requirements.txt
+```
+
+---
+
+## Troubleshooting
+
+**"Model load failed: File 'encoder-model.int8.onnx' not found"**
+→ Borrar `%APPDATA%\talkitdown\models\parakeet-v3\` y volver a correr `talkitdown`. La descarga se reintenta.
+
+**"Dice grabando pero no transcribe"**
+→ Verificar con `talkitdown-devices` que tu parlante aparece. Si tenés varios loopbacks, `talkitdown` auto-detecta — pero si el volumen del sistema está muy bajo, el VAD filtra como silencio. Subí el volumen del sistema.
+
+**TUI explota con traceback al primer error**
+→ Asegurate de tener la última versión: `uv tool install . --force`.
+
+**"No module named 'onnx_asr'" después de instalar**
+→ El binario global usa su propio venv. Reinstala con `uv tool install . --force`.

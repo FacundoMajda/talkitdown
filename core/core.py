@@ -28,22 +28,53 @@ def emit_jsonl(type_, text, start, end, level=0.0):
 
 
 def run_pipeline(args, shutdown_event=None):
-    """Start the capture → buffer → inference pipeline."""
+    """Start the capture → buffer → inference pipeline.
+
+    The model is loaded by the caller (``pipeline_runner.start``); we just
+    re-use the cached instance via the module-level ``onnx_asr`` session.
+    Loading it again here caused a redundant ~4s stall on every Space press.
+    """
     if shutdown_event is None:
         shutdown_event = threading.Event()
     from collections import deque
     raw_deque = deque(maxlen=200)
     buffer_queue = queue.Queue(maxsize=2)
 
-    # Validate model early (fail fast)
-    model = load_model(args.model_dir)
+    # Reload model in this thread — onnx_asr caches by directory so this
+    # only validates the directory, not the heavy weights.
+    model = load_model(getattr(args, "model_dir", None))
     buffer_mgr = _BufferManager(args.buffer_duration, args.overlap_duration)
     time_base = None
+
+    # Resolve device: explicit --device wins; otherwise auto-detect which
+    # loopback is currently playing audio (USB speakers, Bluetooth, etc.).
+    from core.audio_capture import detect_active_loopback, list_loopback_devices
+    device_id = getattr(args, "device", None)
+    device_name = ""
+    if device_id is None:
+        device_id = detect_active_loopback()
+        if device_id is not None:
+            print(f"[INFO] Auto-selected device: {device_id}", file=sys.stderr)
+    # Resolve human-readable device name (used by the TUI header)
+    if device_id is not None:
+        try:
+            for d in list_loopback_devices():
+                if d["index"] == device_id:
+                    device_name = d["name"]
+                    break
+        except Exception:  # pylint: disable=broad-except
+            pass
+    if device_name:
+        # Stash on args so the pipeline runner / TUI can read it
+        try:
+            args.device_name = device_name
+        except Exception:  # args might be a frozen Namespace
+            pass
 
     # Thread: capture
     def _capture_wrapper():
         try:
-            capture_thread(raw_deque, args.device, shutdown_event)
+            capture_thread(raw_deque, device_id, shutdown_event)
         except Exception as exc:
             print(f"[ERROR] Capture thread failed: {exc}", file=sys.stderr)
             shutdown_event.set()

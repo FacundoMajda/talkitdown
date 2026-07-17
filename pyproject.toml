@@ -14,13 +14,16 @@ dependencies = [
     "soundfile>=0.12.1",
     "numpy>=1.26.0",
     "textual>=1.0.0",
+    "typer>=0.12",
     "httpx",
     "pyyaml>=6.0",
 ]
 
 [project.scripts]
-talkitdown = "app.__main__:main"
+talkitdown = "app.__main__:_cli_entry"
+tid = "app.__main__:_cli_entry"
 talkitdown-devices = "app.__main__:list_devices_main"
+tid-devices = "app.__main__:list_devices_main"
 
 # pipx run talksitdown. Required to make `pipx run talkitdown` map to the
 # "talkitdown" entry point above (pipx run prefers the script whose name

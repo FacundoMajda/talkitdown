@@ -53,8 +53,8 @@ class DashboardHeader(Widget):
     _STATE_ICONS = {
         "idle": ("●", "green"),
         "listening": ("●", "yellow"),
-        "loading": ("◌", "blue"),
-        "error": ("✕", "red"),
+        "loading": ("\\[○\\]", "blue"),
+        "error": ("\\[X\\]", "red"),
     }
 
     def __init__(self, **kwargs):
@@ -206,7 +206,9 @@ class DashboardHeader(Widget):
         elapsed = self._elapsed_str()
         words = getattr(self.app, "word_count", 0)
         notes = getattr(self.app, "notes_word_count", 0)
+        wpm = getattr(self.app, "wpm", 0.0)
         device = self._device_name()
+        audio_level = float(getattr(self.app, "audio_level", 0.0) or 0.0)
         word_label = "1 word" if words == 1 else f"{words} words"
         notes_label = "1 note" if notes == 1 else f"{notes} notes"
 
@@ -219,18 +221,41 @@ class DashboardHeader(Widget):
         else:
             left = f"[bold {colour}]IDLE[/]"
 
+        # Audio activity indicator: [MIC] when there's audio energy, [MUTE] on
+        # silence. Cheap UX feedback that the loopback is live.
+        mic = "\\[MIC\\]" if audio_level > 0.01 else "\\[MUTE\\]"
+
+        # Show WPM only once it's meaningful (>= 8 words, > 0).
+        wpm_str = f"  [accent]{wpm} wpm[/]" if wpm > 0 else ""
+
         right = (
             f"[dim]{elapsed}[/]   "
-            f"[bold]{words}[/] [dim]{word_label}[/]   "
-            f"[dim]{notes} {notes_label}[/]   "
-            f"[dim]device:[/] [bold]{device}[/]"
+            f"[bold]{words}[/] [dim]{word_label}[/]{wpm_str}   "
+            f"{mic} [dim]{device}[/]   "
+            f"[dim]{notes} {notes_label}[/]"
         )
         title = self.title or "(untitled)"
-        return f"{icon} {left}   [accent]📝 {title}[/]   {right}"
+        return f"{icon} {left}   [accent]\\[NOTE\\] {title}[/]   {right}"
 
     def _device_name(self) -> str:
+        """Resolve a human-readable label for the capture device.
+
+        Falls back to ``#<index>`` when the name can't be resolved
+        (e.g. device disconnected, or running without permissions).
+        """
         args = getattr(self.app, "args", None)
         device = getattr(args, "device", None) if args else None
         if device is None:
-            return "default"
+            # Auto-detected path: ask the pipeline runner which device
+            # was actually chosen and surface its display name.
+            runner = getattr(self.app, "runner", None)
+            chosen = getattr(runner, "device_name", None) if runner else None
+            return chosen or "default"
+        try:
+            from core.audio_capture import list_loopback_devices
+            for d in list_loopback_devices():
+                if d["index"] == device:
+                    return d["name"]
+        except Exception:  # pylint: disable=broad-except
+            pass
         return f"#{device}"

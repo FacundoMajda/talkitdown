@@ -26,6 +26,10 @@ class PipelineRunner:
         self.jsonl_queue: queue.Queue = queue.Queue(maxsize=500)
         self.shutdown_event = threading.Event()
         self.error: str | None = None
+        # Resolved after start() — human-readable device label (e.g.
+        # "Headphone (Realtek)"). Set by ``start`` once the pipeline
+        # picks or receives the device.
+        self.device_name: str = ""
 
         self._thread: threading.Thread | None = None
         self._dispatch_thread: threading.Thread | None = None
@@ -79,6 +83,17 @@ class PipelineRunner:
         Returns ``True`` on success, ``False`` if model loading failed
         (``self.error`` will be set with the reason).
         """
+        # Ensure args carries the buffer/overlap defaults that core.run_pipeline
+        # reads; without these the worker thread dies silently on first access.
+        import argparse
+        if not hasattr(args, "buffer_duration"):
+            args = argparse.Namespace(
+                device=getattr(args, "device", None),
+                model_dir=getattr(args, "model_dir", None),
+                buffer_duration=5.0,
+                overlap_duration=2.0,
+            )
+
         # Validate model synchronously — fail-fast before any thread
         try:
             model_dir = getattr(args, "model_dir", None)
@@ -103,6 +118,18 @@ class PipelineRunner:
             daemon=True,
         )
         self._thread.start()
+
+        # Surface the resolved device name as soon as we know it (set
+        # inside the worker thread within ~0.5s by the auto-detect call).
+        def _pick_device_name() -> None:
+            import time as _time
+            for _ in range(50):  # up to 5s
+                _time.sleep(0.1)
+                name = getattr(args, "device_name", "")
+                if name:
+                    self.device_name = name
+                    return
+        threading.Thread(target=_pick_device_name, daemon=True).start()
 
         # Spawn dispatch thread (daemon)
         self._dispatch_thread = threading.Thread(

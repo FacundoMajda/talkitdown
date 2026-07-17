@@ -35,11 +35,16 @@ class SessionData:
     """All data required to write a session file."""
 
     date: str = ""
+    started_at: str = ""  # ISO timestamp when capture actually started
+    ended_at: str = ""    # ISO timestamp when capture ended
     duration_sec: float = 0.0
     word_count: int = 0
-    model: str = ""
-    device: str = ""
-    audio_device: str = ""
+    line_count: int = 0
+    model: str = ""           # human label, e.g. "parakeet-tdt-0.6b-v3 (int8)"
+    model_quantization: str = ""
+    device_index: int | None = None
+    device_name: str = ""     # loopback device display name
+    app_version: str = ""
     transcript: list[TranscriptEntry] = field(default_factory=list)
     notes: str = ""
     enhanced: str | None = None
@@ -132,7 +137,7 @@ class SessionStore:
             self.db.create_session(
                 session_id=session_id,
                 model=data.model or None,
-                device=str(data.device) if data.device else None,
+                device=str(data.device_index) if data.device_index is not None else None,
             )
             self.db.update_session_meta(
                 session_id,
@@ -234,7 +239,7 @@ class SessionStore:
                 self.db.create_session(
                     session_id=session_id,
                     model=data.model or None,
-                    device=str(data.device) if data.device else None,
+                    device=str(data.device_index) if data.device_index is not None else None,
                 )
                 self.db.update_session_meta(
                     session_id,
@@ -272,14 +277,28 @@ class SessionStore:
 
     @staticmethod
     def _yaml_frontmatter(data: SessionData) -> str:
-        frontmatter = {
-            "date": data.date,
+        """Frontmatter that actually describes the session — device name,
+        model quantization, app version, timestamps, WPM. The previous
+        version had ``model: default`` and ``audio_device: ''`` which made
+        every session indistinguishable.
+        """
+        frontmatter: dict[str, object] = {
+            "app_version": data.app_version,
+            "started_at": data.started_at,
+            "ended_at": data.ended_at,
             "duration_sec": round(data.duration_sec, 1),
             "word_count": data.word_count,
+            "line_count": data.line_count,
+            "words_per_minute": round(
+                data.word_count / (data.duration_sec / 60), 1
+            ) if data.duration_sec > 0 else 0.0,
             "model": data.model,
-            "device": data.device,
-            "audio_device": data.audio_device,
+            "model_quantization": data.model_quantization,
+            "device_index": data.device_index,
+            "device_name": data.device_name,
         }
+        # Drop empty optional fields so the frontmatter stays tight.
+        frontmatter = {k: v for k, v in frontmatter.items() if v not in (None, "", 0)}
         dumped = yaml.safe_dump(frontmatter, allow_unicode=True, sort_keys=False)
         return f"---\n{dumped}---\n"
 
@@ -299,23 +318,126 @@ class SessionStore:
 
     @staticmethod
     def _format_timestamp(start: float | None) -> str:
+        """HH:MM:SS — no milliseconds, no padding cruft."""
         if start is None:
             return ""
         secs = int(float(start))
         h = secs // 3600
         m = (secs % 3600) // 60
         s = secs % 60
-        return f"[{h:02d}:{m:02d}:{s:02d}]"
+        return f"{h:02d}:{m:02d}:{s:02d}"
+
+    @staticmethod
+    def _format_duration(sec: float) -> str:
+        """`M:SS` for short sessions, `H:MM:SS` for long ones."""
+        total = int(sec)
+        h = total // 3600
+        m = (total % 3600) // 60
+        s = total % 60
+        if h:
+            return f"{h}:{m:02d}:{s:02d}"
+        return f"{m}:{s:02d}"
+
+    @staticmethod
+    def _dedupe_overlap(entries: list[TranscriptEntry]) -> list[TranscriptEntry]:
+        """Strip the leading overlap between consecutive transcript lines.
+
+        The pipeline emits each window's full text and the TUI dedupes the
+        most recent line against history. But when we save the whole
+        session to MD, older lines can still overlap with newer ones if the
+        user kept the app open across many windows. We run a final pass
+        here so the MD never shows the same phrase twice in a row.
+
+        For each consecutive pair we look for the longest common subsequence
+        (as a contiguous run of words) between the tail of the previous
+        line and the head of the next one, and we drop everything in the
+        next line up to and including that run.
+        """
+        if not entries:
+            return entries
+
+        def _norm_words(text: str) -> list[str]:
+            return [
+                "".join(c for c in w.lower() if c.isalnum())
+                for w in text.split()
+                if any(c.isalnum() for c in w)
+            ]
+
+        out: list[TranscriptEntry] = []
+        for entry in entries:
+            text = (entry.get("text") or "").strip()
+            if not text:
+                continue
+            if out:
+                prev_text = out[-1].get("text", "")
+                prev_words = _norm_words(prev_text)
+                curr_words = _norm_words(text)
+                if prev_words and curr_words:
+                    tail = prev_words[-20:]
+                    head = curr_words[:20]
+                    max_check = min(len(tail), len(head))
+                    # Try the longest possible match first, descending.
+                    best_len = 0
+                    for n in range(max_check, 1, -1):
+                        if tail[-n:] == head[:n]:
+                            best_len = n
+                            break
+                    if best_len >= 2:
+                        # Map back: consume best_len normalized words from
+                        # the start of the original text.
+                        orig_words = text.split()
+                        consumed = 0
+                        drop = 0
+                        for w in orig_words:
+                            wn = "".join(c for c in w.lower() if c.isalnum())
+                            if wn:
+                                consumed += 1
+                            drop += 1
+                            if consumed >= best_len:
+                                break
+                        text = " ".join(orig_words[drop:]).strip()
+            if not text:
+                continue
+            out.append({"start": entry.get("start"), "text": text})
+        return out
 
     def _transcript_section(self, data: SessionData) -> str:
+        """Render the transcript as readable bullets with timestamps only
+        when there is a noticeable gap (>=5s) or every 30s — keeps the MD
+        scannable without burying every line under a `[HH:MM:SS]` prefix.
+        """
         if not data.transcript:
             return ""
-        lines = ["## Transcript\n"]
-        for entry in data.transcript:
-            ts = self._format_timestamp(entry.get("start"))
-            text = entry.get("text", "")
-            lines.append(f"{ts} {text}".strip())
-        return "\n".join(lines) + "\n"
+
+        entries = self._dedupe_overlap(list(data.transcript))
+
+        header = "## Transcript\n"
+        summary = (
+            f"_{self._format_duration(data.duration_sec)} · "
+            f"{data.word_count} words · {len(entries)} segments_\n\n"
+        )
+
+        bullets: list[str] = []
+        last_ts: float | None = None
+        for entry in entries:
+            ts = entry.get("start")
+            text = (entry.get("text") or "").strip()
+            if not text:
+                continue
+            show_ts = False
+            if ts is not None:
+                # Show timestamp on the first line, after a >=5s gap, or every 30s.
+                if last_ts is None or (ts - last_ts) >= 5.0:
+                    show_ts = True
+                elif bullets and not bullets[-1].startswith("- ["):
+                    show_ts = True
+                if ts is not None and ts - (last_ts or 0) >= 30:
+                    show_ts = True
+            prefix = f"[{self._format_timestamp(ts)}] " if show_ts else ""
+            bullets.append(f"- {prefix}{text}")
+            last_ts = ts
+
+        return header + summary + "\n".join(bullets) + "\n"
 
     @staticmethod
     def _notes_section(data: SessionData) -> str:

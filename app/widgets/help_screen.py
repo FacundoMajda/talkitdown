@@ -77,7 +77,7 @@ class HelpScreen(Screen):
                     "red",
                     [
                         ("SPACE", "Start / Stop capture (also: click the button)"),
-                        ("◌", "Pulsing REC indicator while listening"),
+                        ("\\[○\\]", "Pulsing REC indicator while listening"),
                     ],
                 )
             )

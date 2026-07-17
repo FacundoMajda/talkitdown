@@ -1,0 +1,8 @@
+[console_scripts]
+talkitdown = app.__main__:_cli_entry
+talkitdown-devices = app.__main__:list_devices_main
+tid = app.__main__:_cli_entry
+tid-devices = app.__main__:list_devices_main
+
+[pipx.run]
+talkitdown = app.__main__:main

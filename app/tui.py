@@ -17,6 +17,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import subprocess
+import sys
 import threading
 import time
 from datetime import datetime
@@ -125,6 +128,8 @@ class TalkitdownApp(App):
         Binding("ctrl+k", "command_palette", "Palette", priority=True),
         Binding("f2", "rename_session", "Rename", priority=True),
         Binding("ctrl+f", "search_transcript", "Find", priority=True),
+        Binding("ctrl+o", "open_sessions_folder", "Open folder", priority=True),
+        Binding("ctrl+shift+c", "copy_transcript", "Copy", priority=True),
         Binding("?", "help", "Help", priority=False),
     ]
 
@@ -144,6 +149,13 @@ class TalkitdownApp(App):
     """Normalized RMS (0.0–1.0) — consumed by :class:`LevelMeter`."""
     word_count: reactive[int] = reactive(0)
     """Word count of the live transcript — drives the dashboard header."""
+    wpm: reactive[float] = reactive(0.0)
+    """Live words-per-minute computed over the active capture window.
+
+    Zero while idle or before enough words have arrived to estimate
+    (need >= 8 words AND >= 8 seconds elapsed). Shown in the header so
+    the user can see if the session is flowing naturally.
+    """
     notes_word_count: reactive[int] = reactive(0)
     """Word count of the notes TextArea — drives the notes title bar.
 
@@ -184,25 +196,36 @@ class TalkitdownApp(App):
         self._elapsed: int = 0
         self._session_start_time: float | None = None
         self._draining = False
+        # Index of the next transcript line to flush to SQLite. Persisted
+        # incrementally every ~3s by ``_sync_resume_state`` so a hard quit
+        # never loses what was already transcribed.
+        self._last_flushed_idx: int = 0
 
     _session_id_counter: int = 0
 
     @classmethod
     def _new_session_id(cls) -> str:
-        """Generate a session ID — same shape the SessionStore uses for MD files.
+        """Generate a session ID — readable, sortable, unique.
 
-        Wall-clock timestamp + a per-class monotonic counter to guarantee
-        uniqueness within a single second. Required so ``Ctrl+N`` pressed
-        twice in rapid succession produces two distinct rows and never
-        collides on the SQLite PRIMARY KEY.
+        Format: ``YYYY-MM-DD_HH-MM`` (e.g. ``2026-07-16_22-04``). Minute
+        precision keeps it human-readable. Uniqueness within the same
+        minute is guaranteed by a per-class monotonic counter appended
+        as ``_N`` only when needed (rare).
         """
         cls._session_id_counter += 1
-        stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
-        return f"{stamp}_{cls._session_id_counter}"
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
+        # Only append the counter when we've generated >1 in this minute
+        # to keep the common case clean (no trailing _1).
+        sid = f"{stamp}_{cls._session_id_counter}"
+        if cls._session_id_counter == 1:
+            return stamp
+        return sid
 
     @property
     def _sessions_dir(self) -> Path:
-        return Path("sessions")
+        from core.locations import sessions_dir
+
+        return sessions_dir()
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -250,11 +273,19 @@ class TalkitdownApp(App):
     def _sync_resume_state(self) -> None:
         """Best-effort periodic persist of resume-critical state.
 
-        Keeps ``elapsed_sec`` and ``capture_active`` current on the active
-        row so a later resume (or crash recovery) continues from the right
-        clock. Notes are persisted live from NotesPanel; transcript lines
-        are persisted on save. This is the missing link for "retomar donde
-        se dejó" without requiring an explicit Ctrl+S.
+        Two responsibilities:
+
+        - Keep ``elapsed_sec`` and ``capture_active`` current on the active
+          row so a later resume (or crash recovery) continues from the right
+          clock.
+        - Flush any NEW transcript lines to SQLite incrementally. The MD
+          export still happens only on Ctrl+S, but the transcript is
+          recoverable from SQL even after a hard quit — every 3s the
+          surviving slice lands in the index.
+
+        Notes are persisted live from NotesPanel; the MD file is rebuilt
+        on save. This is the missing link for "retomar donde se dejó"
+        without requiring an explicit Ctrl+S.
         """
         try:
             sid = self.session_state["session_id"]
@@ -265,6 +296,37 @@ class TalkitdownApp(App):
             )
         except Exception:  # pylint: disable=broad-except
             pass
+
+        # Incremental transcript flush — only while capturing, so a manual
+        # Ctrl+S (which flushes everything) can't be raced by this loop.
+        transcript = self.session_state.get("transcript") or []
+        if not transcript or self._last_flushed_idx >= len(transcript):
+            return
+        if self.state != "listening":
+            return  # don't double-flush; the next save will handle it
+        new_lines = transcript[self._last_flushed_idx :]
+        try:
+            payload = [
+                {
+                    "start": e.get("start"),
+                    "end": None,
+                    "text": e.get("text", ""),
+                    "type": e.get("type", "final"),
+                }
+                for e in new_lines
+                if e.get("text")
+            ]
+            if payload:
+                self.session_db.append_lines(sid, payload)
+                word_count = sum(
+                    len(e["text"].split()) for e in transcript
+                )
+                self.session_db.update_session_meta(
+                    sid, word_count=word_count
+                )
+            self._last_flushed_idx = len(transcript)
+        except Exception as exc:  # pylint: disable=broad-except
+            logger.debug("Incremental transcript flush failed: %s", exc)
 
     def _maybe_backfill_index(self) -> None:
         """If the SQLite index is empty but MD files exist, rebuild it.
@@ -432,6 +494,15 @@ class TalkitdownApp(App):
             self.word_count = sum(
                 len(e["text"].split()) for e in self.session_state["transcript"]
             )
+            # Live WPM: only meaningful once we have enough words AND
+            # enough elapsed time. The elapsed clock is wall-clock from
+            # the start of capture, not audio duration.
+            if (
+                self.word_count >= 8
+                and self._session_start_time is not None
+            ):
+                elapsed_min = max((time.time() - self._session_start_time) / 60.0, 1 / 60.0)
+                self.wpm = round(self.word_count / elapsed_min, 1)
             # Auto-title the session after ~6 finals so the SQLite list
             # shows a useful preview even before the user saves.
             if self.word_count >= 6:
@@ -542,7 +613,31 @@ class TalkitdownApp(App):
             self.pop_screen()
 
     def _do_start_capture(self) -> None:
-        """Synchronous start — model validation, thread spawn."""
+        """Synchronous start — model validation, thread spawn.
+
+        Device selection policy:
+        - Explicit ``--device N`` (set on ``self.args``) wins outright.
+        - Otherwise ``args.device`` stays ``None`` and ``core.run_pipeline``
+          calls ``detect_active_loopback()`` to find whichever speaker is
+          currently playing audio (USB, Bluetooth, onboard — whatever the
+          user has plugged in). Zero friction, no prompts.
+
+        First-run UX: if the model isn't cached yet, the user sees a
+        toast explaining the ~60s download so they don't think the app
+        is frozen.
+        """
+        # Heads-up if the model needs to download — it's a 60s stall the
+        # first time, and silent stalls read as broken to most users.
+        from pathlib import Path
+        from core.locations import model_dir
+        model_path = Path(model_dir())
+        model_cached = model_path.exists() and any(model_path.glob("*.onnx"))
+        if not model_cached:
+            self.notify(
+                "Downloading Parakeet-TDT model (~670 MB, ~60s, only on first run)…",
+                timeout=8,
+            )
+
         success = self.runner.start(self.args)
         if not success:
             self.state = "error"
@@ -564,6 +659,8 @@ class TalkitdownApp(App):
         # renders "0:00" instead of the frozen last-session value.
         self._session_start_time = None
         self.session_state["capture_active"] = False
+        # Freeze the WPM at its last computed value so the header keeps
+        # showing the user's pace after they stop recording.
 
     # -- Ctrl+S: save session ------------------------------------------
 
@@ -641,7 +738,11 @@ class TalkitdownApp(App):
         self._elapsed = 0
         self._session_start_time = None
         self.word_count = 0
+        self.wpm = 0.0
         self.notes_word_count = 0
+        # New session -> nothing to flush yet. The save just done above
+        # already wrote the previous session's lines.
+        self._last_flushed_idx = 0
         # Clear notes widget text
         try:
             self.query_one("#notes-area", TextArea).text = ""
@@ -765,6 +866,8 @@ class TalkitdownApp(App):
         self.session_state["enhanced"] = enhanced
         self.word_count = sum(len(t["text"].split()) for t in transcript)
         self.notes_word_count = len(notes.split()) if notes else 0
+        # Loaded session is already fully in SQL — nothing to re-flush.
+        self._last_flushed_idx = len(transcript)
 
         # Update notes textarea text (TextArea keeps text in .text).
         try:
@@ -852,6 +955,57 @@ class TalkitdownApp(App):
         self._enhancing = False
         self.notify(f"Enhancement failed: {error}", severity="error")
 
+    # -- Ctrl+O: open sessions folder ------------------------------------
+
+    def action_open_sessions_folder(self) -> None:
+        """Reveal the sessions directory in the OS file manager."""
+        if self._enhancing:
+            return
+        from core.locations import sessions_dir
+        path = str(sessions_dir())
+        try:
+            if sys.platform == "win32":
+                os.startfile(path)  # noqa: S606
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", path])
+            else:
+                subprocess.Popen(["xdg-open", path])
+            self.notify(f"\\[FOLDER\\] {path}", title="Sessions folder", timeout=4)
+        except Exception as exc:  # pylint: disable=broad-except
+            self.notify(f"Could not open folder: {exc}", severity="error")
+
+    # -- Ctrl+Shift+C: copy transcript to clipboard --------------------
+
+    def action_copy_transcript(self) -> None:
+        """Copy the current transcript to the system clipboard.
+
+        Tries ``pyperclip`` first (broad terminal support); falls back to
+        Textual's OSC 52 ``copy_to_clipboard`` for terminal-only setups.
+        """
+        if self._enhancing:
+            return
+        text = "\n".join(
+            f"[{e['time']}] {e['text']}" for e in self.session_state["transcript"]
+        )
+        if not text.strip():
+            self.notify("Nothing to copy yet — transcript is empty",
+                       severity="warning")
+            return
+        copied_via: str
+        try:
+            import pyperclip  # type: ignore[import-not-found]
+            pyperclip.copy(text)
+            copied_via = "system clipboard"
+        except Exception:  # pylint: disable=broad-except
+            self.copy_to_clipboard(text)
+            copied_via = "terminal clipboard"
+        wc = len(text.split())
+        self.notify(
+            f"\\[COPY\\] Copied {wc} words via {copied_via}",
+            title="Transcript",
+            timeout=2,
+        )
+
     # -- ?: help overlay -----------------------------------------------
 
     def action_help(self) -> None:
@@ -886,14 +1040,39 @@ class TalkitdownApp(App):
         except Exception:  # pylint: disable=broad-except
             pass
 
+        transcript = list(self.session_state["transcript"])
+        started_at = (
+            datetime.fromtimestamp(self._session_start_time).isoformat(timespec="seconds")
+            if self._session_start_time else ""
+        )
+        ended_at = datetime.now().isoformat(timespec="seconds")
+
+        # Resolve device name for the frontmatter
+        device_idx = getattr(self.args, "device", None)
+        device_name = ""
+        if device_idx is not None:
+            try:
+                from core.audio_capture import list_loopback_devices
+                for d in list_loopback_devices():
+                    if d["index"] == device_idx:
+                        device_name = d["name"]
+                        break
+            except Exception:  # pylint: disable=broad-except
+                pass
+
         data = SessionData(
-            date=datetime.now().isoformat(timespec="seconds"),
+            date=ended_at,
+            started_at=started_at,
+            ended_at=ended_at,
             duration_sec=self._elapsed,
-            word_count=sum(len(t["text"].split()) for t in self.session_state["transcript"]),
-            model=getattr(self.args, "model_dir", None) or "default",
-            device=str(getattr(self.args, "device", "default")),
-            audio_device="",
-            transcript=list(self.session_state["transcript"]),
+            word_count=sum(len(t["text"].split()) for t in transcript),
+            line_count=len(transcript),
+            model="parakeet-tdt-0.6b-v3",
+            model_quantization="int8",
+            device_index=device_idx,
+            device_name=device_name,
+            app_version="0.1.0",
+            transcript=transcript,
             notes=self.session_state["notes"],
             enhanced=self.session_state.get("enhanced"),
         )

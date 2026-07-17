@@ -10,8 +10,8 @@ from textual.widgets import Static
 class CaptureButton(Static):
     """Prominent capture toggle.
 
-    Shows ``▶ START`` when the app is idle/error/loading and
-    ``⏹ REC`` with a pulsing red dot while listening. The pulse is a CSS
+    Shows ``[START]`` when the app is idle/error/loading and
+    ``[STOP] REC`` with a pulsing red dot while listening. The pulse is a CSS
     class toggle driven by a reactive bool flipped at 4 Hz.
 
     Clicking the button posts a :class:`Clicked` message — the parent
@@ -93,9 +93,9 @@ class CaptureButton(Static):
     def render(self):
         if self.state == "listening":
             dot = "[bold reverse] [/]" if self.pulsing else "[dim reverse] [/]"
-            return f"{dot}  [bold]⏹ REC[/bold]  — press Space or click to stop"
+            return f"{dot}  [bold]\\[STOP\\] REC[/bold]  — press Space or click to stop"
         if self.state == "loading":
-            return "[dim]◌  LOADING MODEL…[/dim]"
+            return "[dim]\\[○\\]  LOADING MODEL…[/dim]"
         if self.state == "error":
-            return "[bold red]✕  PIPELINE ERROR — click or press Space to retry[/bold red]"
-        return "[bold green]▶  START CAPTURE[/bold green]   [dim](or press Space)[/dim]"
+            return "[bold red]\\[X\\]  PIPELINE ERROR — click or press Space to retry[/bold red]"
+        return "[bold green]\\[START\\]  START CAPTURE[/bold green]   [dim](or press Space)[/dim]"

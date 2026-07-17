@@ -21,9 +21,11 @@ class _Window:
     end_time: float
 
 
-# Energy threshold for simple VAD — tuned for 16 kHz float32 audio.
-# RMS below this → silence (skip inference).
-_ENERGY_THRESHOLD = 0.004
+# Energy threshold for simple VAD — tuned for 16 kHz float32 audio.
+# Lowered from the original 0.004 because real-world system-audio levels
+# (USB speakers, Bluetooth, quiet YouTube playback) sit around 0.001–0.003,
+# which the old threshold filtered as silence and never transcribed.
+_ENERGY_THRESHOLD = 0.0005
 
 
 def _has_speech(samples_float32, sample_rate=16000):

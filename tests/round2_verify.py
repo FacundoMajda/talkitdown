@@ -394,7 +394,7 @@ async def probe_ac3_dashboard(passed, failed) -> None:
             "IDLE" in idle_render and "0:00" in idle_render
             and "LISTENING" in listening_render and "0:42" in listening_render
             and "5 words" in listening_render
-            and "ERROR" in error_render and "✕" in error_render
+            and "ERROR" in error_render and "[X]" in error_render
         )
         msg = (
             f"idle_has_idle={('IDLE' in idle_render)}; "
@@ -403,7 +403,7 @@ async def probe_ac3_dashboard(passed, failed) -> None:
             f"listening_has_0:42={('0:42' in listening_render)}; "
             f"listening_has_5_words={('5 words' in listening_render)}; "
             f"error_has_error={('ERROR' in error_render)}; "
-            f"error_has_x={('✕' in error_render)}"
+            f"error_has_x={('[X]' in error_render)}"
         )
         print(("PASS" if ok else "FAIL") + f"  {msg}")
         (passed if ok else failed).append(("AC3 Dashboard", ok, msg))
