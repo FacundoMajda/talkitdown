@@ -15,12 +15,6 @@ Capture any audio playing through your speakers (USB, Bluetooth, onboard) via **
 
 ---
 
-## Screenshot
-
-<img src="docs/screenshot.svg" alt="talkitdown TUI screenshot" width="800">
-
----
-
 ## Why talkitdown?
 
 | Feature | talkitdown |
