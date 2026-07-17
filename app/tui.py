@@ -53,7 +53,7 @@ class TalkitdownApp(App):
 
     #device-row { layout: horizontal; height: auto; }
     DeviceSelector { width: 1fr; }
-    #model-progress { display: none; height: 1; margin: 0 1 1 1; }
+    #model-progress { display: none; height: 3; margin: 1 1 0 0; }
 
     #body { layout: horizontal; height: 1fr; }
     #body > TranscriptPanel { width: 3fr; }
