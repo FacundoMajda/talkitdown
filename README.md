@@ -225,20 +225,39 @@ lines: 94
 
 ## Mejora con LLM (opcional)
 
-El comando `Enhance` (`E`) limpia muletillas y disfluencias. Soporta cualquier endpoint OpenAI-compatible u Ollama nativo. Configurar con variables de entorno:
+El comando `Enhance` (`E`) limpia muletillas y disfluencias del transcript. Soporta Ollama nativo y endpoints OpenAI-compatibles. Se configura con variables de entorno — sin configuración, usa Ollama local con `llama3.2`.
+
+| Variable | Default | Qué hace |
+|----------|---------|----------|
+| `TALKITDOWN_LLM_PROVIDER` | `ollama` | Proveedor: `ollama`, `openai`, `groq`, `together`, `openrouter`, `deepseek`, `anyscale`, `minimax`, `openai_compat` |
+| `TALKITDOWN_LLM_MODEL` | `llama3.2` (o depende del provider) | Modelo |
+| `TALKITDOWN_LLM_BASE_URL` | — | URL custom del endpoint (para `openai_compat`) |
+| `TALKITDOWN_LLM_API_KEY` | `$OPENAI_API_KEY` | API key (no necesaria para Ollama) |
+| `TALKITDOWN_LLM_TIMEOUT` | `15.0` | Timeout en segundos |
 
 ```powershell
-# Ollama local
-$env:TALKITDOWN_LLM_BASE_URL = "http://localhost:11434/v1"
-$env:TALKITDOWN_LLM_MODEL    = "llama3.2"
+# Ollama local (default — no requiere nada)
+$env:TALKITDOWN_LLM_PROVIDER = "ollama"
+$env:TALKITDOWN_LLM_MODEL = "llama3.2"
 
-# OpenAI-compatible
-$env:TALKITDOWN_LLM_BASE_URL = "https://api.openai.com/v1"
-$env:TALKITDOWN_LLM_API_KEY  = "sk-..."
-$env:TALKITDOWN_LLM_MODEL    = "gpt-4o-mini"
+# OpenAI — usa TALKITDOWN_LLM_API_KEY o falla a $env:OPENAI_API_KEY
+$env:TALKITDOWN_LLM_PROVIDER = "openai"
+$env:TALKITDOWN_LLM_API_KEY = "sk-..."
+$env:TALKITDOWN_LLM_MODEL = "gpt-4o-mini"
+
+# Groq (rápido y gratis)
+$env:TALKITDOWN_LLM_PROVIDER = "groq"
+$env:TALKITDOWN_LLM_API_KEY = "gsk_..."
+$env:TALKITDOWN_LLM_MODEL = "llama-3.3-70b-versatile"
+
+# Endpoint custom (cualquier API compatible con chat/completions)
+$env:TALKITDOWN_LLM_PROVIDER = "openai_compat"
+$env:TALKITDOWN_LLM_BASE_URL = "http://localhost:1234/v1"
+$env:TALKITDOWN_LLM_API_KEY = "not-needed"
+$env:TALKITDOWN_LLM_MODEL = "local-model"
 ```
 
-Si el LLM falla, la app cae al transcript original sin interrumpir la captura.
+Si el LLM falla (timeout, error, response vacío), la app cae al transcript original sin interrumpir la captura ni perder datos.
 
 ---
 
