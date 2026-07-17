@@ -8,16 +8,7 @@ from textual.widgets import Static
 
 
 class CaptureButton(Static):
-    """Prominent capture toggle.
-
-    Shows ``[START]`` when the app is idle/error/loading and
-    ``[STOP] REC`` with a pulsing red dot while listening. The pulse is a CSS
-    class toggle driven by a reactive bool flipped at 4 Hz.
-
-    Clicking the button posts a :class:`Clicked` message — the parent
-    app reacts by calling ``action_toggle_capture``. Keyboard users keep
-    Space as a binding on the App itself.
-    """
+    """Capture toggle. Shows [START] when idle, [STOP] REC with pulsing dot while listening."""
 
     DEFAULT_CSS = """
     CaptureButton {
@@ -31,9 +22,7 @@ class CaptureButton(Static):
         margin: 1 1 0 1;
     }
 
-    CaptureButton:hover {
-        background: $boost;
-    }
+    CaptureButton:hover { background: $boost; }
 
     CaptureButton.-listening {
         background: $error 60%;
@@ -46,9 +35,7 @@ class CaptureButton(Static):
         color: $text;
     }
 
-    CaptureButton.-disabled {
-        opacity: 60%;
-    }
+    CaptureButton.-disabled { opacity: 60%; }
     """
 
     class Clicked(Message):
@@ -58,10 +45,8 @@ class CaptureButton(Static):
     pulsing: reactive[bool] = reactive(False, init=False)
 
     def on_mount(self) -> None:
-        # Initial sync with app state.
         self.state = getattr(self.app, "state", "idle")
         self.watch(self.app, "state", self._on_state_change)
-        # Pulse the REC dot while listening — 4 Hz toggle.
         self.set_interval(0.25, self._tick_pulse)
 
     def _on_state_change(self, value: str) -> None:
@@ -73,7 +58,6 @@ class CaptureButton(Static):
         self.refresh()
 
     def _tick_pulse(self) -> None:
-        # Only animate while actually listening.
         if self.state != "listening":
             if self.pulsing:
                 self.pulsing = False
@@ -85,7 +69,6 @@ class CaptureButton(Static):
         self.refresh()
 
     def on_click(self) -> None:
-        # Ignore clicks while the model is loading or enhancing.
         if self.state == "loading":
             return
         self.post_message(self.Clicked())

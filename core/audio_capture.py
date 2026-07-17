@@ -10,7 +10,7 @@ TARGET_SR = 16000
 
 
 def _resample(samples, orig_rate):
-    """Resample mono float32 audio to TARGET_SR using linear interpolation."""
+    """Resample mono float32 audio to TARGET_SR."""
     if orig_rate == TARGET_SR:
         return samples.astype(np.float32)
     target_len = int(round(len(samples) * TARGET_SR / orig_rate))
@@ -22,11 +22,7 @@ def _resample(samples, orig_rate):
 
 
 def list_loopback_devices():
-    """Return a list of WASAPI loopback devices as dicts.
-
-    Each entry has ``index``, ``name``, ``channels``, ``sample_rate``.
-    Used by ``talkitdown init`` to pick and persist a default.
-    """
+    """List WASAPI loopback devices as dicts with index, name, channels, sample_rate."""
     p = pyaudio.PyAudio()
     try:
         out = []
@@ -45,7 +41,7 @@ def list_loopback_devices():
 
 
 def list_devices():
-    """Print available WASAPI loopback devices to stdout and exit."""
+    """Print available WASAPI loopback devices to stdout."""
     print("Available WASAPI loopback devices:")
     print(f"{'Index':>6}  {'Channels':>8}  {'Sample Rate':>11}  {'Name'}")
     print("-" * 80)
@@ -56,16 +52,10 @@ def list_devices():
 
 
 def detect_active_loopback(measure_seconds: float = 1.0) -> int | None:
-    """Return the loopback device index currently playing audio.
+    """Find the loopback device currently playing audio by measuring RMS.
 
-    Opens each loopback device for ``measure_seconds`` and picks the one
-    with the highest RMS — that is the speaker/output where sound is
-    actually flowing. Falls back to the first loopback if everything is
-    silent. ``None`` only if no loopback devices exist.
-
-    This is the frictionless default: the user plugs in any speaker
-    (USB, Bluetooth, onboard) and ``talkitdown`` captures it without
-    prompting for a device index.
+    Returns the index with the highest energy, or the first available if
+    all are silent. Returns None only if no loopback devices exist.
     """
     devices = list_loopback_devices()
     if not devices:
@@ -110,15 +100,11 @@ def detect_active_loopback(measure_seconds: float = 1.0) -> int | None:
                 stop_flag["stop"] = True
                 stream.stop_stream()
                 stream.close()
-            except Exception as exc:  # pylint: disable=broad-except
-                # Device can't be opened (in use by another app, etc.) — skip.
+            except Exception as exc:
                 print(f"[detect] skip device {idx} ({d['name']}): {exc}", file=sys.stderr)
                 continue
 
-            if rms_accum:
-                measurements[idx] = max(rms_accum)
-            else:
-                measurements[idx] = 0.0
+            measurements[idx] = max(rms_accum) if rms_accum else 0.0
     finally:
         p.terminate()
 
@@ -127,7 +113,6 @@ def detect_active_loopback(measure_seconds: float = 1.0) -> int | None:
 
     best = max(measurements, key=measurements.get)
     if measurements[best] < 1e-4:
-        # Everything is silent — fall back to the first available device.
         return devices[0]["index"]
     print(
         f"[detect] active loopback: [{best}] "
@@ -138,18 +123,7 @@ def detect_active_loopback(measure_seconds: float = 1.0) -> int | None:
 
 
 def capture_thread(raw_deque, device_id, shutdown_event):
-    """Run WASAPI loopback capture, pushing ``_Chunk`` objects to ``raw_deque``.
-
-    Parameters
-    ----------
-    raw_deque : collections.deque
-        Thread-safe bounded deque that receives ``_Chunk`` instances from the
-        pyaudiowpatch callback.
-    device_id : int or None
-        Explicit WASAPI device index, or ``None`` for default loopback.
-    shutdown_event : threading.Event
-        Set to signal the capture loop to stop.
-    """
+    """WASAPI loopback capture loop. Pushes _Chunk objects to raw_deque."""
     p = pyaudio.PyAudio()
     try:
         if device_id is not None:
@@ -163,17 +137,10 @@ def capture_thread(raw_deque, device_id, shutdown_event):
         def callback(in_data, frame_count, time_info, status_flags):
             if shutdown_event.is_set():
                 return (None, pyaudio.paComplete)
-
-            # bytes -> float32
             samples = np.frombuffer(in_data, dtype=np.float32)
-
-            # Stereo -> mono
             if channels > 1:
                 samples = samples.reshape(-1, channels).mean(axis=1)
-
-            # Resample to 16 kHz
             samples = _resample(samples, rate)
-
             raw_deque.append(_Chunk(samples, time_info.get("input_buffer_adc_time", 0.0)))
             return (None, pyaudio.paContinue)
 
@@ -188,7 +155,6 @@ def capture_thread(raw_deque, device_id, shutdown_event):
         )
         stream.start_stream()
 
-        # Keep thread alive until shutdown or stream failure
         while not shutdown_event.is_set():
             if stream.is_active():
                 shutdown_event.wait(0.1)
@@ -207,5 +173,3 @@ def capture_thread(raw_deque, device_id, shutdown_event):
         raise
     finally:
         p.terminate()
-
-

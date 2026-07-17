@@ -1,15 +1,4 @@
-"""Entry point for ``python -m app`` and the ``talkitdown`` console script.
-
-The whole UX is one command:
-
-    talkitdown          # open the TUI — first Space downloads the model
-    talkitdown stats    # quick diagnostic (sessions, lines, db size)
-    talkitdown doctor   # verify the install is healthy (Python, VC++, audio, model)
-    talkitdown-devices  # list WASAPI loopback devices (separate entry point)
-
-The model (~670 MB Parakeet-TDT) is downloaded on demand the first time
-the user presses Space; it caches to ``%APPDATA%\\talkitdown\\models\\``.
-"""
+"""Entry point for ``python -m app`` and the ``talkitdown`` console script."""
 import sys
 import typer
 
@@ -26,11 +15,7 @@ cli = typer.Typer(
 
 @cli.command()
 def doctor() -> None:
-    """Check the install is healthy: Python, native runtime, audio, model.
-
-    Runs 5 quick checks and prints OK / WARN / FAIL with a one-line fix
-    for each. Exits 0 if everything is healthy, 1 otherwise.
-    """
+    """Check the install is healthy: Python, native runtime, audio, model."""
     import os
     import platform
     from pathlib import Path
@@ -46,7 +31,6 @@ def doctor() -> None:
             if fix:
                 typer.echo(f"        -> {fix}")
 
-    # 1. Python version
     py_ver = platform.python_version_tuple()
     py_major, py_minor = int(py_ver[0]), int(py_ver[1])
     _check(
@@ -55,16 +39,14 @@ def doctor() -> None:
         "Install Python 3.10+ from https://python.org/downloads/",
     )
 
-    # 2. onnxruntime + native runtime (VC++ Redist on Windows)
     try:
-        import onnxruntime  # noqa: F401
+        import onnxruntime
         ort_ver = onnxruntime.__version__
         _check(f"onnxruntime {ort_ver}", True)
     except ImportError:
         _check("onnxruntime", False, "Run: uv tool install . --force")
 
     if sys.platform == "win32":
-        # Heuristic check: Visual C++ Redist DLLs live in System32.
         vc_paths = [
             Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "vcruntime140.dll",
             Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "msvcp140.dll",
@@ -76,9 +58,7 @@ def doctor() -> None:
             "Install from https://aka.ms/vs/17/release/vc_redist.x64.exe",
         )
 
-    # 3. WASAPI loopback devices
     try:
-        devs = list_devices  # not called yet, just ensure import works
         from core.audio_capture import list_loopback_devices
         loopbacks = list_loopback_devices()
         if loopbacks:
@@ -93,7 +73,6 @@ def doctor() -> None:
     except Exception as exc:
         _check("WASAPI loopback", False, f"Audio subsystem error: {exc}")
 
-    # 4. Model cached
     try:
         from core.locations import model_dir
         mp = Path(model_dir())
@@ -109,7 +88,6 @@ def doctor() -> None:
     except Exception as exc:
         _check("Model location", False, str(exc))
 
-    # 5. Writable app-data dir
     try:
         from core.locations import app_data_dir
         d = app_data_dir()
@@ -142,7 +120,7 @@ def stats() -> None:
         db = SessionDB(sessions_dir() / "index.db")
         s = db.stats()
         db.close()
-    except Exception as exc:  # pylint: disable=broad-except
+    except Exception as exc:
         typer.echo(f"[stats] DB error: {exc}")
         raise typer.Exit(code=1)
 
@@ -165,30 +143,15 @@ def list_devices_main(argv=None):
 
 
 def _cli_entry() -> None:
-    """Dispatch for the ``talkitdown`` console script.
-
-    - ``talkitdown``             -> open the Textual TUI
-    - ``talkitdown stats``       -> quick diagnostic
-    - ``talkitdown --help|-h``   -> Typer help (lists available commands)
-
-    The Parakeet-TDT model (~670 MB) is downloaded automatically the first
-    time the user presses Space; it caches to
-    ``%APPDATA%\\talkitdown\\models\\parakeet-v3`` and subsequent runs use
-    the cached copy instantly.
-    """
+    """Dispatch for the ``talkitdown`` console script."""
     import sys
 
     args = sys.argv[1:]
-    # Typer-managed invocations: help + known subcommands.
-    # NOTE: ``cli()`` exposes the Typer app as a leaf command in newer
-    # Typer versions, dropping registered subcommands. ``get_group(cli)``
-    # returns the underlying Click Group that actually carries them.
     if args and (args[0] in ("stats", "doctor", "--help", "-h")):
         from typer.main import get_group
 
         get_group(cli)()
         return
-    # Bare `talkitdown` (no args) or unknown args -> TUI.
     import argparse
     from app.tui import TalkitdownApp
 

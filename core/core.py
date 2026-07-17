@@ -12,11 +12,7 @@ from core.transcriber import load_model, transcribe
 
 
 def emit_jsonl(type_, text, start, end, level=0.0):
-    """Write a single JSONL record to stdout.
-
-    ``level`` carries the normalized RMS amplitude for the inference window
-    (0.0–1.0). It is consumed by the TUI's audio level meter.
-    """
+    """Write a JSONL record to stdout. level is normalized RMS (0.0–1.0)."""
     record = {
         "type": type_,
         "text": text,
@@ -28,11 +24,10 @@ def emit_jsonl(type_, text, start, end, level=0.0):
 
 
 def run_pipeline(args, shutdown_event=None):
-    """Start the capture → buffer → inference pipeline.
+    """Start capture → buffer → inference pipeline.
 
-    The model is loaded by the caller (``pipeline_runner.start``); we just
-    re-use the cached instance via the module-level ``onnx_asr`` session.
-    Loading it again here caused a redundant ~4s stall on every Space press.
+    Model is loaded by caller (pipeline_runner.start); we reuse the cached
+    instance to avoid a ~4s stall on every Space press.
     """
     if shutdown_event is None:
         shutdown_event = threading.Event()
@@ -40,14 +35,11 @@ def run_pipeline(args, shutdown_event=None):
     raw_deque = deque(maxlen=200)
     buffer_queue = queue.Queue(maxsize=2)
 
-    # Reload model in this thread — onnx_asr caches by directory so this
-    # only validates the directory, not the heavy weights.
     model = load_model(getattr(args, "model_dir", None))
     buffer_mgr = _BufferManager(args.buffer_duration, args.overlap_duration)
     time_base = None
 
-    # Resolve device: explicit --device wins; otherwise auto-detect which
-    # loopback is currently playing audio (USB speakers, Bluetooth, etc.).
+    # Resolve device: explicit --device wins, otherwise auto-detect
     from core.audio_capture import detect_active_loopback, list_loopback_devices
     device_id = getattr(args, "device", None)
     device_name = ""
@@ -55,20 +47,18 @@ def run_pipeline(args, shutdown_event=None):
         device_id = detect_active_loopback()
         if device_id is not None:
             print(f"[INFO] Auto-selected device: {device_id}", file=sys.stderr)
-    # Resolve human-readable device name (used by the TUI header)
     if device_id is not None:
         try:
             for d in list_loopback_devices():
                 if d["index"] == device_id:
                     device_name = d["name"]
                     break
-        except Exception:  # pylint: disable=broad-except
+        except Exception:
             pass
     if device_name:
-        # Stash on args so the pipeline runner / TUI can read it
         try:
             args.device_name = device_name
-        except Exception:  # args might be a frozen Namespace
+        except Exception:
             pass
 
     # Thread: capture
@@ -128,9 +118,6 @@ def run_pipeline(args, shutdown_event=None):
                     rms = float(np.sqrt(np.mean(window.samples**2)))
                     level = min(1.0, rms * 50)
 
-                    # `partial` shows the FULL window text (what's being read);
-                    # `final` carries ONLY the new tail (deduped overlap removed).
-                    # Emitting both with `deduped` duplicated the line on screen.
                     emit_jsonl(
                         "partial", clean,
                         window.start_time - time_base,
@@ -151,7 +138,6 @@ def run_pipeline(args, shutdown_event=None):
             print(f"[ERROR] Inference thread failed: {exc}", file=sys.stderr)
             shutdown_event.set()
 
-    # Start threads
     cap_thread = threading.Thread(target=_capture_wrapper, daemon=True)
     buf_thread = threading.Thread(target=buffer_loop, daemon=True)
     inf_thread = threading.Thread(target=inference_loop, daemon=True)
@@ -160,7 +146,6 @@ def run_pipeline(args, shutdown_event=None):
     buf_thread.start()
     inf_thread.start()
 
-    # Wait for shutdown
     try:
         while not shutdown_event.is_set():
             shutdown_event.wait(0.5)
@@ -189,9 +174,6 @@ def run_pipeline(args, shutdown_event=None):
     except queue.Empty:
         pass
 
-    # Join threads
     cap_thread.join(timeout=2.0)
     buf_thread.join(timeout=2.0)
     inf_thread.join(timeout=5.0)
-
-

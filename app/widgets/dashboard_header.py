@@ -12,13 +12,7 @@ from textual.widget import Widget
 
 
 class DashboardHeader(Widget):
-    """Top bar showing the current session title, capture state, elapsed
-    time, word counts, and device.
-
-    The session title is the most prominent element (sticky accent row,
-    per opencode/VS Code inline-edit research): it shows which session
-    you are in at a glance and is editable inline with ``F2`` (or click).
-    """
+    """Top bar showing session title, capture state, elapsed time, word counts, and device."""
 
     DEFAULT_CSS = """
     DashboardHeader {
@@ -72,9 +66,7 @@ class DashboardHeader(Widget):
         self.watch(self.app, "state", self._on_state_change)
         self.watch(self.app, "session_state", self._on_session_change)
 
-    # ------------------------------------------------------------------
     # Title sync
-    # ------------------------------------------------------------------
 
     def _refresh_title_from_db(self) -> None:
         sid = getattr(self.app, "session_state", {}).get("session_id")
@@ -84,7 +76,7 @@ class DashboardHeader(Widget):
         try:
             row = self.app.session_db.get_session(sid)
             self.title = (row.title or sid) if row else sid
-        except Exception:  # pylint: disable=broad-except
+        except Exception:
             self.title = sid
         self._update_title_widget()
 
@@ -101,7 +93,7 @@ class DashboardHeader(Widget):
     def _update_title_widget(self) -> None:
         try:
             self.query_one("#dh-title", Static).update(self._render_line())
-        except Exception:  # pylint: disable=broad-except
+        except Exception:
             pass
 
     def _tick(self) -> None:
@@ -109,27 +101,20 @@ class DashboardHeader(Widget):
             return
         self._update_title_widget()
 
-    # ------------------------------------------------------------------
-    # Inline title editing (F2 / click) — Enter saves, Esc cancels, blur saves
-    # ------------------------------------------------------------------
+    # Inline title editing (F2 / click)
 
     def start_edit(self) -> None:
         if self._editing:
             return
         self._editing = True
-        # Capture the current display title ONCE so the 1Hz _tick can't
-        # overwrite it mid-edit (and so we restore the same text on cancel).
         self._edit_original = self.title or ""
         editor = self.query_one("#dh-edit", Input)
         editor.value = self._edit_original
         editor.remove_class("-hidden")
         try:
             self.query_one("#dh-title", Static).display = False
-        except Exception:  # pylint: disable=broad-except
+        except Exception:
             pass
-        # Focus + select-all must run AFTER the widget is shown, otherwise
-        # Textual drops the selection (this was why the prior title didn't
-        # appear selected / editable in the real terminal).
         editor.focus()
         self.call_after_refresh(editor.select_all)
 
@@ -143,7 +128,7 @@ class DashboardHeader(Widget):
         editor.blur()
         try:
             self.query_one("#dh-title", Static).display = True
-        except Exception:  # pylint: disable=broad-except
+        except Exception:
             pass
         if new_title and new_title != self.title:
             self.title = new_title
@@ -152,7 +137,7 @@ class DashboardHeader(Widget):
                 try:
                     self.app.session_db.update_session_meta(sid, title=new_title)
                     self.app.notify(f"Renamed session: {new_title}")
-                except Exception:  # pylint: disable=broad-except
+                except Exception:
                     pass
         self._update_title_widget()
 
@@ -165,7 +150,7 @@ class DashboardHeader(Widget):
         editor.blur()
         try:
             self.query_one("#dh-title", Static).display = True
-        except Exception:  # pylint: disable=broad-except
+        except Exception:
             pass
         self._update_title_widget()
 
@@ -182,9 +167,7 @@ class DashboardHeader(Widget):
         if not self._editing:
             self.start_edit()
 
-    # ------------------------------------------------------------------
     # Rendering
-    # ------------------------------------------------------------------
 
     def _elapsed_str(self) -> str:
         state = getattr(self.app, "state", "idle")
@@ -221,11 +204,7 @@ class DashboardHeader(Widget):
         else:
             left = f"[bold {colour}]IDLE[/]"
 
-        # Audio activity indicator: [MIC] when there's audio energy, [MUTE] on
-        # silence. Cheap UX feedback that the loopback is live.
         mic = "\\[MIC\\]" if audio_level > 0.01 else "\\[MUTE\\]"
-
-        # Show WPM only once it's meaningful (>= 8 words, > 0).
         wpm_str = f"  [accent]{wpm} wpm[/]" if wpm > 0 else ""
 
         right = (
@@ -238,16 +217,10 @@ class DashboardHeader(Widget):
         return f"{icon} {left}   [accent]\\[NOTE\\] {title}[/]   {right}"
 
     def _device_name(self) -> str:
-        """Resolve a human-readable label for the capture device.
-
-        Falls back to ``#<index>`` when the name can't be resolved
-        (e.g. device disconnected, or running without permissions).
-        """
+        """Resolve device label — falls back to #<index> when unavailable."""
         args = getattr(self.app, "args", None)
         device = getattr(args, "device", None) if args else None
         if device is None:
-            # Auto-detected path: ask the pipeline runner which device
-            # was actually chosen and surface its display name.
             runner = getattr(self.app, "runner", None)
             chosen = getattr(runner, "device_name", None) if runner else None
             return chosen or "default"
@@ -256,6 +229,6 @@ class DashboardHeader(Widget):
             for d in list_loopback_devices():
                 if d["index"] == device:
                     return d["name"]
-        except Exception:  # pylint: disable=broad-except
+        except Exception:
             pass
         return f"#{device}"

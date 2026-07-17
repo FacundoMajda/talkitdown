@@ -13,7 +13,6 @@ def _key(key: str, colour: str) -> str:
 
 
 def _section(title: str, colour: str, rows: list[tuple[str, str]]) -> str:
-    """Build a single section block with a coloured title and key rows."""
     out = [f"[bold {colour}]{title}[/]"]
     for key, desc in rows:
         out.append(f"  {_key(key, colour)}   [dim]{desc}[/]")
@@ -21,26 +20,14 @@ def _section(title: str, colour: str, rows: list[tuple[str, str]]) -> str:
 
 
 class HelpScreen(Screen):
-    """Keybinding reference overlay.
-
-    Organised by category (Capture, Save & Quit, Navigation, Enhancement)
-    so the visual key caps match the colour coding used in the footer.
-    Dismiss with Escape, ``?``, or ``Q``.
-    """
+    """Keybinding reference overlay organised by category. Dismiss with Escape / ? / Q."""
 
     BINDINGS = [
-        # `priority=True` ensures the dismiss binding fires before the
-        # App's non-priority `?`/`Q` actions. We intentionally do NOT
-        # include Space here — pressing Space on the help overlay should
-        # still trigger capture in the underlying App (action_toggle_capture
-        # pops any overlay screens before running, so the overlay clears).
         Binding("escape,?,q", "dismiss", "Close", priority=True),
     ]
 
     DEFAULT_CSS = """
-    HelpScreen {
-        align: center middle;
-    }
+    HelpScreen { align: center middle; }
 
     HelpScreen > Vertical {
         width: 64;
@@ -49,9 +36,7 @@ class HelpScreen(Screen):
         border: thick $primary;
     }
 
-    HelpScreen Static {
-        width: 100%;
-    }
+    HelpScreen Static { width: 100%; }
 
     #help-title {
         text-style: bold;

@@ -6,34 +6,27 @@ import numpy as np
 
 @dataclass
 class _Chunk:
-    """A chunk of 16kHz mono float32 audio with wall-clock timestamp."""
+    """16kHz mono float32 audio chunk with wall-clock timestamp."""
 
-    samples: np.ndarray  # float32, 16kHz mono
-    timestamp: float  # wall-clock seconds
+    samples: np.ndarray
+    timestamp: float
 
 
 @dataclass
 class _Window:
-    """A full inference window of audio."""
+    """Full inference window of audio."""
 
-    samples: np.ndarray  # float32, 16kHz mono, buffer_duration * 16000 samples
+    samples: np.ndarray
     start_time: float
     end_time: float
 
 
-# Energy threshold for simple VAD — tuned for 16 kHz float32 audio.
-# Lowered from the original 0.004 because real-world system-audio levels
-# (USB speakers, Bluetooth, quiet YouTube playback) sit around 0.001–0.003,
-# which the old threshold filtered as silence and never transcribed.
+# Tuned for 16 kHz float32 — low enough to catch quiet USB/Bluetooth playback.
 _ENERGY_THRESHOLD = 0.0005
 
 
 def _has_speech(samples_float32, sample_rate=16000):
-    """Check if audio energy exceeds the silence threshold.
-
-    Uses RMS energy — simple, zero-dependency, good enough for a
-    prototype.  Replace with WebRTC VAD or Silero VAD later if needed.
-    """
+    """RMS energy VAD — returns True if audio exceeds silence threshold."""
     if len(samples_float32) == 0:
         return False
     rms = np.sqrt(np.mean(samples_float32**2))
@@ -41,7 +34,7 @@ def _has_speech(samples_float32, sample_rate=16000):
 
 
 def _norm_words(text: str) -> list[str]:
-    """Lowercase words with punctuation stripped — for fuzzy overlap match."""
+    """Lowercased, punctuation-stripped words for fuzzy overlap matching."""
     out = []
     for w in text.strip().lower().split():
         w = "".join(ch for ch in w if ch.isalnum())
@@ -51,21 +44,14 @@ def _norm_words(text: str) -> list[str]:
 
 
 def _strip_prefix(previous: str, current: str) -> str:
-    """Strip the leading overlap between two sliding-window transcriptions.
+    """Strip the leading overlap between consecutive sliding-window transcriptions.
 
-    With ``overlap_duration > 0`` the new window starts before the previous
-    window ends, so its text overlaps the **tail** of the previous window.
-    The overlap is rarely verbatim — the ASR model re-phrases words mid-way
-    through the overlap (e.g. "conoces" → "conoce", accent drift), so a
-    naive "tail of prev == head of curr" check misses it and the screen
-    duplicates lines.
-
-    Algorithm — find the longest *contiguous* matching run of normalized
-    words between the **tail** of ``previous`` and the **head** of
-    ``current`` (via ``difflib``), then drop everything in ``current`` up to
-    and including that run. Requiring >= 3 matched words avoids false
-    positives on single noisy tokens. The kept tail is mapped back to the
-    original casing.
+    Sliding windows overlap, so the tail of the previous window repeats in
+    the head of the next — but the ASR rarely produces an exact verbatim
+    match (accent drift, partial words). Uses difflib to find the longest
+    contiguous matching run between the tail of ``previous`` and the head of
+    ``current`` and drops it. Requires >= 3 matched words to avoid false
+    positives on single noisy tokens.
     """
     import difflib
 
@@ -76,17 +62,12 @@ def _strip_prefix(previous: str, current: str) -> str:
     if not prev_words or not curr_words:
         return current
 
-    # Only the tail of previous can overlap the head of current.
-    # Bound the search to a reasonable window to keep it cheap.
     tail = prev_words[-min(len(prev_words), 40):]
     head = curr_words[: min(len(curr_words), 40)]
 
     matcher = difflib.SequenceMatcher(None, tail, head, autojunk=False)
     best = None
     for block in matcher.get_matching_blocks():
-        # block.a is offset into `tail` (the prev suffix); block.b into `head`.
-        # We want the match that touches the END of `tail` AND the START of
-        # `head` (i.e. a true boundary overlap), preferring the longest.
         size = block.size
         if size < 3:
             continue
@@ -101,12 +82,8 @@ def _strip_prefix(previous: str, current: str) -> str:
     if best is None or best.size < 3:
         return current
 
-    # Strip current up to the END of the matched run (in original words).
     orig_curr = current.strip().split()
-    # Map normalized-index offset back to original-index offset.
-    # best.b is the index in the normalized head; convert via cumulative
-    # count of normalized words consumed before best.b.
-    norm_idx = best.b + best.size  # words consumed in normalized head
+    norm_idx = best.b + best.size
     stripped = 0
     cons = 0
     for w in orig_curr:
@@ -119,11 +96,7 @@ def _strip_prefix(previous: str, current: str) -> str:
 
 
 class _BufferManager:
-    """Sliding ring buffer with overlap support.
-
-    Accumulates audio samples.  Once ``buffer_samples`` have been accumulated
-    a ``_Window`` is returned and the buffer is trimmed to the overlap region.
-    """
+    """Sliding ring buffer with overlap for ASR inference windows."""
 
     def __init__(self, buffer_duration: float, overlap_duration: float):
         self.buffer_samples = int(buffer_duration * 16000)
@@ -133,7 +106,7 @@ class _BufferManager:
         self._last_text = ""
 
     def add(self, samples: np.ndarray, timestamp: float):
-        """Add audio samples.  Returns ``_Window`` if buffer is full, else ``None``."""
+        """Add audio samples; returns _Window if buffer is full."""
         if len(self._buffer) == 0:
             self._start_time = timestamp
 
@@ -144,7 +117,6 @@ class _BufferManager:
             start = self._start_time
             end = start + self.buffer_samples / 16000.0
 
-            # Keep only the overlap tail for the next window
             if self.overlap_samples > 0:
                 self._buffer = self._buffer[-self.overlap_samples :]
                 self._start_time = end - self.overlap_samples / 16000.0

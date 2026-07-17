@@ -1,19 +1,6 @@
-# install.ps1 — One-command install for talkitdown (Windows).
-#
-# Usage (from the cloned repo root):
-#   powershell -ExecutionPolicy Bypass -File install.ps1
-#
-# What it does:
-#   1. Verifies Python 3.10+ is available. If not, opens the Microsoft Store
-#      install page for Python and aborts with a clear message.
-#   2. Ensures `uv` is available (installs via pip if missing, otherwise
-#      downloads the official installer).
-#   3. Installs talkitdown globally & isolated via `uv tool install .`
-#      -> creates `talkitdown` and `tid` commands on your PATH.
-#   4. Reports the install path and next steps clearly.
-#
-# The model (~670 MB Parakeet-TDT) is downloaded automatically the first
-# time you press Space in the TUI; it is cached under %APPDATA%\talkitdown.
+# install.ps1 — One-command install for talkitdown on Windows.
+# Usage: powershell -ExecutionPolicy Bypass -File install.ps1
+# Verifies Python 3.10+, ensures uv, then runs `uv tool install . --force`.
 
 $ErrorActionPreference = "Stop"
 

@@ -1,15 +1,8 @@
 """Session persistence — Markdown + SQLite index.
 
-Two outputs, one source of truth:
-
-- **Markdown** (``sessions/<session_id>.md``) — human-readable, Obsidian-friendly.
-- **SQLite** (``sessions/index.db``) — queryable, full-text searchable, with FTS5 index.
-
-The MD file is the *export*; the SQLite row is the *index*. Both are written
-together by :meth:`SessionStore.save`. Either can be regenerated from the
-other (see :meth:`SessionStore.rebuild_index`).
+MD is the human-readable export; SQLite is the source of truth with FTS5
+search. Both are written together by SessionStore.save.
 """
-
 from __future__ import annotations
 
 import logging
@@ -35,15 +28,15 @@ class SessionData:
     """All data required to write a session file."""
 
     date: str = ""
-    started_at: str = ""  # ISO timestamp when capture actually started
-    ended_at: str = ""    # ISO timestamp when capture ended
+    started_at: str = ""
+    ended_at: str = ""
     duration_sec: float = 0.0
     word_count: int = 0
     line_count: int = 0
-    model: str = ""           # human label, e.g. "parakeet-tdt-0.6b-v3 (int8)"
+    model: str = ""
     model_quantization: str = ""
     device_index: int | None = None
-    device_name: str = ""     # loopback device display name
+    device_name: str = ""
     app_version: str = ""
     transcript: list[TranscriptEntry] = field(default_factory=list)
     notes: str = ""
@@ -51,35 +44,7 @@ class SessionData:
 
 
 class SessionStore:
-    """Writes session files to ``sessions/`` (MD export) and ``sessions/index.db`` (index).
-
-    The MD file remains the human-readable surface; SQLite is the durable
-    queryable store with FTS5 search. Both are written together.
-
-    File format (MD)::
-
-        ---
-        date: '2026-07-16T14:30:00'
-        duration_sec: 1847.3
-        word_count: 420
-        model: parakeet-tdt-0.6b-v3
-        device: '2'
-        audio_device: Speakers (Realtek)
-        ---
-
-        ## Transcript
-
-        [14:30:02] good morning everyone
-        ...
-
-        ## Notes
-
-        - Action item: update docs
-
-        ## Enhanced Transcript
-
-        cleaned text ...
-    """
+    """Writes session files to sessions/ (MD export) and index.db (SQLite)."""
 
     def __init__(
         self,
@@ -88,38 +53,19 @@ class SessionStore:
     ):
         self.session_dir = session_dir
         self.session_dir.mkdir(parents=True, exist_ok=True)
-        # Lazily initialised so importing this module doesn't open the DB
-        # (useful for unit tests that only care about MD).
         self._db = db
-
-    # ------------------------------------------------------------------
-    # Public
-    # ------------------------------------------------------------------
 
     @property
     def db(self) -> SessionDB:
-        """Lazy SessionDB accessor — opened on first use."""
         if self._db is None:
             self._db = SessionDB(self.session_dir / "index.db")
         return self._db
 
     def save(self, data: SessionData, session_id: str | None = None) -> Path:
-        """Write a session file, returning the path written.
-
-        Writes both the MD file and a SQLite row. The caller's
-        ``session_id`` is the canonical identity: the MD file is written
-        as ``sessions/<session_id>.md`` and the SQLite row is UPSERTed on
-        that same key. This guarantees one logical session == one file ==
-        one DB row, eliminating the duplicate ``_N`` files caused by
-        regenerating a timestamp at save time.
-
-        On write failure, attempts a fallback write to the home directory
-        so the in-memory session data isn't silently lost, then re-raises.
-        """
+        """Write session to MD and SQLite. Returns the MD path."""
         if not session_id:
             session_id = datetime.now().strftime("%Y-%m-%d_%H%M%S")
         content = self._build_content(data)
-        # Reuse the canonical session_id as the filename stem.
         md_path = self.session_dir / f"{session_id}.md"
         try:
             md_path.write_text(content, encoding="utf-8")
@@ -131,8 +77,6 @@ class SessionStore:
                 f"backup saved to {fallback}"
             ) from e
 
-        # Best-effort SQLite index write — log but don't raise on failure
-        # so a transient DB issue never loses the MD.
         try:
             self.db.create_session(
                 session_id=session_id,
@@ -163,17 +107,13 @@ class SessionStore:
                 duration_sec=data.duration_sec,
                 word_count=data.word_count,
             )
-        except Exception as exc:  # pylint: disable=broad-except
+        except Exception as exc:
             logger.warning("Failed to index session %s in SQLite: %s", md_path.name, exc)
 
         return md_path
 
     def load(self, path: Path) -> SessionData:
-        """Read a session file back into a :class:`SessionData`.
-
-        Only frontmatter and notes/transcript sections present in the file
-        are restored; missing sections default to empty.
-        """
+        """Read a session file back into SessionData."""
         raw = path.read_text(encoding="utf-8")
         frontmatter_raw, body = self._split_frontmatter(raw)
         meta = yaml.safe_load(frontmatter_raw) or {}
@@ -194,9 +134,7 @@ class SessionStore:
             enhanced=enhanced or None,
         )
 
-    # ------------------------------------------------------------------
     # Internal: writing
-    # ------------------------------------------------------------------
 
     def _build_content(self, data: SessionData) -> str:
         return (
@@ -208,7 +146,6 @@ class SessionStore:
         )
 
     def _write_fallback(self, timestamp: str, content: str) -> Path:
-        """Best-effort emergency write so data isn't lost if the primary write fails."""
         fallback_dir = Path.home()
         fallback = fallback_dir / f"talkitdown_session_backup_{timestamp}.md"
         try:
@@ -217,21 +154,15 @@ class SessionStore:
             logger.critical("Fallback write also failed: %s. Session data lost.", e)
         return fallback
 
-    # ------------------------------------------------------------------
     # Index maintenance
-    # ------------------------------------------------------------------
 
     def rebuild_index(self) -> int:
-        """Walk ``self.session_dir`` for ``*.md`` files and rebuild the
-        SQLite rows from them. Useful if the DB was deleted or corrupted.
-
-        Returns the number of sessions that were (re)indexed.
-        """
+        """Walk session_dir for *.md files and rebuild SQLite rows."""
         count = 0
         for path in sorted(self.session_dir.glob("*.md")):
             try:
                 data = self.load(path)
-            except Exception as exc:  # pylint: disable=broad-except
+            except Exception as exc:
                 logger.warning("Skipping %s during rebuild: %s", path, exc)
                 continue
             session_id = path.stem
@@ -267,21 +198,14 @@ class SessionStore:
                     word_count=data.word_count,
                 )
                 count += 1
-            except Exception as exc:  # pylint: disable=broad-except
+            except Exception as exc:
                 logger.warning("DB write failed for %s: %s", path, exc)
         return count
 
-    # ------------------------------------------------------------------
     # Internal: frontmatter
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _yaml_frontmatter(data: SessionData) -> str:
-        """Frontmatter that actually describes the session — device name,
-        model quantization, app version, timestamps, WPM. The previous
-        version had ``model: default`` and ``audio_device: ''`` which made
-        every session indistinguishable.
-        """
         frontmatter: dict[str, object] = {
             "app_version": data.app_version,
             "started_at": data.started_at,
@@ -297,14 +221,12 @@ class SessionStore:
             "device_index": data.device_index,
             "device_name": data.device_name,
         }
-        # Drop empty optional fields so the frontmatter stays tight.
         frontmatter = {k: v for k, v in frontmatter.items() if v not in (None, "", 0)}
         dumped = yaml.safe_dump(frontmatter, allow_unicode=True, sort_keys=False)
         return f"---\n{dumped}---\n"
 
     @staticmethod
     def _split_frontmatter(raw: str) -> tuple[str, str]:
-        """Split a file's content into (yaml_block, body)."""
         if not raw.startswith("---\n"):
             return "", raw
         end = raw.find("\n---\n", 4)
@@ -312,13 +234,10 @@ class SessionStore:
             return "", raw
         return raw[4:end], raw[end + 5 :]
 
-    # ------------------------------------------------------------------
     # Internal: sections (write)
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _format_timestamp(start: float | None) -> str:
-        """HH:MM:SS — no milliseconds, no padding cruft."""
         if start is None:
             return ""
         secs = int(float(start))
@@ -329,7 +248,6 @@ class SessionStore:
 
     @staticmethod
     def _format_duration(sec: float) -> str:
-        """`M:SS` for short sessions, `H:MM:SS` for long ones."""
         total = int(sec)
         h = total // 3600
         m = (total % 3600) // 60
@@ -340,18 +258,10 @@ class SessionStore:
 
     @staticmethod
     def _dedupe_overlap(entries: list[TranscriptEntry]) -> list[TranscriptEntry]:
-        """Strip the leading overlap between consecutive transcript lines.
+        """Strip leading overlap between consecutive transcript lines.
 
-        The pipeline emits each window's full text and the TUI dedupes the
-        most recent line against history. But when we save the whole
-        session to MD, older lines can still overlap with newer ones if the
-        user kept the app open across many windows. We run a final pass
-        here so the MD never shows the same phrase twice in a row.
-
-        For each consecutive pair we look for the longest common subsequence
-        (as a contiguous run of words) between the tail of the previous
-        line and the head of the next one, and we drop everything in the
-        next line up to and including that run.
+        Pipeline windows overlap, so adjacent lines may repeat phrases. Finds
+        the longest common tail/head word run between each pair and drops it.
         """
         if not entries:
             return entries
@@ -376,15 +286,12 @@ class SessionStore:
                     tail = prev_words[-20:]
                     head = curr_words[:20]
                     max_check = min(len(tail), len(head))
-                    # Try the longest possible match first, descending.
                     best_len = 0
                     for n in range(max_check, 1, -1):
                         if tail[-n:] == head[:n]:
                             best_len = n
                             break
                     if best_len >= 2:
-                        # Map back: consume best_len normalized words from
-                        # the start of the original text.
                         orig_words = text.split()
                         consumed = 0
                         drop = 0
@@ -402,10 +309,7 @@ class SessionStore:
         return out
 
     def _transcript_section(self, data: SessionData) -> str:
-        """Render the transcript as readable bullets with timestamps only
-        when there is a noticeable gap (>=5s) or every 30s — keeps the MD
-        scannable without burying every line under a `[HH:MM:SS]` prefix.
-        """
+        """Render transcript as bullets with timestamps on gaps >=5s or every 30s."""
         if not data.transcript:
             return ""
 
@@ -426,7 +330,6 @@ class SessionStore:
                 continue
             show_ts = False
             if ts is not None:
-                # Show timestamp on the first line, after a >=5s gap, or every 30s.
                 if last_ts is None or (ts - last_ts) >= 5.0:
                     show_ts = True
                 elif bullets and not bullets[-1].startswith("- ["):
@@ -451,13 +354,10 @@ class SessionStore:
             return ""
         return f"\n## Enhanced Transcript\n\n{data.enhanced}\n"
 
-    # ------------------------------------------------------------------
     # Internal: sections (read)
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _parse_named_section(body: str, heading: str) -> str:
-        """Extract the text of a ``## <heading>`` section (until the next '## ' or EOF)."""
         marker = f"## {heading}"
         start = body.find(marker)
         if start == -1:

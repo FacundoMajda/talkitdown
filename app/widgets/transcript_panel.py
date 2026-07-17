@@ -22,15 +22,7 @@ class TranscriptEntry(TypedDict, total=False):
 
 
 class TranscriptPanel(Vertical):
-    """Left panel: streaming transcript with visual hierarchy.
-
-    - Final lines: bold text, dim timestamp.
-    - Partial lines: dim + italic (current utterance being transcribed).
-    - ``Ctrl+F`` opens a find-bar that filters visible lines to matches
-      (case-insensitive substring) and shows a match count; Esc/Enter
-      closes it and restores the full transcript.
-    - A ``⧉ Copy`` button copies the whole transcript as plain text.
-    """
+    """Left panel: streaming transcript with final/partial hierarchy and search."""
 
     DEFAULT_CSS = """
     TranscriptPanel {
@@ -65,9 +57,7 @@ class TranscriptPanel(Vertical):
         content-align: center middle;
     }
 
-    #tp-copy:hover {
-        background: $primary-lighten-2;
-    }
+    #tp-copy:hover { background: $primary-lighten-2; }
 
     TranscriptPanel > RichLog {
         height: 1fr;
@@ -107,19 +97,12 @@ class TranscriptPanel(Vertical):
         yield _PartialLine(id="tp-partial")
         yield Input(placeholder="Find in transcript… (Esc to close)", id="tp-find", classes="-hidden")
 
-    # ------------------------------------------------------------------
-    # Public API used by TalkitdownApp._handle_record
-    # ------------------------------------------------------------------
-
     def update_transcript(
         self,
         entries: list[TranscriptEntry],
         current_partial: str,
     ) -> None:
-        """Append only NEW finals to the RichLog; render the live partial
-        in its own dedicated widget so it never accumulates as duplicate
-        committed lines.
-        """
+        """Append new finals to RichLog; render partial in dedicated widget."""
         self._entries = list(entries)
         self._partial = current_partial or ""
 
@@ -128,17 +111,14 @@ class TranscriptPanel(Vertical):
             return
 
         log = self.query_one("#transcript-log", RichLog)
-        # Append finals that haven't been rendered yet.
         if len(entries) > self._rendered:
             for entry in entries[self._rendered:]:
                 log.write(self._format_final(entry))
             self._rendered = len(entries)
         elif len(entries) < self._rendered:
-            # List shrank (new session) — rebuild.
             self._full_render()
             return
 
-        # Live partial lives in its own widget (always exactly one line).
         partial_widget = self.query_one("#tp-partial", _PartialLine)
         if self._partial:
             partial_widget.update(self._format_partial(self._partial))
@@ -161,7 +141,6 @@ class TranscriptPanel(Vertical):
                     matches += 1
                     log.write(self._format_final(entry).replace(
                         text, f"[reverse]{text}[/]", 1))
-                # Non-matching lines are omitted while searching (find-bar UX).
             log.write(f"[dim]{matches} match(es) for '{self._search}'[/dim]")
             self.query_one("#tp-partial", _PartialLine).update("")
             return
@@ -176,9 +155,7 @@ class TranscriptPanel(Vertical):
         else:
             partial_widget.update("")
 
-    # ------------------------------------------------------------------
     # Search (Ctrl+F)
-    # ------------------------------------------------------------------
 
     def start_search(self) -> None:
         editor = self.query_one("#tp-find", Input)
@@ -200,7 +177,6 @@ class TranscriptPanel(Vertical):
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "tp-find":
-            # Enter keeps the filter; Esc closes (handled below).
             event.input.blur()
 
     def on_key(self, event) -> None:
@@ -208,9 +184,7 @@ class TranscriptPanel(Vertical):
             self._close_search()
             event.stop()
 
-    # ------------------------------------------------------------------
-    # Copy to clipboard
-    # ------------------------------------------------------------------
+    # Copy
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "tp-copy":
@@ -221,11 +195,10 @@ class TranscriptPanel(Vertical):
             try:
                 self.app.copy_to_clipboard(text)
                 self.app.notify("Transcript copied to clipboard")
-            except Exception as exc:  # pylint: disable=broad-except
+            except Exception as exc:
                 self.app.notify(f"Copy failed: {exc}", severity="error")
 
     def plain_text(self) -> str:
-        """Return the whole transcript as plain text, timestamps included."""
         lines = [
             (f"{e.get('time', '')} {e.get('text', '')}".strip())
             for e in self._entries
@@ -233,10 +206,6 @@ class TranscriptPanel(Vertical):
         if self._partial:
             lines.append(self._partial)
         return "\n".join(lines)
-
-    # ------------------------------------------------------------------
-    # Formatting helpers
-    # ------------------------------------------------------------------
 
     @staticmethod
     def _format_final(entry: TranscriptEntry) -> str:

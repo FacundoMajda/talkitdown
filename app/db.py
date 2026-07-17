@@ -1,18 +1,7 @@
-"""SQLite session index — durable, queryable history of every session.
+"""SQLite session index — durable, queryable history for every session.
 
-The Markdown files in ``sessions/`` remain the human-readable export, but this
-DB is the source of truth. WAL mode gives us concurrent readers (the TUI while
-capture writes) plus one writer. We use a 1s busy_timeout plus application-
-level retry with jitter for lock contention.
-
-Schema overview::
-
-    sessions(id, started_at, ended_at, model, device, word_count,
-             duration_sec, title, md_path)
-    transcript_lines(id, session_id, start_sec, end_sec, text, type)
-    transcript_fts  -- FTS5 index over transcript_lines.text for /-style search
-    prefs(key, value)  -- user preferences (default device/model/etc.)
-    schema_version(version)  -- single-row migration tracker
+MD files are the human-readable export; this DB is the source of truth.
+WAL mode, per-thread connections, retry with jitter on lock contention.
 """
 from __future__ import annotations
 
@@ -29,10 +18,6 @@ from pathlib import Path
 from typing import Iterable
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Schema
-# ---------------------------------------------------------------------------
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -68,13 +53,10 @@ CREATE TABLE IF NOT EXISTS transcript_lines (
 );
 CREATE INDEX IF NOT EXISTS idx_lines_session ON transcript_lines(session_id, id);
 
--- Inline FTS5 (no external content) so snippet() works in joins/transactions.
 CREATE VIRTUAL TABLE IF NOT EXISTS transcript_fts USING fts5(
     text,
     tokenize='unicode61 remove_diacritics 2'
 );
--- Map FTS rowid ↔ transcript_lines.id explicitly via rowid aliasing at insert
--- time (we keep FTS rowid == transcript_lines.id).
 
 CREATE TABLE IF NOT EXISTS prefs (
     key   TEXT PRIMARY KEY,
@@ -116,54 +98,36 @@ class SessionRow:
 
 @dataclass
 class SessionSummary:
-    """Session row joined with a content preview, for list views."""
+    """Session row joined with a content preview."""
 
     row: SessionRow
-    preview: str  # first ~60 chars of transcript
+    preview: str
     line_count: int
 
 
-# ---------------------------------------------------------------------------
-# Store
-# ---------------------------------------------------------------------------
-
-
 class SessionDB:
-    """Thread-safe SQLite session index.
-
-    One instance per process. Connections are per-thread (sqlite3 default in
-    Python) so callers don't need to lock around transactions. Lock contention
-    is handled by ``busy_timeout`` + small application-level retries.
-    """
+    """Thread-safe SQLite session index. One instance per process."""
 
     def __init__(self, db_path: Path | str = Path("sessions") / "index.db"):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._local = threading.local()
-        # Eager init — guarantee schema exists on first connection.
         conn = self._conn()
         try:
             self._init_schema(conn)
             conn.commit()
         finally:
             conn.close()
-        # Drop the connection reference so the next _conn() opens a fresh
-        # one with our schema in place.
         self._local.conn = None
 
-    # ------------------------------------------------------------------
-    # Connection plumbing
-    # ------------------------------------------------------------------
-
     def _conn(self) -> sqlite3.Connection:
-        """Per-thread sqlite3 connection."""
         conn = getattr(self._local, "conn", None)
         if conn is None:
             conn = sqlite3.connect(
                 str(self.db_path),
-                isolation_level=None,  # autocommit; we use explicit BEGIN
+                isolation_level=None,
                 check_same_thread=False,
-                timeout=1.0,  # busy_timeout
+                timeout=1.0,
             )
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA foreign_keys=ON")
@@ -172,12 +136,7 @@ class SessionDB:
         return conn
 
     def close(self) -> None:
-        """Close all per-thread connections so the file lock is released.
-
-        Essential on Windows, where an open sqlite3 handle keeps ``index.db``
-        (and its ``-wal``/``-shm`` siblings) locked and prevents deletion or
-        move of the directory. Called on app shutdown and from tests.
-        """
+        """Close per-thread connections. Essential on Windows to release file locks."""
         conn = getattr(self._local, "conn", None)
         if conn is not None:
             try:
@@ -188,11 +147,7 @@ class SessionDB:
 
     @contextmanager
     def transaction(self):
-        """Atomic write transaction with retries on lock contention.
-
-        Yields the connection; commits on success, rolls back on exception.
-        Retries with jitter up to 15 times (matching hermes-agent's pattern).
-        """
+        """Atomic write with retries on lock contention (up to 15 attempts)."""
         last_error: Exception | None = None
         for attempt in range(15):
             try:
@@ -208,7 +163,7 @@ class SessionDB:
             except sqlite3.OperationalError as exc:
                 if "locked" in str(exc).lower() or "busy" in str(exc).lower():
                     last_error = exc
-                    time.sleep(0.02 + random.random() * 0.13)  # 20–150ms jitter
+                    time.sleep(0.02 + random.random() * 0.13)
                     continue
                 raise
         raise RuntimeError(
@@ -224,7 +179,6 @@ class SessionDB:
                 (CURRENT_SCHEMA_VERSION,),
             )
             return
-        # Migrate older DBs that lack the resume columns (added in v2).
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
         for col, ddl in (
             ("notes", "ALTER TABLE sessions ADD COLUMN notes TEXT"),
@@ -235,9 +189,7 @@ class SessionDB:
             if col not in cols:
                 conn.execute(ddl)
 
-    # ------------------------------------------------------------------
     # Session lifecycle
-    # ------------------------------------------------------------------
 
     def create_session(
         self,
@@ -247,11 +199,7 @@ class SessionDB:
         device: str | None = None,
         title: str | None = None,
     ) -> SessionRow:
-        """Insert a new empty session row.
-
-        Idempotent via ``INSERT OR IGNORE`` on PK collision. Returns the
-        canonical :class:`SessionRow` (loaded back from the DB).
-        """
+        """Insert a new session row (idempotent via INSERT OR IGNORE)."""
         now = time.time()
         with self.transaction() as conn:
             conn.execute(
@@ -262,10 +210,9 @@ class SessionDB:
                 """,
                 (session_id, now, model, device, title),
             )
-        return self.get_session(session_id)  # type: ignore[return-value]
+        return self.get_session(session_id)
 
     def end_session(self, session_id: str, *, duration_sec: float = 0.0, word_count: int = 0) -> None:
-        """Mark a session as ended."""
         with self.transaction() as conn:
             conn.execute(
                 """
@@ -277,11 +224,7 @@ class SessionDB:
             )
 
     def delete_session(self, session_id: str) -> None:
-        """Hard-delete a session and all its transcript lines (cascade).
-
-        Also removes the Markdown export if its path is recorded, so the
-        on-disk history stays consistent with the index.
-        """
+        """Hard-delete a session, transcript lines, FTS index, and MD file."""
         row = self.get_session(session_id)
         if row is not None and row.md_path:
             try:
@@ -307,7 +250,7 @@ class SessionDB:
         elapsed_sec: float | None = None,
         capture_active: bool | None = None,
     ) -> None:
-        """Patch session metadata. Only non-None fields are written."""
+        """Patch session metadata (only non-None fields are written)."""
         fields: dict[str, object] = {}
         if title is not None:
             fields["title"] = title
@@ -345,7 +288,6 @@ class SessionDB:
         return _row_to_session(row)
 
     def list_sessions(self, limit: int = 50) -> list[SessionSummary]:
-        """Most recently started first, with transcript preview + line count."""
         conn = self._conn()
         rows = conn.execute(
             """
@@ -380,21 +322,14 @@ class SessionDB:
     def most_recent(self) -> SessionRow | None:
         return next((s.row for s in self.list_sessions(limit=1)), None)
 
-    # ------------------------------------------------------------------
     # Transcript lines
-    # ------------------------------------------------------------------
 
     def append_lines(
         self,
         session_id: str,
         lines: Iterable[dict],
     ) -> None:
-        """Bulk insert transcript lines + auto-update FTS index.
-
-        Each ``lines`` item must have ``text`` and may have ``start``,
-        ``end``, ``type``. Designed to be called periodically (e.g. every
-        few seconds) to amortize the write cost.
-        """
+        """Bulk insert transcript lines + auto-update FTS index."""
         rows = [
             (
                 session_id,
@@ -409,7 +344,6 @@ class SessionDB:
         if not rows:
             return
         with self.transaction() as conn:
-            # Insert lines and capture their rowids via last_insert_rowid().
             conn.executemany(
                 """
                 INSERT INTO transcript_lines
@@ -420,7 +354,6 @@ class SessionDB:
             )
             last_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
             first_id = last_id - len(rows) + 1
-            # Mirror into FTS — rowid == lines.id so search() can join cleanly.
             fts_rows = [
                 (row_id, t)
                 for row_id, t in zip(range(first_id, last_id + 1),
@@ -445,12 +378,7 @@ class SessionDB:
         return [dict(r) for r in rows]
 
     def search(self, query: str, limit: int = 50) -> list[SessionSummary]:
-        """Full-text search over all transcript lines; grouped by session.
-
-        For each matching session we attach the *earliest* matching line's
-        text (truncated) as the preview. ``snippet()`` is unreliable across
-        contexts so we read the actual row instead.
-        """
+        """FTS5 search across all transcript lines, grouped by session."""
         if not query.strip():
             return self.list_sessions(limit=limit)
         fts_q = _sanitize_fts5(query)
@@ -488,9 +416,7 @@ class SessionDB:
             )
         return summaries
 
-    # ------------------------------------------------------------------
     # Preferences
-    # ------------------------------------------------------------------
 
     def get_pref(self, key: str, default: str | None = None) -> str | None:
         row = self._conn().execute(
@@ -512,12 +438,9 @@ class SessionDB:
         rows = self._conn().execute("SELECT key, value FROM prefs").fetchall()
         return {r["key"]: r["value"] for r in rows}
 
-    # ------------------------------------------------------------------
     # Stats
-    # ------------------------------------------------------------------
 
     def stats(self) -> dict:
-        """Quick overview — useful for an info command."""
         conn = self._conn()
         return {
             "sessions": conn.execute("SELECT COUNT(*) AS n FROM sessions").fetchone()["n"],
@@ -527,9 +450,7 @@ class SessionDB:
         }
 
 
-# ---------------------------------------------------------------------------
 # Helpers
-# ---------------------------------------------------------------------------
 
 
 def _row_to_session(row: sqlite3.Row) -> SessionRow:
@@ -550,33 +471,13 @@ def _row_to_session(row: sqlite3.Row) -> SessionRow:
     )
 
 
-# FTS5 reserved operators we strip from user input. Anything else, including
-# common punctuation, is preserved so users can paste phrases naturally.
 _FTS5_RESERVED = {
     'AND', 'OR', 'NOT', 'NEAR',
 }
 
 
 def _sanitize_fts5(query: str) -> str:
-    """Turn a user query into something FTS5 MATCH will accept without error.
-
-    - Wraps each token in double quotes
-    - Drops FTS5 reserved words (``AND``, ``OR``, ``NOT``, ``NEAR``)
-    - Joins with ``OR`` so *any* term can match (best for recall in a
-      transcript search across many lines — a query like "Argentina kickoff"
-      should find both words even if they appear in different lines)
-
-    Examples:
-
-        >>> _sanitize_fts5('kafka error')
-        '"kafka" OR "error"'
-
-        >>> _sanitize_fts5('fix auth bug')
-        '"fix" OR "auth" OR "bug"'
-
-        >>> _sanitize_fts5('hello AND')
-        '"hello"'
-    """
+    """Tokenize user query for FTS5 MATCH — wraps each term in quotes joined by OR."""
     tokens: list[str] = []
     for raw in query.replace('"', " ").split():
         if raw.upper() in _FTS5_RESERVED:

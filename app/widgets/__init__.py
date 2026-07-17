@@ -1,8 +1,4 @@
-"""UI widgets for the talkitdown TUI.
-
-Each widget lives in its own module and is re-exported here so the
-application code can simply ``from app.widgets import DashboardHeader``.
-"""
+"""UI widgets for the talkitdown TUI."""
 from app.widgets.action_footer import ActionFooter
 from app.widgets.capture_button import CaptureButton
 from app.widgets.dashboard_header import DashboardHeader
