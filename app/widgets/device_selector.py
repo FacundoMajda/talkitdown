@@ -23,7 +23,7 @@ class DeviceSelector(Select):
 
     def __init__(self, **kwargs):
         super().__init__(
-            options=[],
+            options=[("Auto-detect device", _AUTO)],
             prompt="Auto-detect device",
             allow_blank=False,
             **kwargs,

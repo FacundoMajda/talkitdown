@@ -53,7 +53,7 @@ class TalkitdownApp(App):
 
     #device-row { layout: horizontal; height: auto; }
     DeviceSelector { width: 1fr; }
-    #model-progress { margin: 0 1 1 1; }
+    #model-progress { display: none; height: 1; margin: 0 1 1 1; }
 
     #body { layout: horizontal; height: 1fr; }
     #body > TranscriptPanel { width: 3fr; }
@@ -63,8 +63,6 @@ class TalkitdownApp(App):
     ActionFooter { dock: bottom; }
 
     HelpScreen, EmptyState, StatsScreen { align: center middle; }
-
-    .-hidden { display: none; }
     """
 
     BINDINGS = [
@@ -244,7 +242,7 @@ class TalkitdownApp(App):
             yield LevelMeter()
         with Horizontal(id="device-row"):
             yield DeviceSelector(id="device-select")
-            yield ProgressBar(id="model-progress", total=100, show_eta=False, classes="-hidden")
+            yield ProgressBar(id="model-progress", total=100, show_eta=False)
         with Horizontal(id="body"):
             yield TranscriptPanel()
             yield NotesPanel()
@@ -393,14 +391,14 @@ class TalkitdownApp(App):
         model_cached = model_path.exists() and any(model_path.glob("*.onnx"))
         if not model_cached:
             bar.total = None  # indeterminate while model downloads
-            bar.remove_class("-hidden")
+            bar.display = True
             self.notify(
                 "Downloading Parakeet-TDT model (~670 MB, ~60s, only on first run)…",
                 timeout=8,
             )
 
         success = self.runner.start(self.args)
-        bar.add_class("-hidden")
+        bar.display = False
 
         if not success:
             self.state = "error"
@@ -511,9 +509,6 @@ class TalkitdownApp(App):
             return
         self._load_session_into_memory(most_recent.id)
         self.notify(f"Resumed {most_recent.title or most_recent.id}")
-
-    def action_command_palette(self) -> None:
-        self.run_action("command_palette")
 
     def action_rename_session(self) -> None:
         try:
