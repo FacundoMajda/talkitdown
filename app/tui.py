@@ -19,7 +19,7 @@ from textual.binding import Binding
 from textual.command import Provider
 from textual.containers import Horizontal, Vertical
 from textual.reactive import reactive
-from textual.widgets import TextArea
+from textual.widgets import ProgressBar, TextArea
 
 from app.command_provider import SessionCommandProvider
 from app.db import SessionDB
@@ -30,11 +30,13 @@ from app.widgets import (
     ActionFooter,
     CaptureButton,
     DashboardHeader,
+    DeviceSelector,
     EmptyState,
     HelpScreen,
     LevelMeter,
     NotesPanel,
     SessionBrowserScreen,
+    StatsScreen,
     TranscriptPanel,
 )
 
@@ -49,6 +51,10 @@ class TalkitdownApp(App):
     CaptureButton { width: 28%; min-width: 22; }
     LevelMeter { width: 1fr; }
 
+    #device-row { layout: horizontal; height: auto; }
+    DeviceSelector { width: 1fr; }
+    #model-progress { margin: 0 1 1 1; }
+
     #body { layout: horizontal; height: 1fr; }
     #body > TranscriptPanel { width: 3fr; }
     #body > NotesPanel { width: 2fr; }
@@ -56,7 +62,9 @@ class TalkitdownApp(App):
     DashboardHeader { dock: top; }
     ActionFooter { dock: bottom; }
 
-    HelpScreen, EmptyState { align: center middle; }
+    HelpScreen, EmptyState, StatsScreen { align: center middle; }
+
+    .-hidden { display: none; }
     """
 
     BINDINGS = [
@@ -68,6 +76,7 @@ class TalkitdownApp(App):
         Binding("tab", "focus_next", "Next", priority=False),
         Binding("ctrl+t", "new_session", "New session", priority=True),
         Binding("ctrl+l", "list_sessions", "Sessions", priority=True),
+        Binding("ctrl+i", "show_stats", "Stats", priority=True),
         Binding("ctrl+r", "resume_last", "Resume", priority=True),
         Binding("ctrl+k", "command_palette", "Palette", priority=True),
         Binding("f2", "rename_session", "Rename", priority=True),
@@ -233,6 +242,9 @@ class TalkitdownApp(App):
         with Vertical(id="capture-block"):
             yield CaptureButton()
             yield LevelMeter()
+        with Horizontal(id="device-row"):
+            yield DeviceSelector(id="device-select")
+            yield ProgressBar(id="model-progress", total=100, show_eta=False, classes="-hidden")
         with Horizontal(id="body"):
             yield TranscriptPanel()
             yield NotesPanel()
@@ -345,6 +357,16 @@ class TalkitdownApp(App):
     def on_capture_button_clicked(self, _event: CaptureButton.Clicked) -> None:
         self.action_toggle_capture()
 
+    def on_device_selector_changed(self, event: DeviceSelector.Changed) -> None:
+        """Update device index when user picks a different loopback."""
+        idx = self.query_one(DeviceSelector).device_index
+        if self.args and hasattr(self.args, "device"):
+            self.args.device = idx
+        if idx is not None:
+            self.notify(f"Device set to #{idx}")
+        else:
+            self.notify("Device set to auto-detect")
+
     # -- Actions
 
     def action_toggle_capture(self) -> None:
@@ -365,14 +387,21 @@ class TalkitdownApp(App):
     def _do_start_capture(self) -> None:
         from pathlib import Path
         from core.locations import model_dir
+
+        bar = self.query_one("#model-progress", ProgressBar)
         model_path = Path(model_dir())
         model_cached = model_path.exists() and any(model_path.glob("*.onnx"))
         if not model_cached:
+            bar.total = None  # indeterminate while model downloads
+            bar.remove_class("-hidden")
             self.notify(
                 "Downloading Parakeet-TDT model (~670 MB, ~60s, only on first run)…",
                 timeout=8,
             )
+
         success = self.runner.start(self.args)
+        bar.add_class("-hidden")
+
         if not success:
             self.state = "error"
             err = self.runner.error or "Unknown error"
@@ -454,6 +483,9 @@ class TalkitdownApp(App):
         self._render_transcript()
         self._spawn_session_row()
         self.notify(f"New session: {self.session_state['session_id']}")
+
+    def action_show_stats(self) -> None:
+        self.push_screen(StatsScreen(self.session_db))
 
     def action_list_sessions(self) -> None:
         if self._enhancing:

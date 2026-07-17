@@ -18,3 +18,12 @@ Initial public beta release.
 - Model auto-download on first run (Parakeet-TDT 0.6B, ~670 MB)
 - Professional UI with `[TXT]` markers instead of emojis
 - Full keyboard navigation with command palette
+
+## v0.2.0 (2026-07-17)
+
+### Widget Integrations
+
+- **DeviceSelector** (`Select`) — pick WASAPI loopback from a dropdown without `--device N`. Defaults to auto-detect. Populated on mount with all available devices.
+- **ProgressBar** — indeterminate bar shown during model download (first run). Hidden when model is cached or loaded.
+- **StatsScreen** (`DataTable`) — modal screen showing all sessions with date, title, words, duration, WPM, and device. Opened via `Ctrl+I`. Zebra-striped rows with cursor navigation.
+- **ActionFooter** — added `Ctrl+I` Stats binding.

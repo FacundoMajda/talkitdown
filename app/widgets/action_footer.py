@@ -55,6 +55,7 @@ class ActionFooter(Static):
         parts.append(_separator())
         parts.append(_cap("Ctrl+T", "New", "magenta"))
         parts.append(_cap("Ctrl+L", "History", "magenta"))
+        parts.append(_cap("Ctrl+I", "Stats", "magenta"))
         parts.append(_cap("Ctrl+R", "Resume", "magenta"))
         parts.append(_cap("F2", "Rename", "magenta"))
         parts.append(_cap("Ctrl+F", "Find", "magenta"))
