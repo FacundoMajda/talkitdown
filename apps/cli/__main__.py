@@ -146,6 +146,10 @@ def _cli_entry() -> None:
     """Dispatch for the ``talkitdown`` console script."""
     import sys
 
+    from engine.logging_config import configure_logging
+
+    configure_logging()
+
     args = sys.argv[1:]
     if args and (args[0] in ("stats", "doctor", "--help", "-h")):
         from typer.main import get_group

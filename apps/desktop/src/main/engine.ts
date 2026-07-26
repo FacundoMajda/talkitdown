@@ -6,7 +6,10 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { createLogger } from "../shared/logger";
 import type { EngineCommandMessage, EngineOutboundMessage } from "../shared/protocol";
+
+const log = createLogger("engine");
 
 // This file lives at apps/desktop/src/main/engine.ts — repo root is 4 levels up.
 // (The prior skeleton lived one level deeper, at .../electron/src/main/, and
@@ -41,28 +44,28 @@ export class EngineProcess {
         try {
           this.onMessage(JSON.parse(trimmed) as EngineOutboundMessage);
         } catch (err) {
-          console.error("[engine] failed to parse stdout line:", trimmed, err);
+          log.error("failed to parse stdout line", trimmed, err);
         }
       }
     });
 
     this.child.stderr.on("data", (chunk: Buffer) => {
-      console.error("[engine stderr]", chunk.toString());
+      log.error("stderr", chunk.toString());
     });
 
     this.child.on("exit", (code, signal) => {
-      console.log(`[engine] process exited (code=${code}, signal=${signal})`);
+      log.info(`process exited (code=${code}, signal=${signal})`);
       this.child = null;
     });
 
     this.child.on("error", (err) => {
-      console.error("[engine] failed to start:", err);
+      log.error("failed to start", err);
     });
   }
 
   send(message: EngineCommandMessage): void {
     if (!this.child || !this.child.stdin.writable) {
-      console.error("[engine] cannot send command, engine process is not running:", message);
+      log.error("cannot send command, engine process is not running", message);
       return;
     }
     this.child.stdin.write(JSON.stringify(message) + "\n");

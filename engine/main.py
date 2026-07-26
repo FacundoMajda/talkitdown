@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
 from engine.api.engine_api import EngineAPI
 from engine.dictation.shortcuts import start_hotkey_listener
 from engine.events import bus, event_types
+from engine.logging_config import configure_logging
 
 
 def _make_emitter(name: str):
@@ -107,6 +108,7 @@ def dispatch_line(line: str, commands: dict) -> None:
 def main() -> None:
     """Subscribe stdout emitters to the bus, register the global hotkey, then
     dispatch stdin commands until EOF."""
+    configure_logging()
     api = EngineAPI()
 
     for name in (

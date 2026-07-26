@@ -6,7 +6,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { TranscriptPanel, type DisplaySegment } from "@/components/TranscriptPanel";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
+import { createLogger } from "../../shared/logger";
 import type { TranscriptLine } from "../../shared/protocol";
+
+const log = createLogger("SessionHistory");
 
 export function SessionHistory() {
   const history = useEngineStore((s) => s.history);
@@ -26,7 +29,7 @@ export function SessionHistory() {
       const results = await engineService.search("");
       setHistory(results);
     } catch (err) {
-      console.error("[SessionHistory]", err);
+      log.error("refresh failed", err);
     } finally {
       setLoading(false);
     }
@@ -44,7 +47,7 @@ export function SessionHistory() {
       const lines = await engineService.getTranscript(sessionId);
       setOpenedLines(lines);
     } catch (err) {
-      console.error("[SessionHistory]", err);
+      log.error("open session failed", err);
       setToast(`Failed to open session: ${String(err)}`);
     }
   }
@@ -60,7 +63,7 @@ export function SessionHistory() {
       const path = await engineService.exportSession(sessionId);
       setToast(`Exported to ${path}`);
     } catch (err) {
-      console.error("[SessionHistory]", err);
+      log.error("export failed", err);
       setToast(`Export failed: ${String(err)}`);
     }
   }
@@ -72,7 +75,7 @@ export function SessionHistory() {
       const transcriptText = openedLines.map((line) => line.text).join("\n");
       setSummary(await engineService.summarize(transcriptText));
     } catch (err) {
-      console.error("[SessionHistory]", err);
+      log.error("summarize failed", err);
       setToast(`Summarize failed: ${String(err)}`);
     } finally {
       setSummarizing(false);

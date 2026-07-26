@@ -1,6 +1,6 @@
 """Pipeline orchestration — wire capture, buffer, and inference threads."""
+import logging
 import queue
-import sys
 import threading
 
 import numpy as np
@@ -10,6 +10,8 @@ from engine.audio.buffer import _BufferManager, _Chunk, _has_speech, _strip_pref
 from engine.audio.capture import capture_thread
 from engine.transcription.providers.parakeet import load_model, transcribe
 from engine.events import bus, event_types
+
+logger = logging.getLogger(__name__)
 
 
 def _publish_transcript_event(type_, text, start, end, level=0.0):
@@ -97,7 +99,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
     if device_id is None:
         device_id = detect_active_loopback()
         if device_id is not None:
-            print(f"[INFO] Auto-selected device: {device_id}", file=sys.stderr)
+            logger.info("Auto-selected device: %s", device_id)
     if device_id is not None:
         try:
             for d in list_loopback_devices():
@@ -128,7 +130,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
             try:
                 capture_thread(sys_deque, device_id, shutdown_event, pa=shared_pa)
             except Exception as exc:
-                print(f"[ERROR] Capture thread failed: {exc}", file=sys.stderr)
+                logger.error("Capture thread failed: %s", exc)
                 shutdown_event.set()
 
         def _mic_wrapper():
@@ -138,13 +140,13 @@ def run_pipeline(args, shutdown_event=None, model=None):
                     loopback=False, fatal_on_stream_stop=False, pa=shared_pa,
                 )
             except Exception as exc:
-                print(f"[ERROR] Mic capture thread failed: {exc}", file=sys.stderr)
+                logger.error("Mic capture thread failed: %s", exc)
 
         def _mixer_wrapper():
             try:
                 _mix_loop(sys_deque, mic_deque, raw_deque, shutdown_event)
             except Exception as exc:
-                print(f"[ERROR] Mixer thread failed: {exc}", file=sys.stderr)
+                logger.error("Mixer thread failed: %s", exc)
                 shutdown_event.set()
 
         extra_threads = [
@@ -157,7 +159,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
             try:
                 capture_thread(raw_deque, device_id, shutdown_event)
             except Exception as exc:
-                print(f"[ERROR] Capture thread failed: {exc}", file=sys.stderr)
+                logger.error("Capture thread failed: %s", exc)
                 shutdown_event.set()
 
     # Thread: buffer + VAD
@@ -175,12 +177,9 @@ def run_pipeline(args, shutdown_event=None, model=None):
                     try:
                         buffer_queue.put(window, timeout=1.0)
                     except queue.Full:
-                        print(
-                            "[WARN] Inference queue full — skipping one window",
-                            file=sys.stderr,
-                        )
+                        logger.warning("Inference queue full — skipping one window")
         except Exception as exc:
-            print(f"[ERROR] Buffer thread failed: {exc}", file=sys.stderr)
+            logger.error("Buffer thread failed: %s", exc)
             shutdown_event.set()
 
     # Thread: inference
@@ -224,9 +223,9 @@ def run_pipeline(args, shutdown_event=None, model=None):
                         )
 
                 except Exception as exc:
-                    print(f"[ERROR] Inference failed: {exc}", file=sys.stderr)
+                    logger.error("Inference failed: %s", exc)
         except Exception as exc:
-            print(f"[ERROR] Inference thread failed: {exc}", file=sys.stderr)
+            logger.error("Inference thread failed: %s", exc)
             shutdown_event.set()
 
     cap_thread = threading.Thread(target=_capture_wrapper, daemon=True)

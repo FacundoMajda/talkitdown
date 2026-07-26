@@ -12,7 +12,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
+import { createLogger } from "../../shared/logger";
 import type { EngineSettings } from "../../shared/protocol";
+
+const log = createLogger("SettingsDialog");
 
 export function SettingsDialog() {
   const setSettings = useEngineStore((s) => s.setSettings);
@@ -36,7 +39,7 @@ export function SettingsDialog() {
       setSettings(updated);
       setOpen(false);
     } catch (err) {
-      console.error("[SettingsDialog]", err);
+      log.error("save settings failed", err);
     } finally {
       setSaving(false);
     }

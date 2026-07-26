@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
+import { createLogger } from "../../shared/logger";
+
+const log = createLogger("RecordingButton");
 
 /** The real headline flow: speak, text is injected at the OS cursor, auto-saved. */
 export function RecordingButton() {
@@ -24,7 +27,7 @@ export function RecordingButton() {
         );
       }
     } catch (err) {
-      console.error("[RecordingButton]", err);
+      log.error("dictation toggle failed", err);
     } finally {
       setPending(false);
     }

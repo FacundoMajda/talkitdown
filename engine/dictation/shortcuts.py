@@ -1,5 +1,5 @@
 """Global hotkey listener (Ctrl+Shift+Space) — toggles capture even when the terminal isn't focused."""
-import sys
+import logging
 import threading
 
 import pywintypes
@@ -7,6 +7,8 @@ import win32con
 import win32gui
 
 from engine.events import bus, event_types
+
+logger = logging.getLogger(__name__)
 
 _HOTKEY_ID = 1
 _MODIFIERS = win32con.MOD_CONTROL | win32con.MOD_SHIFT | win32con.MOD_NOREPEAT
@@ -26,9 +28,9 @@ def start_hotkey_listener(callback, shutdown_event) -> threading.Thread:
         try:
             win32gui.RegisterHotKey(None, _HOTKEY_ID, _MODIFIERS, _VK)
         except pywintypes.error as exc:
-            print(
-                f"[WARN] Could not register global hotkey (Ctrl+Shift+Space) — already bound by another app? ({exc})",
-                file=sys.stderr,
+            logger.warning(
+                "Could not register global hotkey (Ctrl+Shift+Space) — already bound by another app? (%s)",
+                exc,
             )
             return
         try:

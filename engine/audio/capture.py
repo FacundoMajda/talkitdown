@@ -1,10 +1,12 @@
 """WASAPI loopback capture via pyaudiowpatch."""
-import sys
+import logging
 
 import numpy as np
 import pyaudiowpatch as pyaudio
 
 from engine.audio.buffer import _Chunk
+
+logger = logging.getLogger(__name__)
 
 TARGET_SR = 16000
 
@@ -101,7 +103,7 @@ def detect_active_loopback(measure_seconds: float = 1.0) -> int | None:
                 stream.stop_stream()
                 stream.close()
             except Exception as exc:
-                print(f"[detect] skip device {idx} ({d['name']}): {exc}", file=sys.stderr)
+                logger.warning("skip device %s (%s): %s", idx, d['name'], exc)
                 continue
 
             measurements[idx] = max(rms_accum) if rms_accum else 0.0
@@ -114,10 +116,9 @@ def detect_active_loopback(measure_seconds: float = 1.0) -> int | None:
     best = max(measurements, key=measurements.get)
     if measurements[best] < 1e-4:
         return devices[0]["index"]
-    print(
-        f"[detect] active loopback: [{best}] "
-        f"(rms={measurements[best]:.4f}, others={ {k: round(v, 4) for k, v in measurements.items()} })",
-        file=sys.stderr,
+    logger.info(
+        "active loopback: [%s] (rms=%.4f, others=%s)",
+        best, measurements[best], {k: round(v, 4) for k, v in measurements.items()},
     )
     return best
 
@@ -171,10 +172,7 @@ def capture_thread(raw_deque, device_id, shutdown_event, loopback: bool = True,
             if stream.is_active():
                 shutdown_event.wait(0.1)
             else:
-                print(
-                    "[ERROR] WASAPI stream stopped unexpectedly (device disconnected?)",
-                    file=sys.stderr,
-                )
+                logger.error("WASAPI stream stopped unexpectedly (device disconnected?)")
                 # A mic hiccup shouldn't kill system-audio transcription, so
                 # only the loopback capture treats this as fatal.
                 if fatal_on_stream_stop:
@@ -184,7 +182,7 @@ def capture_thread(raw_deque, device_id, shutdown_event, loopback: bool = True,
         stream.stop_stream()
         stream.close()
     except Exception as e:
-        print(f"[ERROR] Capture failed: {e}", file=sys.stderr)
+        logger.error("Capture failed: %s", e)
         raise
     finally:
         if owns_pa:
