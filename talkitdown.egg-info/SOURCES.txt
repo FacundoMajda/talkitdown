@@ -5,6 +5,8 @@ app/__main__.py
 app/command_provider.py
 app/db.py
 app/enhancer.py
+app/hotkey.py
+app/overlay.py
 app/pipeline_runner.py
 app/session.py
 app/tui.py
@@ -12,11 +14,13 @@ app/widgets/__init__.py
 app/widgets/action_footer.py
 app/widgets/capture_button.py
 app/widgets/dashboard_header.py
+app/widgets/device_selector.py
 app/widgets/empty_state.py
 app/widgets/help_screen.py
 app/widgets/level_meter.py
 app/widgets/notes_panel.py
 app/widgets/session_browser.py
+app/widgets/stats_screen.py
 app/widgets/transcript_panel.py
 core/__init__.py
 core/__main__.py

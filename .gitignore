@@ -5,10 +5,11 @@ __pycache__/
 .atl/
 *.swp
 *.tmp
-
+.pytest_cache
 # Large model binaries — download separately
 models/**/*.onnx
 models/*
 sessions/*
 *.log
 build/*
+node_modules/

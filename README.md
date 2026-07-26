@@ -111,7 +111,7 @@ Three dedicated threads process audio:
 
 3. **Inference Thread** (`transcriber.py`) — Runs NVIDIA Parakeet-TDT 0.6B in INT8 quantization via ONNX Runtime on CPU. Returns partial results during decoding and final text on completion. Deduplicates prefix overlap against recent output.
 
-The TUI (`app/tui.py`) polls JSONL records from a subprocess pipe, dispatches them across an `asyncio.Queue`, and updates the Textual widgets in real time.
+The TUI (`apps/tui/tui.py`) subscribes to the engine's event bus (in-process) and dispatches records across an `asyncio.Queue`, updating the Textual widgets in real time.
 
 ### Voice Activity Detection
 
@@ -210,37 +210,31 @@ On failure (timeout, connection error, empty response) the app falls back to the
 
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md) for a Mermaid diagram and full threading model.
+talkitdown is split into a UI-agnostic **engine** and thin **client** apps over a stable public API + event bus (`shared/protocol/README.md`). See [docs/architecture.md](docs/architecture.md) for the full threading model.
 
 ```
 talkitdown/
-├── core/                       # Pipeline — no framework dependencies
-│   ├── audio_capture.py        # WASAPI loopback + auto device detect
-│   ├── audio_buffer.py         # 5s sliding window, energy VAD, prefix dedup
-│   ├── transcriber.py          # Parakeet-TDT ONNX INT8 inference
-│   ├── locations.py            # Portable paths (%APPDATA%/talkitdown)
-│   └── core.py                 # 3-thread orchestration
-├── app/                        # Textual TUI + application layer
-│   ├── __main__.py             # CLI entrypoint (talkitdown, doctor, stats)
-│   ├── tui.py                  # Main Textual App
-│   ├── session.py              # Session state + Markdown export
-│   ├── pipeline_runner.py      # TUI ↔ core bridge (subprocess + JSONL)
-│   ├── db.py                   # SQLite index (WAL + FTS5 full-text search)
-│   ├── enhancer.py             # LLM enhancement (Ollama / OpenAI-compat)
-│   └── widgets/                # Textual UI components
-│       ├── capture_button.py   # [START]/[STOP] with pulse animation
-│       ├── dashboard_header.py # Session ID, device, WPM, [MIC] indicator
-│       ├── transcript_panel.py # Live transcript with Ctrl+F search
-│       ├── notes_panel.py      # Editable notes TextArea
-│       ├── empty_state.py      # First-run welcome overlay
-│       ├── help_screen.py      # Full keybindings reference
-│       └── action_footer.py    # Bottom status bar with key hints
-├── scripts/
-│   └── install.ps1             # One-command Windows installer
-├── docs/
-│   ├── architecture.md         # Architecture diagram + design docs
-│   └── screenshot.svg          # TUI screenshot mockup
-└── pyproject.toml              # Entry points: talkitdown, tid, talkitdown-devices
+├── engine/                        # UI-agnostic core — no Textual/Electron imports
+│   ├── main.py, __main__.py       # Standalone entrypoint (`python -m engine`): stdin commands, stdout events
+│   ├── locations.py               # Portable paths (%APPDATA%/talkitdown)
+│   ├── api/engine_api.py          # EngineAPI — the one public class every client talks to
+│   ├── events/                    # bus.py (pub/sub) + event_types.py
+│   ├── audio/                     # capture.py (WASAPI loopback), buffer.py (VAD + sliding window)
+│   ├── transcription/             # pipeline.py (3-thread orchestration) + providers/parakeet.py
+│   ├── storage/                   # sqlite.py (WAL+FTS5 index), markdown_export.py
+│   ├── summaries/enhancer.py      # LLM enhancement (Ollama / OpenAI-compat)
+│   ├── settings/config.py         # env vars + settings.json
+│   └── dictation/shortcuts.py     # global hotkey (text-injection itself is not built yet)
+├── apps/
+│   ├── tui/                       # Textual TUI — a client of engine.api, not the product itself
+│   │   ├── tui.py, overlay.py, command_provider.py
+│   │   └── widgets/
+│   ├── cli/__main__.py            # talkitdown / tid / doctor / stats / talkitdown-devices
+│   └── desktop/electron/          # Minimal Electron+React skeleton (start/stop + live transcript)
+├── shared/protocol/README.md      # Command/event contract engine + clients both follow
+├── scripts/                       # install.ps1, run_tui.ps1, talkitdown.cmd
+├── docs/                          # architecture.md, screenshot.svg
+└── pyproject.toml                 # Entry points: talkitdown, tid, talkitdown-devices
 ```
 
 ## Limitations

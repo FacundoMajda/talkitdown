@@ -34,39 +34,50 @@ class _StubProvider:
 
 
 def _install_enhancer_stub() -> None:
-    import app.enhancer as enhancer
+    import engine.summaries.enhancer as enhancer
     enhancer.get_provider = lambda: _StubProvider()  # type: ignore[assignment]
 
 
-class _StubRunner:
-    """Replacement for PipelineRunner that doesn't open audio."""
+class _StubEngineAPI:
+    """Replacement for EngineAPI that doesn't open audio.
 
-    def __init__(self, dispatch_callback=None):
-        self.dispatch_callback = dispatch_callback
+    Exposes a real session_store/db (pointed at a throwaway temp dir) since
+    TalkitdownApp reads self.engine.session_store/self.engine.db directly —
+    faking those out entirely would silently skip exercising real session
+    persistence during these Pilot checks.
+    """
+
+    def __init__(self):
+        import tempfile
+        from pathlib import Path
+
+        from engine.storage.markdown_export import SessionStore
+
         self.error: str | None = None
+        self.device_name: str = ""
         self._running = False
+        self.session_store = SessionStore(session_dir=Path(tempfile.mkdtemp(prefix="talkitdown-test-")))
 
-    def start(self, args) -> bool:
+    @property
+    def db(self):
+        return self.session_store.db
+
+    def start_transcription(self, **kwargs) -> bool:
         self._running = True
         self.error = None
         return True
 
-    def stop(self) -> None:
+    def stop_transcription(self) -> None:
         self._running = False
 
     @property
     def is_running(self) -> bool:
         return self._running
 
-    def emit(self, record: dict | None) -> None:
-        if self.dispatch_callback is None:
-            return
-        self.dispatch_callback(record)
-
 
 def _install_runner_stub() -> None:
-    import app.tui as tui_mod
-    tui_mod.PipelineRunner = _StubRunner  # type: ignore[assignment, misc]
+    import apps.tui.tui as tui_mod
+    tui_mod.EngineAPI = _StubEngineAPI  # type: ignore[assignment, misc]
 
 
 # ---------------------------------------------------------------------------
@@ -94,8 +105,8 @@ async def _pump(pilot, secs: float = 0.1) -> None:
 async def probe_fix1(passed, failed) -> None:
     """Fix 1 — EmptyState Space dismisses AND starts capture."""
     print("\n=== Fix 1: EmptyState Space dismissal ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import EmptyState
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import EmptyState
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -134,8 +145,8 @@ async def probe_fix1(passed, failed) -> None:
 async def probe_fix2(passed, failed) -> None:
     """Fix 2 — Notes word count watches TextArea, not transcript."""
     print("\n=== Fix 2: Notes word count from TextArea ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import NotesPanel
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import NotesPanel
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -173,8 +184,8 @@ async def probe_fix2(passed, failed) -> None:
 async def probe_fix3(passed, failed) -> None:
     """Fix 3 — Dashboard elapsed shows 0:00 in idle after a session."""
     print("\n=== Fix 3: Dashboard elapsed reset ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import DashboardHeader
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import DashboardHeader
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -206,8 +217,8 @@ async def probe_fix3(passed, failed) -> None:
 async def probe_fix4(passed, failed) -> None:
     """Fix 4 — Help `?` and `Q` dismiss without quitting."""
     print("\n=== Fix 4: Help `?` and `Q` dismissal ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import HelpScreen
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import HelpScreen
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -246,7 +257,7 @@ async def probe_fix4(passed, failed) -> None:
 async def probe_fix5(passed, failed) -> None:
     """Fix 5 — tasks artifact now lists all 25 tasks complete."""
     print("\n=== Fix 5: Tasks artifact synchronised ===")
-    from app.tui import TalkitdownApp
+    from apps.tui.tui import TalkitdownApp
     # The artifact lives in engram, not the file system. We re-read it
     # through the engram search to confirm the [x] markers are present.
     try:
@@ -271,8 +282,8 @@ async def probe_fix5(passed, failed) -> None:
 
 async def probe_ac1_capture(passed, failed) -> None:
     print("\n=== AC1: Capture affordance — START/STOP + Space + click ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import CaptureButton, LevelMeter
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import CaptureButton, LevelMeter
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -323,8 +334,8 @@ async def probe_ac1_capture(passed, failed) -> None:
 
 async def probe_ac2_level_meter(passed, failed) -> None:
     print("\n=== AC2: Audio level meter — bars + flat zero-state ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import LevelMeter
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import LevelMeter
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -368,8 +379,8 @@ async def probe_ac2_level_meter(passed, failed) -> None:
 
 async def probe_ac3_dashboard(passed, failed) -> None:
     print("\n=== AC3: Dashboard header — state, elapsed, words, device ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import DashboardHeader
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import DashboardHeader
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -411,8 +422,8 @@ async def probe_ac3_dashboard(passed, failed) -> None:
 
 async def probe_ac4_empty_state(passed, failed) -> None:
     print("\n=== AC4: Empty state — first-launch + dismiss on Space ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import EmptyState
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import EmptyState
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -437,8 +448,8 @@ async def probe_ac4_empty_state(passed, failed) -> None:
 
 async def probe_ac5_transcript(passed, failed) -> None:
     print("\n=== AC5: Transcript hierarchy — partial=dim italic, final=bold ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import TranscriptPanel
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import TranscriptPanel
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -496,8 +507,8 @@ async def probe_ac5_transcript(passed, failed) -> None:
 
 async def probe_ac6_notes_header(passed, failed) -> None:
     print("\n=== AC6: Notes header — word count + save hint ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import NotesPanel
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import NotesPanel
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -533,8 +544,8 @@ async def probe_ac6_notes_header(passed, failed) -> None:
 
 async def probe_ac7_footer(passed, failed) -> None:
     print("\n=== AC7: Footer — grouped, color-coded, state-aware ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import ActionFooter
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import ActionFooter
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -573,8 +584,8 @@ async def probe_ac8_help(passed, failed) -> None:
     from textual.containers import Vertical
     from textual.widgets import Static
 
-    from app.tui import TalkitdownApp
-    from app.widgets import HelpScreen
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import HelpScreen
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:
@@ -626,10 +637,10 @@ async def probe_ac8_help(passed, failed) -> None:
 
 async def probe_ac9_widget_extraction(passed, failed) -> None:
     print("\n=== AC9: Widget extraction — imports from app/widgets ===")
-    # Static evidence — tui.py imports from app.widgets; no inline widget
+    # Static evidence — tui.py imports from apps.tui.widgets; no inline widget
     # classes are defined.
-    tui_src = (ROOT / "app" / "tui.py").read_text(encoding="utf-8")
-    import_line = "from app.widgets import ("
+    tui_src = (ROOT / "apps" / "tui" / "tui.py").read_text(encoding="utf-8")
+    import_line = "from apps.tui.widgets import ("
     has_import = import_line in tui_src
     # None of the old inline widget classes should be present.
     forbidden = ["class StatusBar", "class DynamicFooter", "class HelpScreen(", "class EmptyState(", "class TranscriptPanel(", "class NotesPanel("]
@@ -648,8 +659,8 @@ async def probe_ac9_widget_extraction(passed, failed) -> None:
 
 async def probe_regressions(passed, failed) -> None:
     print("\n=== Regression sweep — other bindings intact ===")
-    from app.tui import TalkitdownApp
-    from app.widgets import HelpScreen
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import HelpScreen
 
     app = TalkitdownApp()
     async with app.run_test(size=(120, 32)) as pilot:

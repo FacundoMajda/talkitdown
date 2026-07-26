@@ -45,46 +45,56 @@ class _StubProvider:
 
 
 def _install_enhancer_stub() -> None:
-    import app.enhancer as enhancer
+    import engine.summaries.enhancer as enhancer
 
     enhancer.get_provider = lambda: _StubProvider()  # type: ignore[assignment]
 
 
 # ---------------------------------------------------------------------------
-# Stub PipelineRunner so we don't actually open audio.
+# Stub EngineAPI so we don't actually open audio.
 # ---------------------------------------------------------------------------
 
-class _StubRunner:
-    """Replacement for ``PipelineRunner`` that never spawns threads."""
+class _StubEngineAPI:
+    """Replacement for ``EngineAPI`` that never spawns threads.
 
-    def __init__(self, dispatch_callback=None):
-        self.dispatch_callback = dispatch_callback
+    Exposes a real session_store/db (pointed at a throwaway temp dir) since
+    TalkitdownApp reads self.engine.session_store/self.engine.db directly —
+    faking those out entirely would silently skip exercising real session
+    persistence during these Pilot checks.
+    """
+
+    def __init__(self):
+        import tempfile
+        from pathlib import Path
+
+        from engine.storage.markdown_export import SessionStore
+
         self.error: str | None = None
+        self.device_name: str = ""
         self._running = False
+        self.session_store = SessionStore(session_dir=Path(tempfile.mkdtemp(prefix="talkitdown-test-")))
 
-    def start(self, args) -> bool:
+    @property
+    def db(self):
+        return self.session_store.db
+
+    def start_transcription(self, **kwargs) -> bool:
         self._running = True
         self.error = None
         return True
 
-    def stop(self) -> None:
+    def stop_transcription(self) -> None:
         self._running = False
 
     @property
     def is_running(self) -> bool:
         return self._running
 
-    def emit(self, record: dict | None) -> None:
-        """Direct-call path used by the test instead of thread dispatch."""
-        if self.dispatch_callback is None:
-            return
-        self.dispatch_callback(record)
-
 
 def _install_runner_stub() -> None:
-    import app.tui as tui_mod
+    import apps.tui.tui as tui_mod
 
-    tui_mod.PipelineRunner = _StubRunner  # type: ignore[assignment, misc]
+    tui_mod.EngineAPI = _StubEngineAPI  # type: ignore[assignment, misc]
 
 
 # ---------------------------------------------------------------------------
@@ -99,8 +109,8 @@ async def _drive(pilot, duration: float = 0.2) -> None:
 async def _test_fix1_emptystate_space_dismiss(passed: list[str], failed: list[str]) -> None:
     """Fix 1: Space on EmptyState dismisses overlay AND starts capture."""
     print("\n[Fix 1] EmptyState Space dismissal")
-    from app.tui import TalkitdownApp
-    from app.widgets import EmptyState
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import EmptyState
 
     app = TalkitdownApp()
     async with app.run_test(size=(100, 30)) as pilot:
@@ -147,8 +157,8 @@ async def _test_fix1_emptystate_space_dismiss(passed: list[str], failed: list[st
 async def _test_fix2_notes_word_count(passed: list[str], failed: list[str]) -> None:
     """Fix 2: Notes title tracks note keystrokes, not transcript count."""
     print("\n[Fix 2] Notes word count from TextArea")
-    from app.tui import TalkitdownApp
-    from app.widgets import NotesPanel
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import NotesPanel
 
     app = TalkitdownApp()
     async with app.run_test(size=(100, 30)) as pilot:
@@ -191,8 +201,8 @@ async def _test_fix2_notes_word_count(passed: list[str], failed: list[str]) -> N
 async def _test_fix3_dashboard_elapsed_reset(passed: list[str], failed: list[str]) -> None:
     """Fix 3: DashboardHeader elapsed shows 0:00 when idle (after listening)."""
     print("\n[Fix 3] Dashboard elapsed reset")
-    from app.tui import TalkitdownApp
-    from app.widgets import DashboardHeader
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import DashboardHeader
 
     def _ascii(s: object) -> str:
         """Render to plain ASCII for cp1252 consoles (Windows quirk)."""
@@ -237,8 +247,8 @@ async def _test_fix3_dashboard_elapsed_reset(passed: list[str], failed: list[str
 async def _test_fix4_help_dismissal(passed: list[str], failed: list[str]) -> None:
     """Fix 4: HelpScreen dismisses with `?` and `Q`."""
     print("\n[Fix 4] Help `?` and `Q` dismissal")
-    from app.tui import TalkitdownApp
-    from app.widgets import HelpScreen
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import HelpScreen
 
     app = TalkitdownApp()
     async with app.run_test(size=(100, 30)) as pilot:
@@ -296,8 +306,8 @@ async def _test_fix4_help_dismissal(passed: list[str], failed: list[str]) -> Non
 async def _test_existing_bindings_intact(passed: list[str], failed: list[str]) -> None:
     """Smoke check: other keybindings still work after the priority reshuffle."""
     print("\n[Regression] Other bindings intact (Ctrl+S, N, E, ?, Tab, Q)")
-    from app.tui import TalkitdownApp
-    from app.widgets import HelpScreen
+    from apps.tui.tui import TalkitdownApp
+    from apps.tui.widgets import HelpScreen
 
     app = TalkitdownApp()
     async with app.run_test(size=(100, 30)) as pilot:

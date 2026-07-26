@@ -16,9 +16,9 @@ REM only work in a real console, not the OpenCode host). `wt` is an app-exec
 REM alias — enable it in Windows Settings if missing.
 where.exe wt.exe >nul 2>nul
 if %ERRORLEVEL%==0 (
-    wt.exe new-tab --title "Talkitdown" cmd /k "%PY% -m app"
+    wt.exe new-tab --title "Talkitdown" cmd /k "%PY% -m apps.cli"
 ) else (
     REM No Windows Terminal — run inline.
-    %PY% -m app
+    %PY% -m apps.cli
 )
 endlocal
