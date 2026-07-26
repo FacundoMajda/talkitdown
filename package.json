@@ -10,8 +10,8 @@
     "dev:engine": ".venv\\Scripts\\python.exe -m engine",
     "test": "npm run test:engine && npm run test:desktop",
     "test:engine": ".venv\\Scripts\\python.exe -m pytest tests/ -v",
-    "test:desktop": "npm --prefix apps/desktop run typecheck",
-    "check": "npm run test:desktop && npm --prefix apps/desktop run lint",
+    "test:desktop": "npm --prefix apps/desktop run test",
+    "check": "npm --prefix apps/desktop run typecheck && npm --prefix apps/desktop run lint",
     "build": "npm --prefix apps/desktop run make",
     "ci": "npm run test && npm run check"
   }

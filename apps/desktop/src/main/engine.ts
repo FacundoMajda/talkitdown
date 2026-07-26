@@ -21,17 +21,30 @@ function resolvePythonPath(): string {
   return existsSync(venvPython) ? venvPython : "python";
 }
 
+/** Overrides the spawned command -- only used by tests, so they can drive a
+ * small fake stdio script instead of the real Python engine and still
+ * exercise the real spawn/parse/buffer/send logic below. */
+export interface EngineProcessCommand {
+  command: string;
+  args: string[];
+  cwd: string;
+}
+
 export class EngineProcess {
   private child: ChildProcessWithoutNullStreams | null = null;
   private stdoutBuffer = "";
 
-  constructor(private readonly onMessage: (message: EngineOutboundMessage) => void) {}
+  constructor(
+    private readonly onMessage: (message: EngineOutboundMessage) => void,
+    private readonly commandOverride?: EngineProcessCommand,
+  ) {}
 
   start(): void {
     if (this.child) return;
 
-    const pythonPath = resolvePythonPath();
-    this.child = spawn(pythonPath, ["-m", "engine"], { cwd: REPO_ROOT });
+    const { command, args, cwd } =
+      this.commandOverride ?? { command: resolvePythonPath(), args: ["-m", "engine"], cwd: REPO_ROOT };
+    this.child = spawn(command, args, { cwd });
 
     this.child.stdout.on("data", (chunk: Buffer) => {
       this.stdoutBuffer += chunk.toString();
