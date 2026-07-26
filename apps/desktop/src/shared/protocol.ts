@@ -22,6 +22,8 @@ export const ENGINE_COMMANDS = {
   TRANSCRIBE_FILE: "transcribe_file",
   GET_TRANSCRIPT: "get_transcript",
   EXPORT_SESSION: "export_session",
+  DELETE_SESSION: "delete_session",
+  RENAME_SESSION: "rename_session",
 } as const;
 
 export type EngineCommand = (typeof ENGINE_COMMANDS)[keyof typeof ENGINE_COMMANDS];

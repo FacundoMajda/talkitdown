@@ -119,6 +119,15 @@ class EngineAPI:
         entry needs, since search()/list_sessions() only return previews."""
         return self.db.get_transcript(session_id)
 
+    def delete_session(self, session_id: str) -> None:
+        """Permanently delete a session (transcript lines, FTS index, and
+        its Markdown export file, if any)."""
+        self.db.delete_session(session_id)
+
+    def rename_session(self, session_id: str, title: str) -> None:
+        """Set a session's display title."""
+        self.db.update_session_meta(session_id, title=title)
+
     def export_session(self, session_id: str) -> str:
         """Write (or overwrite) the Markdown export for an existing session,
         returning the file path as a string. Raises ValueError if the

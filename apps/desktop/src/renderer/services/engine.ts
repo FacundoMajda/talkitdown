@@ -71,6 +71,14 @@ export function exportSession(sessionId: string): Promise<string> {
   return call(ENGINE_COMMANDS.EXPORT_SESSION, { session_id: sessionId });
 }
 
+export function deleteSession(sessionId: string): Promise<void> {
+  return call(ENGINE_COMMANDS.DELETE_SESSION, { session_id: sessionId });
+}
+
+export function renameSession(sessionId: string, title: string): Promise<void> {
+  return call(ENGINE_COMMANDS.RENAME_SESSION, { session_id: sessionId, title });
+}
+
 export function summarize(transcript: string, notes = ""): Promise<string> {
   return call(ENGINE_COMMANDS.SUMMARIZE, { transcript, notes });
 }

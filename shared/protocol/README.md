@@ -31,6 +31,8 @@ An in-process client (same Python interpreter, e.g. `apps/tui`) may skip the std
 | `search` | `query: str, limit=50` | `list[SessionSummary]` | Full-text (FTS5) search across session history. Empty query returns everything (list-all), same as `SessionDB.search`'s own behavior. |
 | `get_transcript` | `session_id: str` | `list[dict]` (`id`, `start_sec`, `end_sec`, `text`, `type`) | Full transcript lines for one session — what "open" a history entry needs, since `search`/`list_sessions` only return short previews. |
 | `export_session` | `session_id: str` | `str` (file path) | (Re-)writes the Markdown export for an existing session. Raises if the session doesn't exist. |
+| `delete_session` | `session_id: str` | `None` | Permanently deletes a session's transcript lines, FTS index entries, and Markdown file. |
+| `rename_session` | `session_id: str, title: str` | `None` | Sets a session's display title. |
 | `summarize` | `transcript: str, notes=""` | `str` | Runs the configured LLM provider; never raises — falls back to the original transcript on failure. |
 | `get_settings` | — | `dict` (`llm_provider`, `llm_model`, `llm_base_url`, `llm_api_key`, `llm_timeout`) | Resolution order: `settings.json` > env vars > hardcoded defaults. |
 | `set_settings` | any subset of the `get_settings` keys | `dict` (fresh merged view) | Persists to `settings.json` in the app-data dir. Unknown keys raise `ValueError`. |

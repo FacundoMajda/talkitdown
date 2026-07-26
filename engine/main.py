@@ -69,6 +69,8 @@ def build_commands(api: EngineAPI) -> dict:
         "search": api.search,
         "get_transcript": api.get_transcript,
         "export_session": api.export_session,
+        "delete_session": api.delete_session,
+        "rename_session": api.rename_session,
         "list_devices": api.list_devices,
         "summarize": api.summarize,
         "get_settings": api.get_settings,
