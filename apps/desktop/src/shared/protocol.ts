@@ -1,0 +1,105 @@
+/**
+ * Hand-written mirror of the engine <-> client wire contract.
+ *
+ * Source of truth: `shared/protocol/README.md` and `engine/events/event_types.py`.
+ * Keep this file in sync by convention when the engine protocol changes —
+ * it is intentionally NOT code-generated (see the README's own rationale).
+ */
+
+/** `cmd` values accepted by `engine/main.py`'s `build_commands()`. */
+export const ENGINE_COMMANDS = {
+  START_TRANSCRIPTION: "start_transcription",
+  STOP_TRANSCRIPTION: "stop_transcription",
+  SEARCH: "search",
+  SUMMARIZE: "summarize",
+  GET_SETTINGS: "get_settings",
+  SET_SETTINGS: "set_settings",
+  LIST_MODELS: "list_models",
+  DOWNLOAD_MODEL: "download_model",
+  START_DICTATION: "start_dictation",
+  STOP_DICTATION: "stop_dictation",
+  TRANSCRIBE_FILE: "transcribe_file",
+  GET_TRANSCRIPT: "get_transcript",
+  EXPORT_SESSION: "export_session",
+} as const;
+
+export type EngineCommand = (typeof ENGINE_COMMANDS)[keyof typeof ENGINE_COMMANDS];
+
+/** `event` values published on `engine/events/bus.py`, exact strings from `event_types.py`. */
+export const ENGINE_EVENTS = {
+  AUDIO_STARTED: "AudioStarted",
+  PARTIAL_TRANSCRIPT: "PartialTranscript",
+  FINAL_TRANSCRIPT: "FinalTranscript",
+  RECORDING_STOPPED: "RecordingStopped",
+  DICTATION_TOGGLE: "DictationToggle",
+  ERROR: "Error",
+} as const;
+
+export type EngineEventName = (typeof ENGINE_EVENTS)[keyof typeof ENGINE_EVENTS];
+
+/** One stdin line sent to the engine: `{"cmd", "args"?, "id"?}`. */
+export interface EngineCommandMessage {
+  cmd: EngineCommand;
+  args?: Record<string, unknown>;
+  id?: string | number;
+}
+
+/** One stdout line from the engine: either an event or a command reply. */
+export interface EngineEventMessage {
+  event: EngineEventName;
+  data: Record<string, unknown>;
+}
+
+export interface EngineReplyMessage {
+  id: string | number;
+  result?: unknown;
+  error?: string;
+}
+
+export type EngineOutboundMessage = EngineEventMessage | EngineReplyMessage;
+
+export function isEngineEventMessage(msg: EngineOutboundMessage): msg is EngineEventMessage {
+  return "event" in msg;
+}
+
+/** `PartialTranscript`/`FinalTranscript` event `data` shape. */
+export interface TranscriptSegment {
+  text: string;
+  start: number;
+  end: number;
+  level: number;
+}
+
+/** `search()`'s `SessionSummary` return shape, as serialized by `to_jsonable()`. */
+export interface SessionSummary {
+  session_id: string;
+  started_at?: string;
+  ended_at?: string | null;
+  preview?: string;
+  [key: string]: unknown;
+}
+
+/** `get_settings()`/`set_settings()` shape. */
+export interface EngineSettings {
+  llm_provider: string;
+  llm_model: string;
+  llm_base_url: string;
+  llm_api_key: string;
+  llm_timeout: number;
+}
+
+/** `list_models()` entry shape. */
+export interface ModelInfo {
+  name: string;
+  provider: string;
+  cached: boolean;
+}
+
+/** `get_transcript()`'s per-line shape. */
+export interface TranscriptLine {
+  id: number;
+  start_sec: number;
+  end_sec: number;
+  text: string;
+  type: string;
+}

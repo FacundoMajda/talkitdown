@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>talkitdown overlay</title>
+    <style>
+      /* Transparent chrome so the frameless, transparent BrowserWindow only
+         shows the card drawn inside OverlayApp, not a white rectangle. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: transparent;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" style="height: 100%"></div>
+    <script type="module" src="/src/renderer/overlay.tsx"></script>
+  </body>
+</html>
