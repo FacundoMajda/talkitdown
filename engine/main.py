@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import queue
 import sys
 import threading
 from pathlib import Path
@@ -107,6 +108,25 @@ def dispatch_line(line: str, commands: dict) -> None:
             print(json.dumps({"id": req_id, "error": str(exc)}), flush=True)
 
 
+def _command_worker(line_queue: "queue.Queue[str | None]", commands: dict) -> None:
+    """Runs dispatch_line serially, off the stdin-reading thread.
+
+    Commands still execute one at a time (in submission order — this avoids
+    two concurrent calls into EngineAPI's non-locked start/stop state), but
+    a slow one (e.g. stop_dictation's pipeline_thread.join(timeout=5.0)) no
+    longer blocks reading the NEXT line off stdin. Before this fix, the main
+    loop called dispatch_line directly inline, so every other button press
+    that arrived while a slow command was running just sat unprocessed in
+    the pipe until it finished — from the UI's side that reads as "nothing
+    responds after I hit Stop."
+    """
+    while True:
+        line = line_queue.get()
+        if line is None:  # sentinel: stdin closed, stop the worker
+            return
+        dispatch_line(line, commands)
+
+
 def main() -> None:
     """Subscribe stdout emitters to the bus, register the global hotkey, then
     dispatch stdin commands until EOF."""
@@ -131,13 +151,19 @@ def main() -> None:
     hotkey_shutdown = threading.Event()
     start_hotkey_listener(callback=make_hotkey_toggle(api), shutdown_event=hotkey_shutdown)
 
+    line_queue: "queue.Queue[str | None]" = queue.Queue()
+    worker = threading.Thread(target=_command_worker, args=(line_queue, commands), daemon=True)
+    worker.start()
+
     for line in sys.stdin:
         line = line.strip()
         if not line:
             continue
-        dispatch_line(line, commands)
+        line_queue.put(line)
 
-    # EOF on stdin: stop everything cleanly.
+    # EOF on stdin: let the worker drain, then stop everything cleanly.
+    line_queue.put(None)
+    worker.join(timeout=10.0)
     hotkey_shutdown.set()
     api.stop_transcription()
 

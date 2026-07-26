@@ -4,14 +4,23 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import queue
 import sys
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from engine.main import build_commands, dispatch_line, make_hotkey_toggle, to_jsonable  # noqa: E402
+from engine.main import (  # noqa: E402
+    _command_worker,
+    build_commands,
+    dispatch_line,
+    make_hotkey_toggle,
+    to_jsonable,
+)
 
 
 @dataclasses.dataclass
@@ -138,3 +147,41 @@ def test_hotkey_toggle_stops_when_running():
     toggle()
 
     assert api.calls == ["stop"]
+
+
+def test_command_worker_does_not_let_a_slow_command_swallow_a_later_one(capsys):
+    """Regression: the stdin-reading loop used to call dispatch_line inline,
+    so a slow handler (e.g. stop_dictation's thread.join) blocked reading
+    the NEXT line entirely -- from the UI's side, every button pressed
+    while Stop was still shutting down just silently did nothing. Now
+    reading and dispatching are decoupled via a queue + worker thread:
+    both a slow and a fast command submitted back-to-back must each still
+    get their own reply."""
+    release_slow = threading.Event()
+
+    def _slow(value):
+        release_slow.wait(timeout=2.0)
+        return value
+
+    commands = {"slow": _slow, "fast": lambda value: value}
+    line_queue: "queue.Queue[str | None]" = queue.Queue()
+    worker = threading.Thread(target=_command_worker, args=(line_queue, commands), daemon=True)
+    worker.start()
+
+    # Enqueue both without waiting for the first to finish -- this is exactly
+    # what "click Stop, then click something else immediately" looks like.
+    line_queue.put(json.dumps({"cmd": "slow", "args": {"value": "slow-done"}, "id": "s1"}))
+    line_queue.put(json.dumps({"cmd": "fast", "args": {"value": "fast-done"}, "id": "f1"}))
+
+    time.sleep(0.1)  # give the worker a moment to pick up "slow" and block on it
+    release_slow.set()  # let "slow" finish; "fast" should then run right after
+
+    line_queue.put(None)
+    worker.join(timeout=2.0)
+    assert not worker.is_alive()
+
+    lines = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines()]
+    ids_in_order = [line["id"] for line in lines]
+    assert ids_in_order == ["s1", "f1"]  # both replied, in submission order
+    assert lines[0]["result"] == "slow-done"
+    assert lines[1]["result"] == "fast-done"
