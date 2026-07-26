@@ -1,5 +1,11 @@
 import { create } from "zustand";
-import type { EngineSettings, ModelInfo, SessionSummary, TranscriptSegment } from "../../shared/protocol";
+import type {
+  EngineSettings,
+  LoopbackDevice,
+  ModelInfo,
+  SessionSummary,
+  TranscriptSegment,
+} from "../../shared/protocol";
 
 export type EngineStatus = "Idle" | "Listening" | "Recording" | "Processing" | "Error";
 
@@ -9,7 +15,9 @@ interface EngineState {
   partialTranscript: TranscriptSegment | null;
   history: SessionSummary[];
   settings: EngineSettings | null;
-  devices: string[];
+  devices: LoopbackDevice[];
+  /** null = auto-detect (the engine's own default when no `device` is passed). */
+  selectedDeviceIndex: number | null;
   models: ModelInfo[];
   errorMessage: string | null;
 
@@ -18,7 +26,8 @@ interface EngineState {
   setPartial: (segment: TranscriptSegment | null) => void;
   setHistory: (history: SessionSummary[]) => void;
   setSettings: (settings: EngineSettings) => void;
-  setDevices: (devices: string[]) => void;
+  setDevices: (devices: LoopbackDevice[]) => void;
+  setSelectedDeviceIndex: (index: number | null) => void;
   setModels: (models: ModelInfo[]) => void;
   setError: (message: string) => void;
   clearError: () => void;
@@ -31,6 +40,7 @@ export const useEngineStore = create<EngineState>((set) => ({
   history: [],
   settings: null,
   devices: [],
+  selectedDeviceIndex: null,
   models: [],
   errorMessage: null,
 
@@ -41,6 +51,7 @@ export const useEngineStore = create<EngineState>((set) => ({
   setHistory: (history) => set({ history }),
   setSettings: (settings) => set({ settings }),
   setDevices: (devices) => set({ devices }),
+  setSelectedDeviceIndex: (index) => set({ selectedDeviceIndex: index }),
   setModels: (models) => set({ models }),
   setError: (message) => set({ status: "Error", errorMessage: message }),
   clearError: () => set({ errorMessage: null }),

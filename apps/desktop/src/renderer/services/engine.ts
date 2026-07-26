@@ -5,6 +5,7 @@ import type {
   EngineCommand,
   EngineCommandMessage,
   EngineSettings,
+  LoopbackDevice,
   ModelInfo,
   SessionSummary,
   TranscriptLine,
@@ -12,7 +13,7 @@ import type {
 
 let nextId = 1;
 
-function call<T>(cmd: EngineCommand, args?: Record<string, unknown>): Promise<T> {
+function call<T>(cmd: EngineCommand, args?: object): Promise<T> {
   const id = nextId++;
   const message: EngineCommandMessage =
     args !== undefined ? { cmd, args, id } : { cmd, id };
@@ -31,11 +32,18 @@ function call<T>(cmd: EngineCommand, args?: Record<string, unknown>): Promise<T>
   });
 }
 
-export function startTranscription(args?: {
-  device?: string;
+/** Keys here must match EngineAPI.start_transcription/start_dictation's
+ * Python parameter names exactly (model_dir, not modelDir) -- args are
+ * splatted as **kwargs on the other side, there is no name-translation
+ * layer, and a mismatch here previously would have raised a TypeError
+ * the moment anyone actually passed model_dir (nothing did yet). */
+interface StartCaptureArgs {
+  device?: number;
   mic?: boolean;
-  modelDir?: string;
-}): Promise<boolean> {
+  model_dir?: string;
+}
+
+export function startTranscription(args?: StartCaptureArgs): Promise<boolean> {
   return call(ENGINE_COMMANDS.START_TRANSCRIPTION, args);
 }
 
@@ -43,11 +51,7 @@ export function stopTranscription(): Promise<void> {
   return call(ENGINE_COMMANDS.STOP_TRANSCRIPTION);
 }
 
-export function startDictation(args?: {
-  device?: string;
-  mic?: boolean;
-  modelDir?: string;
-}): Promise<boolean> {
+export function startDictation(args?: StartCaptureArgs): Promise<boolean> {
   return call(ENGINE_COMMANDS.START_DICTATION, args);
 }
 
@@ -87,13 +91,6 @@ export function downloadModel(name?: string): Promise<void> {
   return call(ENGINE_COMMANDS.DOWNLOAD_MODEL, name !== undefined ? { name } : undefined);
 }
 
-/**
- * GAP: EngineAPI has no "list audio devices" command wired into the stdio
- * protocol today — only engine/audio/capture.py:list_loopback_devices()
- * exists internally. Returns an empty list rather than inventing a fake
- * backend; swap this body for a real `call(ENGINE_COMMANDS.LIST_DEVICES)`
- * once that command exists on the engine side.
- */
-export function listDevices(): Promise<string[]> {
-  return Promise.resolve([]);
+export function listDevices(): Promise<LoopbackDevice[]> {
+  return call(ENGINE_COMMANDS.LIST_DEVICES);
 }

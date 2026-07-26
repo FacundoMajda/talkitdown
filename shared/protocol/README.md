@@ -34,6 +34,7 @@ An in-process client (same Python interpreter, e.g. `apps/tui`) may skip the std
 | `summarize` | `transcript: str, notes=""` | `str` | Runs the configured LLM provider; never raises — falls back to the original transcript on failure. |
 | `get_settings` | — | `dict` (`llm_provider`, `llm_model`, `llm_base_url`, `llm_api_key`, `llm_timeout`) | Resolution order: `settings.json` > env vars > hardcoded defaults. |
 | `set_settings` | any subset of the `get_settings` keys | `dict` (fresh merged view) | Persists to `settings.json` in the app-data dir. Unknown keys raise `ValueError`. |
+| `list_devices` | — | `list[dict]` (`index`, `name`, `channels`, `sample_rate`) | WASAPI loopback devices. Pass an entry's `index` as `device` to `start_transcription`/`start_dictation`; omit for auto-detect. |
 | `list_models` | — | `list[dict]` (`name`, `provider`, `cached`) | Today always returns exactly one entry (Parakeet). |
 | `download_model` | `name="parakeet-tdt-0.6b-v3"` | `None` | Any other `name` raises `ValueError`. |
 | `start_dictation` | `device=None, mic=False, model_dir=None, buffer_duration=5.0, overlap_duration=2.0` | `bool` | Like `start_transcription`, but each `FinalTranscript` segment is also typed at the OS cursor (`engine/dictation/injector.py`, real `SendInput`) and auto-saved to a new session. No-op (returns `True`) if dictation is already running. |

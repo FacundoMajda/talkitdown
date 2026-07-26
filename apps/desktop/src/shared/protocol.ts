@@ -14,6 +14,7 @@ export const ENGINE_COMMANDS = {
   SUMMARIZE: "summarize",
   GET_SETTINGS: "get_settings",
   SET_SETTINGS: "set_settings",
+  LIST_DEVICES: "list_devices",
   LIST_MODELS: "list_models",
   DOWNLOAD_MODEL: "download_model",
   START_DICTATION: "start_dictation",
@@ -37,10 +38,13 @@ export const ENGINE_EVENTS = {
 
 export type EngineEventName = (typeof ENGINE_EVENTS)[keyof typeof ENGINE_EVENTS];
 
-/** One stdin line sent to the engine: `{"cmd", "args"?, "id"?}`. */
+/** One stdin line sent to the engine: `{"cmd", "args"?, "id"?}`.
+ * `args` is `object` rather than `Record<string, unknown>` so the specific,
+ * named argument interfaces below (StartCaptureArgs, etc.) are directly
+ * assignable without needing their own index signature. */
 export interface EngineCommandMessage {
   cmd: EngineCommand;
-  args?: Record<string, unknown>;
+  args?: object;
   id?: string | number;
 }
 
@@ -86,6 +90,14 @@ export interface EngineSettings {
   llm_base_url: string;
   llm_api_key: string;
   llm_timeout: number;
+}
+
+/** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */
+export interface LoopbackDevice {
+  index: number;
+  name: string;
+  channels: number;
+  sample_rate: number;
 }
 
 /** `list_models()` entry shape. */

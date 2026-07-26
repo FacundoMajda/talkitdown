@@ -8,6 +8,7 @@ import { useEngineStore } from "@/stores/useEngineStore";
 /** The real headline flow: speak, text is injected at the OS cursor, auto-saved. */
 export function RecordingButton() {
   const status = useEngineStore((s) => s.status);
+  const selectedDeviceIndex = useEngineStore((s) => s.selectedDeviceIndex);
   const [pending, setPending] = useState(false);
   const isActive = status === "Recording" || status === "Listening";
   const isRecording = status === "Recording";
@@ -18,7 +19,9 @@ export function RecordingButton() {
       if (isActive) {
         await engineService.stopDictation();
       } else {
-        await engineService.startDictation();
+        await engineService.startDictation(
+          selectedDeviceIndex !== null ? { device: selectedDeviceIndex } : undefined,
+        );
       }
     } catch (err) {
       console.error("[RecordingButton]", err);

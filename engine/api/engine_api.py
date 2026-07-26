@@ -166,6 +166,12 @@ class EngineAPI:
 
         return set_settings(**kwargs)
 
+    def list_devices(self) -> list[dict]:
+        """List available WASAPI loopback devices (index/name/channels/sample_rate)."""
+        from engine.audio.capture import list_loopback_devices
+
+        return list_loopback_devices()
+
     def list_models(self) -> list[dict]:
         """List known transcription models and whether each is already cached locally."""
         from engine.transcription.providers import parakeet

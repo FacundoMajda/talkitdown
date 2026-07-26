@@ -61,3 +61,15 @@ def test_export_session_raises_for_unknown_session(monkeypatch, tmp_path):
         assert False, "expected ValueError"
     except ValueError as exc:
         assert "nope" in str(exc)
+
+
+def test_list_devices_delegates_to_audio_capture(monkeypatch, tmp_path):
+    """list_devices() must expose the real WASAPI loopback list, not a stub."""
+    _isolate_app_data(monkeypatch, tmp_path)
+    fake_devices = [{"index": 3, "name": "Speakers", "channels": 2, "sample_rate": 48000}]
+    monkeypatch.setattr(
+        "engine.audio.capture.list_loopback_devices", lambda: fake_devices
+    )
+    api = EngineAPI()
+
+    assert api.list_devices() == fake_devices

@@ -1,18 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 
-/**
- * GAP: no engine command lists audio devices yet (see
- * services/engine.ts's listDevices() comment) — this renders correctly
- * once populated, but today `devices` is always empty and the select
- * stays disabled with a "not yet available" placeholder.
- */
+const AUTO_DETECT = "auto";
+
+/** Picks the WASAPI loopback device passed as `device` to start_dictation/
+ * start_transcription. Selection lives in the store (selectedDeviceIndex)
+ * so RecordingButton can read it when it actually starts capture. */
 export function DeviceSelector() {
   const devices = useEngineStore((s) => s.devices);
   const setDevices = useEngineStore((s) => s.setDevices);
-  const [selected, setSelected] = useState<string | undefined>(undefined);
+  const selectedDeviceIndex = useEngineStore((s) => s.selectedDeviceIndex);
+  const setSelectedDeviceIndex = useEngineStore((s) => s.setSelectedDeviceIndex);
 
   useEffect(() => {
     void engineService.listDevices().then(setDevices);
@@ -20,17 +20,17 @@ export function DeviceSelector() {
 
   return (
     <Select
-      {...(selected !== undefined ? { value: selected } : {})}
-      onValueChange={setSelected}
-      disabled={devices.length === 0}
+      value={selectedDeviceIndex === null ? AUTO_DETECT : String(selectedDeviceIndex)}
+      onValueChange={(value) => setSelectedDeviceIndex(value === AUTO_DETECT ? null : Number(value))}
     >
       <SelectTrigger className="w-full">
-        <SelectValue placeholder={devices.length === 0 ? "Not yet available" : "Select a device"} />
+        <SelectValue placeholder="Select a device" />
       </SelectTrigger>
       <SelectContent>
+        <SelectItem value={AUTO_DETECT}>Auto-detect</SelectItem>
         {devices.map((device) => (
-          <SelectItem key={device} value={device}>
-            {device}
+          <SelectItem key={device.index} value={String(device.index)}>
+            {device.name}
           </SelectItem>
         ))}
       </SelectContent>
