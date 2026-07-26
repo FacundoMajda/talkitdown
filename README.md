@@ -265,14 +265,30 @@ talkitdown/
 
 ## Development
 
+One official way to develop, from the repo root:
+
 ```powershell
 uv venv --python 3.12
 .venv\Scripts\activate
 uv pip install -e .
-scripts\run_tui.ps1     # Uses local .venv, not the global install
+npm --prefix apps/desktop install
+
+npm run dev            # Electron -- also spawns the real Python engine as its child process
 ```
 
-Changes take effect immediately (editable mode). To update the global install:
+`npm run dev` is all you need for the primary (Electron) client -- it starts the desktop app, which spawns `python -m engine` itself. Don't also run `npm run dev:engine` alongside it; that would start a second, competing engine process (duplicate WASAPI capture, duplicate global-hotkey registration).
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Electron desktop client (spawns the engine itself) -- the primary way to develop |
+| `npm run dev:tui` | Textual TUI client instead (secondary client; own in-process engine, no separate process) |
+| `npm run dev:engine` | Engine standalone, no client attached -- for testing the stdio protocol directly |
+| `npm test` | Full test suite: `pytest` (engine) + TypeScript typecheck (desktop) |
+| `npm run check` | Typecheck + lint (desktop) |
+| `npm run build` | Package the desktop client (`electron-forge make`) |
+| `npm run ci` | Everything `ci` needs: `test` + `check` |
+
+Changes to the engine take effect immediately (editable install). To update the globally-installed `talkitdown` CLI:
 
 ```powershell
 uv tool install . --force

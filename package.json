@@ -1,0 +1,18 @@
+{
+  "name": "talkitdown",
+  "private": true,
+  "version": "0.3.0",
+  "description": "talkitdown -- a local voice engine (talkitdown-engine, Python) plus thin clients (apps/tui, apps/cli, apps/desktop). This root package.json only delegates to the real toolchains; it is not a build system of its own.",
+  "scripts": {
+    "dev": "npm run dev:electron",
+    "dev:electron": "npm --prefix apps/desktop run start",
+    "dev:tui": "powershell -ExecutionPolicy Bypass -File scripts/run_tui.ps1",
+    "dev:engine": ".venv\\Scripts\\python.exe -m engine",
+    "test": "npm run test:engine && npm run test:desktop",
+    "test:engine": ".venv\\Scripts\\python.exe -m pytest tests/ -v",
+    "test:desktop": "npm --prefix apps/desktop run typecheck",
+    "check": "npm run test:desktop && npm --prefix apps/desktop run lint",
+    "build": "npm --prefix apps/desktop run make",
+    "ci": "npm run test && npm run check"
+  }
+}
