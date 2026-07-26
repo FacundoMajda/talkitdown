@@ -1,0 +1,94 @@
+"""Unit tests for engine/settings/config.py's file > env > defaults resolution."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from engine.settings import config  # noqa: E402
+
+
+def _isolate_settings_file(monkeypatch, tmp_path):
+    """Redirect config._settings_file() to a throwaway path for this test only."""
+    target = tmp_path / "settings.json"
+    monkeypatch.setattr(config, "_settings_file", lambda: target)
+    return target
+
+
+def test_defaults_when_no_file_and_no_env(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+    for var in config._ENV_VARS.values():
+        monkeypatch.delenv(var, raising=False)
+
+    settings = config.get_settings()
+
+    assert settings["llm_provider"] == "ollama"
+    assert settings["llm_model"] == "llama3.2"
+    assert settings["llm_base_url"] == ""
+    assert settings["llm_api_key"] == ""
+    assert settings["llm_timeout"] == 15.0
+
+
+def test_non_ollama_provider_has_no_hardcoded_model_default(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+    monkeypatch.setenv("TALKITDOWN_LLM_PROVIDER", "openai")
+    monkeypatch.delenv("TALKITDOWN_LLM_MODEL", raising=False)
+
+    settings = config.get_settings()
+
+    assert settings["llm_provider"] == "openai"
+    assert settings["llm_model"] is None
+
+
+def test_env_var_overrides_default(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+    monkeypatch.setenv("TALKITDOWN_LLM_PROVIDER", "groq")
+    monkeypatch.setenv("TALKITDOWN_LLM_MODEL", "llama-3.3-70b-versatile")
+
+    settings = config.get_settings()
+
+    assert settings["llm_provider"] == "groq"
+    assert settings["llm_model"] == "llama-3.3-70b-versatile"
+
+
+def test_settings_file_overrides_env_var(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+    monkeypatch.setenv("TALKITDOWN_LLM_PROVIDER", "groq")
+
+    config.set_settings(llm_provider="openai_compat")
+
+    assert config.get_settings()["llm_provider"] == "openai_compat"
+
+
+def test_set_settings_persists_and_returns_merged_view(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+
+    result = config.set_settings(llm_model="gpt-4o-mini")
+
+    assert target.exists()
+    assert result["llm_model"] == "gpt-4o-mini"
+    # A fresh read must see the same persisted value.
+    assert config.get_settings()["llm_model"] == "gpt-4o-mini"
+
+
+def test_set_settings_rejects_unknown_keys(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(not_a_real_setting="x")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "not_a_real_setting" in str(exc)
+
+
+def test_missing_settings_file_is_treated_as_empty_not_an_error(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    assert not target.exists()
+
+    settings = config.get_settings()  # must not raise, must not create the file
+
+    assert not target.exists()
+    assert settings["llm_provider"] == "ollama"
