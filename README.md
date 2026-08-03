@@ -230,9 +230,14 @@ talkitdown/
 │   │   ├── tui.py, overlay.py, command_provider.py
 │   │   └── widgets/
 │   ├── cli/__main__.py            # talkitdown / tid / doctor / stats / talkitdown-devices
-│   └── desktop/electron/          # Minimal Electron+React skeleton (start/stop + live transcript)
+│   └── desktop/                   # Electron + React desktop client (Dictate, Transcribe, sessions, settings)
+│       ├── src/main/              # window/tray/overlay, engine.ts (spawns the engine child process)
+│       ├── src/renderer/          # React UI
+│       ├── resources/             # scripts/package_engine.ps1's compiled engine output (gitignored)
+│       └── forge.config.ts        # Electron Forge + Squirrel.Windows packaging
 ├── shared/protocol/README.md      # Command/event contract engine + clients both follow
-├── scripts/                       # install.ps1, run_tui.ps1, talkitdown.cmd
+├── scripts/                       # install.ps1, run_tui.ps1, talkitdown.cmd, package_engine.ps1, generate_icon.py
+├── build/                         # icon.ico / icon.png (committed — see scripts/generate_icon.py)
 ├── docs/                          # architecture.md, screenshot.svg
 └── pyproject.toml                 # Entry points: talkitdown, tid, talkitdown-devices
 ```
@@ -285,7 +290,8 @@ npm run dev            # Electron -- also spawns the real Python engine as its c
 | `npm run dev:engine` | Engine standalone, no client attached -- for testing the stdio protocol directly |
 | `npm test` | Full test suite: `pytest` (engine) + TypeScript typecheck (desktop) |
 | `npm run check` | Typecheck + lint (desktop) |
-| `npm run build` | Package the desktop client (`electron-forge make`) |
+| `npm run package:engine` | Compile `engine/` into a standalone exe with PyInstaller (`scripts/package_engine.ps1`) |
+| `npm run build` | Package the desktop client into a Windows installer (`electron-forge make`) |
 | `npm run ci` | Everything `ci` needs: `test` + `check` |
 
 Changes to the engine take effect immediately (editable install). To update the globally-installed `talkitdown` CLI:
@@ -294,12 +300,42 @@ Changes to the engine take effect immediately (editable install). To update the 
 uv tool install . --force
 ```
 
+### Building the Windows installer
+
+The desktop client ships as a single `talkitdown-x.y.z Setup.exe` (Electron Forge + Squirrel.Windows) with the Python engine compiled in via PyInstaller, so the end user never installs Python, Node, or any dependency themselves.
+
+```powershell
+# 1. Compile the engine (onedir build -- see scripts/package_engine.ps1)
+npm run package:engine
+
+# 2. Build the installer (bundles the compiled engine as an extraResource)
+npm run build
+```
+
+The installer lands in `apps/desktop/out/make/squirrel.windows/x64/` as `talkitdown-x.y.z Setup.exe`, alongside `RELEASES` and a `.nupkg` (Squirrel's update feed format -- see `update-electron-app` wiring in `src/main/updater.ts`).
+
+**Why Electron Forge + Squirrel, not Electron Builder + NSIS:** the repo already had Forge wired with `MakerSquirrel` and a working GitHub-Releases-based auto-updater (`update-electron-app`) before this packaging pass started. Squirrel.Windows already satisfies every installer requirement (desktop shortcut, Start Menu entry, clean uninstall, in-place updates) via its own `Update.exe --createShortcut` mechanism (see `node_modules/electron-squirrel-startup`). Switching to Electron Builder + NSIS would mean rewriting the already-working updater against `electron-updater` instead, for no capability Forge/Squirrel doesn't already have — so Forge stays, per KISS.
+
+**What `scripts/package_engine.ps1` actually does:** runs PyInstaller in `--onedir` mode (not `--onefile` -- a single-exe build re-extracts to a temp dir on every launch, and this engine's model files, audio DLLs, and ONNX runtime binaries make that both slow and fragile) with two flags that only surfaced by *running* the compiled exe, not from the build log:
+
+- `--copy-metadata onnx-asr` -- `onnx_asr` reads its own version via `importlib.metadata` at import time; PyInstaller doesn't bundle `.dist-info` by default, so the frozen exe raised `PackageNotFoundError` on its very first command without this.
+- `--collect-data onnx_asr` -- `onnx_asr` ships its preprocessor weights (`fbanks.npz`, resampler `.onnx` files) as package data, not Python source; without this the exe started fine but failed model load with `FileNotFoundError` the moment a real transcription was attempted.
+
+`tests/test_packaged_engine_smoke.py` is the regression test for both: it spawns the actual compiled exe and talks the real stdin/stdout protocol to it (skipped automatically if the exe hasn't been built yet).
+
+**Data vs. code:** user data (`talkitdown.db`, `settings.json`, sessions, logs, the downloaded model) all live under `%APPDATA%/talkitdown/` (`engine/locations.py`), never inside the install directory -- an app update replaces the installed code without touching any of it.
+
+**Known limitations, not silently glossed over:**
+- **Unsigned binary.** `talkitdown Setup.exe` isn't code-signed, so Windows SmartScreen will show "Windows protected your PC" on first run. Acceptable for a private/testers beta; a code-signing certificate is a real prerequisite before any public distribution -- this repo does not fabricate one.
+- **First-run model download isn't cancellable.** The engine's stdin command loop dispatches one command at a time on its main thread (see `engine/main.py`'s `_warm_up_transcription_imports` docstring for why that's deliberate); a first-run ~670MB model download blocks that loop for its full duration. The UI now shows a "Preparing your local speech engine" banner instead of looking frozen (`ModelDownloading`/`ModelDownloaded` events), but a Stop click during that window queues instead of cancelling. Fixing this needs the dispatch loop to run commands concurrently, which is a larger, separate change from this packaging pass.
+- **No byte-level download progress.** The banner above is indeterminate, not a percentage bar -- wiring one needs vendoring into `huggingface_hub.snapshot_download`'s internals, out of scope for what this needed to fix (an unexplained frozen UI).
+
 ### Release Checklist
 
 ```powershell
 # Tag and push
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.4.0
+git push origin v0.4.0
 
 # Build and publish to PyPI
 uv build

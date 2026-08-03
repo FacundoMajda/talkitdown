@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.4.0 (2026-08-02)
+
+### Reliability
+
+- Explicit engine state machine (`IDLE`/`STARTING`/`RECORDING`/`STOPPING`/`RECOVERING`) replacing scattered booleans — a pipeline thread dying on its own (mic error, exception mid-transcription, anything) now always recovers back to `IDLE` on its own, no restart required. A watchdog thread supervises every recording and is the sole caller of session teardown, eliminating a real race where `stop_transcription()` could return before its own session was actually finalized.
+- `stop()`/cleanup is now idempotent — safe to call twice, safe to call after a failure, safe to call while starting.
+- Persistent rotating file logs (`%APPDATA%/talkitdown/logs/engine.log`) with per-line timestamps, level, thread name, and full stack traces on every failure, correlated by `session_id`.
+- Electron now surfaces a real `Error` event (shown in the existing error banner) when the engine binary fails to spawn or exits unexpectedly on its own — previously this failed completely silently.
+- Fixed `_finalize()` calling `end_session()` with no `word_count`/`duration_sec` — every session, including ones with a full real transcript, was permanently stuck at `word_count=0` in history, indistinguishable from an empty test session.
+- `SessionViewer` no longer gets stuck on an infinite loading skeleton if a transcript fails to load — shows an error with a retry button instead.
+
+### Features
+
+- **Resumable sessions** — a "Resume" affordance appears after stopping (and on any past session from History) to keep appending to that same session instead of always starting a new one. The session's own `dictate_`/`transcribe_` id prefix is the source of truth for which mode a resume continues, not whatever the caller passes.
+- **Dictate/Transcribe separation** — the two modes get distinguishable session ids (`dictate_...` vs `transcribe_...`), a mode icon in history rows, and mode-specific UI copy. Every button press starts a genuinely new session; no more accidental cross-mode data sharing.
+- **Granola-style redesign** of `apps/desktop`'s renderer: a single continuous surface (no Home/History tabs), overlay-based History/Settings sheets, a transcript-dominant active view with per-line timestamps and incremental reveal.
+- **Copy full transcript** as structured Markdown (title, day/time, `**m:ss**` timestamped lines) from both the live view and any past session.
+- Session actions (rename, export, delete, copy, resume) are available both in the History list and inside an opened session, not just one or the other.
+- A `ModelDownloading`/`ModelDownloaded` event pair around the first-run ~670MB model fetch — the UI now shows "Preparing your local speech engine" instead of a frozen-looking `Starting...`.
+- A clipboard fallback for dictation text injection when Windows UIPI blocks `SendInput` into an elevated window (the user's own `Ctrl+V` isn't blocked by UIPI, so this is a genuinely usable fallback, not a dead end).
+- "Launch talkitdown when Windows starts" toggle in Settings (`app.setLoginItemSettings`).
+
+### Packaging
+
+- The Python engine compiles to a standalone binary via PyInstaller (`npm run package:engine`, `scripts/package_engine.ps1`), shipped inside the Electron installer as an `extraResource` — end users never install Python. Two real packaging bugs (missing `onnx-asr` package metadata, missing `onnx_asr` preprocessor data files) were only found by running the compiled binary against the real stdio protocol, not by reading the build log; `tests/test_packaged_engine_smoke.py` is the regression test for both.
+- Electron resolves the engine path via `app.isPackaged` (compiled exe in production, `python -m engine` in development) — no hardcoded personal paths, no reliance on the current working directory.
+- Kept Electron Forge + Squirrel.Windows (already had a working installer and GitHub-Releases-based auto-updater) rather than migrating to Electron Builder + NSIS, which would have meant rewriting an already-working updater for no new capability.
+- A real multi-resolution app icon (16px–256px), wired into the installer, window, tray, and taskbar.
+- Known, documented limitations: the installer isn't code-signed (Windows SmartScreen will warn on first run for a beta/testers distribution), and a first-run model download isn't cancellable mid-download since the engine's stdin command loop is intentionally single-threaded.
+
 ## v0.3.0 (2026-07-25)
 
 ### Architecture
