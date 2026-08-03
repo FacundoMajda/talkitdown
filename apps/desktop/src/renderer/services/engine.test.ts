@@ -23,6 +23,9 @@ class FakeBridge implements TalkitdownBridge {
   reply(message: EngineOutboundMessage): void {
     for (const listener of this.listeners) listener(message);
   }
+
+  getLaunchAtLogin = (): Promise<boolean> => Promise.resolve(false);
+  setLaunchAtLogin = (): Promise<void> => Promise.resolve();
 }
 
 let bridge: FakeBridge;

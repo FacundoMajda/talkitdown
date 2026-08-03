@@ -41,6 +41,9 @@ interface StartCaptureArgs {
   device?: number;
   mic?: boolean;
   model_dir?: string;
+  /** Continue an existing session (see EngineAPI.start_transcription's
+   * docstring) instead of starting a brand-new one. */
+  resume_session_id?: string;
 }
 
 export function startTranscription(args?: StartCaptureArgs): Promise<boolean> {

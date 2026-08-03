@@ -14,7 +14,10 @@ export interface EngineEventActions {
   setStatus: (status: "Idle" | "Listening" | "Recording" | "Processing" | "Error") => void;
   setPartial: (segment: TranscriptSegment | null) => void;
   appendFinal: (segment: TranscriptSegment) => void;
-  setError: (message: string) => void;
+  setError: (message: string, sessionId?: string | null) => void;
+  setCurrentSessionId: (id: string | null) => void;
+  setLastStoppedSessionId: (id: string | null) => void;
+  setModelDownloading: (downloading: boolean) => void;
 }
 
 /** Pure: one engine event -> the store actions it should trigger. This is
@@ -23,12 +26,19 @@ export interface EngineEventActions {
  * its own, without React or a DOM. */
 export function applyEngineEvent(message: EngineEventMessage, actions: EngineEventActions): void {
   switch (message.event) {
-    case ENGINE_EVENTS.AUDIO_STARTED:
+    case ENGINE_EVENTS.AUDIO_STARTED: {
       actions.setStatus("Recording");
+      const sessionId = message.data.session_id;
+      actions.setCurrentSessionId(typeof sessionId === "string" ? sessionId : null);
       break;
-    case ENGINE_EVENTS.RECORDING_STOPPED:
+    }
+    case ENGINE_EVENTS.RECORDING_STOPPED: {
       actions.setStatus("Idle");
+      actions.setCurrentSessionId(null);
+      const stoppedId = message.data.session_id;
+      actions.setLastStoppedSessionId(typeof stoppedId === "string" ? stoppedId : null);
       break;
+    }
     case ENGINE_EVENTS.PARTIAL_TRANSCRIPT:
       actions.setPartial(message.data as unknown as TranscriptSegment);
       actions.setStatus("Recording");
@@ -37,11 +47,20 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
       actions.appendFinal(message.data as unknown as TranscriptSegment);
       actions.setStatus("Recording");
       break;
-    case ENGINE_EVENTS.ERROR:
-      actions.setError(typeof message.data.message === "string" ? message.data.message : "Unknown engine error");
+    case ENGINE_EVENTS.ERROR: {
+      const errMsg = typeof message.data.message === "string" ? message.data.message : "Unknown engine error";
+      const errSessionId = message.data.session_id;
+      actions.setError(errMsg, typeof errSessionId === "string" ? errSessionId : null);
       break;
+    }
     case ENGINE_EVENTS.DICTATION_TOGGLE:
       // Hotkey pressed engine-side; no dedicated UI state to derive yet.
+      break;
+    case ENGINE_EVENTS.MODEL_DOWNLOADING:
+      actions.setModelDownloading(true);
+      break;
+    case ENGINE_EVENTS.MODEL_DOWNLOADED:
+      actions.setModelDownloading(false);
       break;
     default:
       break;

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { formatTimestamp } from "@/lib/sessionDisplay";
 import { useEngineStore } from "@/stores/useEngineStore";
 
 /** Minimal shape both live TranscriptSegment and loaded TranscriptLine rows satisfy. */
@@ -26,18 +27,38 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [transcript, partial, readOnly]);
 
+  const isEmpty = transcript.length === 0 && !(!readOnly && partial);
+
   return (
-    <ScrollArea className="h-full rounded-md border p-4">
-      <div className="flex flex-col gap-2 text-sm">
-        {transcript.map((segment, i) => (
-          <p key={`${segment.start}-${i}`}>{segment.text}</p>
-        ))}
-        {!readOnly && partial && <p className="italic text-muted-foreground">{partial.text}</p>}
-        {transcript.length === 0 && !(!readOnly && partial) && (
+    <ScrollArea className="h-full">
+      {isEmpty ? (
+        <div className="flex h-full min-h-[50vh] items-center justify-center">
           <p className="text-muted-foreground">Nothing transcribed yet.</p>
-        )}
-        <div ref={bottomRef} />
-      </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-5 px-2">
+          {transcript.map((segment, i) => (
+            <div
+              key={`${segment.start}-${i}`}
+              className="flex animate-in items-baseline gap-3 fade-in slide-in-from-bottom-1 duration-300"
+            >
+              <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
+                {formatTimestamp(segment.start)}
+              </span>
+              <p className="text-lg leading-relaxed">{segment.text}</p>
+            </div>
+          ))}
+          {!readOnly && partial && (
+            <div className="flex items-baseline gap-3">
+              <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
+                {formatTimestamp(partial.start)}
+              </span>
+              <p className="text-lg leading-relaxed italic text-muted-foreground">{partial.text}</p>
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+      )}
     </ScrollArea>
   );
 }

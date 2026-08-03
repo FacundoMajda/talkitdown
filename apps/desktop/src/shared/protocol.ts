@@ -36,6 +36,8 @@ export const ENGINE_EVENTS = {
   RECORDING_STOPPED: "RecordingStopped",
   DICTATION_TOGGLE: "DictationToggle",
   ERROR: "Error",
+  MODEL_DOWNLOADING: "ModelDownloading",
+  MODEL_DOWNLOADED: "ModelDownloaded",
 } as const;
 
 export type EngineEventName = (typeof ENGINE_EVENTS)[keyof typeof ENGINE_EVENTS];
@@ -76,13 +78,33 @@ export interface TranscriptSegment {
   level: number;
 }
 
-/** `search()`'s `SessionSummary` return shape, as serialized by `to_jsonable()`. */
+/** `engine/storage/sqlite.py`'s `SessionRow` dataclass -- one `sessions` table
+ * row, nested under `SessionSummary.row` by `to_jsonable()` (dataclasses.asdict
+ * does NOT flatten). `started_at`/`ended_at` are epoch seconds (time.time()). */
+export interface SessionRow {
+  id: string;
+  started_at: number;
+  ended_at: number | null;
+  model: string | null;
+  device: string | null;
+  word_count: number;
+  duration_sec: number;
+  title: string | null;
+  md_path: string | null;
+  notes: string | null;
+  enhanced: string | null;
+  elapsed_sec: number;
+  capture_active: boolean;
+  is_auto_title: boolean;
+}
+
+/** `search()`/`list_sessions()`'s per-session return shape, as serialized by
+ * `to_jsonable()` (dataclasses.asdict on SessionSummary -- nested, not flat:
+ * the session id/title/timestamps live under `.row`, never at the top level). */
 export interface SessionSummary {
-  session_id: string;
-  started_at?: string;
-  ended_at?: string | null;
-  preview?: string;
-  [key: string]: unknown;
+  row: SessionRow;
+  preview: string;
+  line_count: number;
 }
 
 /** `get_settings()`/`set_settings()` shape. */
