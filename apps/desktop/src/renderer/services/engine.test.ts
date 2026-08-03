@@ -26,6 +26,8 @@ class FakeBridge implements TalkitdownBridge {
 
   getLaunchAtLogin = (): Promise<boolean> => Promise.resolve(false);
   setLaunchAtLogin = (): Promise<void> => Promise.resolve();
+  pickFolder = (): Promise<string | null> => Promise.resolve(null);
+  openFolder = (): Promise<string> => Promise.resolve("");
 }
 
 let bridge: FakeBridge;

@@ -432,7 +432,34 @@ class EngineAPI:
             enhanced=row.enhanced,
         )
         path = self.session_store.save(data, session_id=session_id)
+        self._maybe_export_to_obsidian(path)
         return str(path)
+
+    def _maybe_export_to_obsidian(self, md_path: Path) -> None:
+        """Best-effort copy of an already-written session export into the
+        user's configured Obsidian vault. Obsidian is a secondary,
+        optional destination -- a failure here (vault disconnected, bad
+        path, permission error) must never raise, never touch the local
+        session, and only ever surface as a non-blocking warning."""
+        from engine.events import bus, event_types
+        from engine.settings.config import get_settings
+        from engine.storage.markdown_export import export_to_obsidian
+
+        settings = get_settings()
+        if not settings.get("obsidian_enabled") or not settings.get("obsidian_vault_path"):
+            return
+        try:
+            export_to_obsidian(
+                md_path,
+                settings["obsidian_vault_path"],
+                settings.get("obsidian_output_folder", "Inbox/talkitdown"),
+            )
+        except Exception:
+            logger.exception("ERROR_OBSIDIAN_EXPORT md_path=%s", md_path)
+            bus.publish(
+                event_types.ERROR,
+                {"message": "Session saved locally, but couldn't export to Obsidian."},
+            )
 
     def summarize(self, transcript: str, notes: str = "") -> str:
         """Clean up a transcript through the configured LLM provider."""

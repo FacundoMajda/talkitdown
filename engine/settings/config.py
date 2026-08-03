@@ -18,7 +18,15 @@ _ENV_VARS = {
     "llm_base_url": "TALKITDOWN_LLM_BASE_URL",
     "llm_api_key": "TALKITDOWN_LLM_API_KEY",
     "llm_timeout": "TALKITDOWN_LLM_TIMEOUT",
+    "obsidian_enabled": "TALKITDOWN_OBSIDIAN_ENABLED",
+    "obsidian_vault_path": "TALKITDOWN_OBSIDIAN_VAULT_PATH",
+    "obsidian_output_folder": "TALKITDOWN_OBSIDIAN_OUTPUT_FOLDER",
 }
+
+def _coerce_bool(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
 
 
 def _settings_file() -> Path:
@@ -57,6 +65,11 @@ def get_settings() -> dict:
         "llm_base_url": _resolve("llm_base_url", ""),
         "llm_api_key": _resolve("llm_api_key", ""),
         "llm_timeout": float(_resolve("llm_timeout", 15.0)),
+        # Old settings.json files predate these keys entirely -- _resolve's
+        # env/default fallback already covers that case, nothing to migrate.
+        "obsidian_enabled": _coerce_bool(_resolve("obsidian_enabled", False)),
+        "obsidian_vault_path": _resolve("obsidian_vault_path", ""),
+        "obsidian_output_folder": _resolve("obsidian_output_folder", "Inbox/talkitdown"),
     }
 
 

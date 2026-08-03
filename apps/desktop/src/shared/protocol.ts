@@ -114,6 +114,9 @@ export interface EngineSettings {
   llm_base_url: string;
   llm_api_key: string;
   llm_timeout: number;
+  obsidian_enabled: boolean;
+  obsidian_vault_path: string;
+  obsidian_output_folder: string;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

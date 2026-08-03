@@ -43,6 +43,22 @@ class SessionData:
     enhanced: str | None = None
 
 
+def export_to_obsidian(md_path: Path, vault_path: str, output_folder: str) -> Path:
+    """Copy an already-written session Markdown file into an Obsidian vault.
+
+    Reuses the exact file talkitdown already generates -- no new format, no
+    second serialization path. Raises on any failure (vault disconnected,
+    permission error, etc.); callers must treat this as a non-fatal, non-
+    blocking secondary step, never letting a failure here affect the local
+    session save that already happened.
+    """
+    dest_dir = Path(vault_path) / output_folder
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / md_path.name
+    dest.write_text(md_path.read_text(encoding="utf-8"), encoding="utf-8")
+    return dest
+
+
 class SessionStore:
     """Writes session files to sessions/ (MD export) and index.db (SQLite)."""
 
