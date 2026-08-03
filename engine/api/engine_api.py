@@ -5,13 +5,17 @@ logic beyond wiring.
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
 
+from engine.api.engine_state import EngineState
 from engine.locations import sessions_dir
 from engine.storage.markdown_export import SessionData, SessionStore
+
+logger = logging.getLogger(__name__)
 
 
 class EngineAPI:
@@ -34,8 +38,31 @@ class EngineAPI:
         self._pipeline_thread: threading.Thread | None = None
         self._error: str | None = None
         self.device_name: str = ""
-        self._dictation_session_id: str | None = None
-        self._dictation_handler = None
+        # The current recording's session — created and auto-saved by every
+        # start_transcription call, not just dictation. Before this, plain
+        # Transcribe-mode recordings (no text injection) were never saved
+        # anywhere: only start_dictation created a session and appended
+        # FINAL_TRANSCRIPT lines to it. start_dictation now layers injection
+        # on top of this same session instead of duplicating it.
+        self._session_id: str | None = None
+        self._persist_handler = None
+        self._inject_handler = None
+        self._audio_started_handler = None
+        self._finalized_event: threading.Event | None = None
+        # Guards every read/write of the fields above plus _state -- start(),
+        # stop(), and the watchdog thread that detects a pipeline dying on
+        # its own can all touch this state from different threads.
+        self._lock = threading.RLock()
+        self._state = EngineState.IDLE
+        # session_ids for which stop_transcription() has already been
+        # called. Both the explicit stop and the watchdog decide `crashed`
+        # by checking this set, rather than by "whichever of us reached
+        # _finalize() first" -- an explicit stop() and the pipeline thread
+        # actually exiting happen at almost the same instant (the thread
+        # only exits *because* shutdown_event got set), so which of the two
+        # racing callers wins is not reliable; this makes the crashed/clean
+        # distinction correct regardless of who wins that race.
+        self._stop_requested_ids: set[str] = set()
 
     @property
     def db(self):
@@ -44,13 +71,27 @@ class EngineAPI:
 
     @property
     def error(self) -> str | None:
-        """Public read of the last start_transcription() failure, if any."""
+        """Public read of the last failure's message, if any -- stays
+        readable even after the engine has already recovered back to IDLE,
+        so the UI can show what went wrong alongside the recovered state."""
         return self._error
 
     @property
+    def state(self) -> EngineState:
+        """The engine's one authoritative lifecycle state. The UI's status
+        should always be derived from this (via the AudioStarted/Recovering/
+        Error events), never inferred solely from "the last button I
+        clicked" -- a pipeline can end on its own, independent of any
+        click, and the UI has to reflect that."""
+        with self._lock:
+            return self._state
+
+    @property
     def is_running(self) -> bool:
-        """Whether a transcription pipeline thread is currently alive."""
-        return self._pipeline_thread is not None and self._pipeline_thread.is_alive()
+        """Whether a recording is starting or in progress. Kept for existing
+        callers (e.g. the hotkey toggle); prefer `state` for anything that
+        needs to distinguish Starting/Recording/Recovering."""
+        return self.state in (EngineState.STARTING, EngineState.RECORDING)
 
     def start_transcription(
         self,
@@ -59,16 +100,100 @@ class EngineAPI:
         model_dir=None,
         buffer_duration=5.0,
         overlap_duration=2.0,
+        resume_session_id=None,
     ) -> bool:
-        """Load the model synchronously, then run the pipeline in a daemon thread."""
+        """Load the model synchronously, then run the pipeline in a daemon thread.
+
+        Creates a session up front and auto-saves every finalized segment to
+        it — every recording (Dictate or plain Transcribe) is persisted and
+        shows up in history, whether or not it also types at the cursor.
+
+        `resume_session_id`, if given, continues an existing session instead
+        of starting a new one: new lines append after whatever's already
+        there, and word_count/duration_sec (recomputed in full on every
+        _finalize()) naturally grow to cover the whole session. `mic` is
+        derived from the id's own prefix when resuming (ignoring whatever
+        the caller passed) so a `dictate_...` id can't accidentally continue
+        as a Transcribe capture or vice versa -- the prefix is the source of
+        truth for which mode a session belongs to.
+
+        Idempotent while already starting/recording (returns True, doesn't
+        touch the in-progress session). A watchdog thread is spawned
+        alongside the pipeline so that if it ever dies on its own -- a
+        capture-thread exception, a wedged inference loop, anything --
+        _finalize() still runs and the engine still lands back on IDLE,
+        instead of staying "stuck" until the app is restarted.
+        """
+        from engine.events import bus, event_types
         from engine.transcription.pipeline import run_pipeline
         from engine.transcription.providers.parakeet import load_model
 
+        with self._lock:
+            if self._state in (EngineState.STARTING, EngineState.RECORDING):
+                return True
+            if self._state in (EngineState.STOPPING, EngineState.RECOVERING):
+                self._error = f"Cannot start while {self._state.value.lower()} — try again shortly."
+                return False
+            self._state = EngineState.STARTING
+
+        if resume_session_id is not None:
+            existing = self.session_store.db.get_session(resume_session_id)
+            if existing is None:
+                self._error = "That session no longer exists."
+                with self._lock:
+                    self._state = EngineState.IDLE
+                return False
+            if resume_session_id.startswith("dictate_"):
+                mic = True
+            elif resume_session_id.startswith("transcribe_"):
+                mic = False
+            session_id = resume_session_id
+            logger.info("SESSION_RESUMED session_id=%s mic=%s device=%s", session_id, mic, device)
+        else:
+            # Nanosecond resolution, not whole seconds: a crash-and-immediately-
+            # restart (or two rapid manual start/stop cycles) can easily land
+            # in the same second, and int(time.time())'s 1s resolution would
+            # collide -- create_session()'s INSERT OR IGNORE would then reuse
+            # the first session's row instead of making a new one, silently
+            # merging two unrelated recordings into one.
+            #
+            # Prefixed by capture source (mic vs loopback), not just "dictation_"
+            # for both -- Dictate (mic=True, hears you) and Transcribe (mic=False,
+            # hears your speakers) are two distinct, unrelated features and must
+            # be tellable apart in history, not just two labels over identical
+            # session ids that give no hint which mode produced which entry.
+            session_id = f"{'dictate' if mic else 'transcribe'}_{time.time_ns()}"
+            logger.info("SESSION_CREATED session_id=%s mic=%s device=%s", session_id, mic, device)
+
         try:
             model = load_model(model_dir)
-        except Exception as exc:
-            self._error = f"Failed to load model: {exc}"
+        except Exception:
+            logger.exception("ERROR_MODEL_LOAD session_id=%s", session_id)
+            self._error = "Failed to load the transcription model."
+            with self._lock:
+                self._state = EngineState.IDLE
             return False
+
+        try:
+            self.session_store.db.create_session(session_id=session_id)
+        except Exception:
+            logger.exception("ERROR_SESSION_CREATE session_id=%s", session_id)
+            self._error = "Could not create a session for this recording."
+            with self._lock:
+                self._state = EngineState.IDLE
+            return False
+
+        def _on_final(data: dict | None) -> None:
+            text = (data or {}).get("text", "").strip()
+            if not text:
+                return
+            try:
+                self.session_store.db.append_lines(
+                    session_id,
+                    [{"start": data.get("start"), "end": data.get("end"), "text": text, "type": "final"}],
+                )
+            except Exception:
+                logger.exception("ERROR_PERSIST_LINE session_id=%s — storage hiccup, recording continues", session_id)
 
         args = SimpleNamespace(
             device=device,
@@ -76,20 +201,51 @@ class EngineAPI:
             model_dir=model_dir,
             buffer_duration=buffer_duration,
             overlap_duration=overlap_duration,
+            session_id=session_id,
         )
-        self._shutdown_event = threading.Event()
-        self._error = None
-        self._pipeline_thread = threading.Thread(
+        shutdown_event = threading.Event()
+        finalized_event = threading.Event()
+        with self._lock:
+            self._shutdown_event = shutdown_event
+            self._finalized_event = finalized_event
+            self._error = None
+            self._session_id = session_id
+            self._persist_handler = _on_final
+        bus.subscribe(event_types.FINAL_TRANSCRIPT, _on_final)
+
+        def _on_audio_started(data: dict | None) -> None:
+            if (data or {}).get("session_id") != session_id:
+                return
+            with self._lock:
+                if self._session_id == session_id and self._state == EngineState.STARTING:
+                    self._state = EngineState.RECORDING
+                self._audio_started_handler = None
+            logger.info("CAPTURE_STARTED session_id=%s", session_id)
+            bus.unsubscribe(event_types.AUDIO_STARTED, _on_audio_started)
+
+        with self._lock:
+            self._audio_started_handler = _on_audio_started
+        bus.subscribe(event_types.AUDIO_STARTED, _on_audio_started)
+
+        logger.info("CAPTURE_STARTING session_id=%s", session_id)
+        pipeline_thread = threading.Thread(
             target=run_pipeline,
             args=(args,),
             # Pass the model already loaded above — run_pipeline previously
             # reloaded it a second time on every single start_transcription
             # call (~4s wasted per Space press), despite a stale docstring
             # claiming the load was reused.
-            kwargs={"shutdown_event": self._shutdown_event, "model": model},
+            kwargs={"shutdown_event": shutdown_event, "model": model},
             daemon=True,
         )
-        self._pipeline_thread.start()
+        with self._lock:
+            self._pipeline_thread = pipeline_thread
+        pipeline_thread.start()
+
+        threading.Thread(
+            target=self._watch_pipeline, args=(pipeline_thread, session_id), daemon=True,
+            name=f"pipeline-watchdog-{session_id}",
+        ).start()
 
         def _pick_device_name() -> None:
             import time as _time
@@ -103,12 +259,133 @@ class EngineAPI:
 
         return True
 
+    def _watch_pipeline(self, pipeline_thread: threading.Thread, session_id: str) -> None:
+        """Waits for the pipeline thread to end, however that happens, then
+        runs _finalize() -- the *only* place that calls it, so there is no
+        "whoever gets there first" race with stop_transcription() (an
+        earlier version had stop_transcription() also call _finalize()
+        directly, which could return to its own caller before this thread's
+        _finalize() call had actually finished end_session() -- a real,
+        reproduced race, not a hypothetical one). stop_transcription()
+        instead just requests the stop and waits on _finalized_event for
+        this to actually complete.
+        """
+        pipeline_thread.join()
+        with self._lock:
+            if self._session_id != session_id:
+                return  # superseded by a newer session somehow; nothing to finalize
+            was_requested = session_id in self._stop_requested_ids
+            finalized_event = self._finalized_event
+        if not was_requested:
+            logger.warning(
+                "SESSION_ENDED_WITHOUT_STOP session_id=%s — pipeline thread ended on its own, recovering",
+                session_id,
+            )
+        try:
+            self._finalize(session_id, crashed=not was_requested)
+        finally:
+            if finalized_event is not None:
+                finalized_event.set()
+
+    def _finalize(self, session_id: str, crashed: bool) -> None:
+        """The one place a session's bookkeeping gets torn down — reachable
+        both from an explicit stop_transcription() and from the watchdog
+        noticing an unrequested end. Idempotent: whichever caller gets here
+        first (checked-and-cleared under the lock) does the real work; a
+        second call for the same session_id is a safe no-op, so calling
+        stop()/cleanup() multiple times, or racing stop() against the
+        watchdog, can never double-run this or raise."""
+        from engine.events import bus, event_types
+
+        with self._lock:
+            if self._session_id != session_id:
+                return
+            self._state = EngineState.RECOVERING if crashed else EngineState.STOPPING
+            persist_handler, inject_handler = self._persist_handler, self._inject_handler
+            audio_started_handler = self._audio_started_handler
+            self._persist_handler = None
+            self._inject_handler = None
+            self._audio_started_handler = None
+            self._session_id = None
+            self._pipeline_thread = None
+            self._shutdown_event = None
+            self._stop_requested_ids.discard(session_id)
+
+        # Defensive: normally this already unsubscribed itself the moment
+        # AUDIO_STARTED fired. Only still set here if that never happened
+        # (a stub pipeline in tests, or a crash before the pipeline thread
+        # got that far) -- without this, that handler would stay subscribed
+        # forever, a real handler leak on every such case.
+        if audio_started_handler is not None:
+            bus.unsubscribe(event_types.AUDIO_STARTED, audio_started_handler)
+        if persist_handler is not None:
+            bus.unsubscribe(event_types.FINAL_TRANSCRIPT, persist_handler)
+        if inject_handler is not None:
+            bus.unsubscribe(event_types.FINAL_TRANSCRIPT, inject_handler)
+
+        try:
+            # end_session's word_count/duration_sec default to 0 -- without
+            # computing real values here, every session (including ones with
+            # a full real transcript) permanently shows word_count=0 in the
+            # sessions table, indistinguishable from an empty test session.
+            row = self.session_store.db.get_session(session_id)
+            lines = self.session_store.db.get_transcript(session_id)
+            word_count = sum(len(line["text"].split()) for line in lines)
+            duration_sec = (time.time() - row.started_at) if row else 0.0
+            self.session_store.db.end_session(
+                session_id, duration_sec=duration_sec, word_count=word_count,
+            )
+            logger.info("RESOURCES_RELEASED session_id=%s", session_id)
+        except Exception:
+            logger.exception("ERROR_END_SESSION session_id=%s", session_id)
+
+        if crashed:
+            self._error = self._error or "Recording stopped unexpectedly."
+            logger.error("SESSION_FAILED session_id=%s reason=%s", session_id, self._error)
+            bus.publish(event_types.ERROR, {"message": self._error, "session_id": session_id})
+        else:
+            logger.info("SESSION_COMPLETED session_id=%s", session_id)
+
+        with self._lock:
+            self._state = EngineState.IDLE
+        bus.publish(event_types.RECORDING_STOPPED, {"session_id": session_id})
+        logger.info("ENGINE_READY session_id=%s", session_id)
+
     def stop_transcription(self) -> None:
-        """Signal shutdown and join the pipeline thread (no-op if none is running)."""
-        if self._shutdown_event is not None:
-            self._shutdown_event.set()
-        if self._pipeline_thread is not None and self._pipeline_thread.is_alive():
-            self._pipeline_thread.join(timeout=5.0)
+        """Signal shutdown and wait for the watchdog thread to actually
+        finish tearing the session down. Idempotent no-op if nothing is
+        running or starting.
+
+        Deliberately does *not* call _finalize() itself -- only the
+        watchdog thread (_watch_pipeline) does, so there is exactly one
+        caller and no race over who reaches it first. This just requests
+        the stop and blocks on _finalized_event, so that by the time this
+        returns, cleanup (end_session, unsubscribing handlers, state back
+        to IDLE) has genuinely already happened, not just been requested.
+        """
+        with self._lock:
+            if self._state == EngineState.IDLE:
+                return
+            session_id = self._session_id
+            shutdown_event = self._shutdown_event
+            finalized_event = self._finalized_event
+            self._state = EngineState.STOPPING
+            if session_id is not None:
+                self._stop_requested_ids.add(session_id)
+
+        logger.info("STOP_REQUESTED session_id=%s", session_id)
+        if shutdown_event is not None:
+            shutdown_event.set()
+
+        if session_id is not None and finalized_event is not None:
+            if not finalized_event.wait(timeout=10.0):
+                logger.error(
+                    "STOP_TIMEOUT session_id=%s — watchdog didn't finish within 10s", session_id,
+                )
+        else:
+            # Failed during STARTING, before a session/thread/watchdog ever existed.
+            with self._lock:
+                self._state = EngineState.IDLE
 
     def search(self, query: str, limit: int = 50):
         """Full-text search across all sessions via the SQLite index."""
@@ -205,71 +482,62 @@ class EngineAPI:
         model_dir=None,
         buffer_duration=5.0,
         overlap_duration=2.0,
+        resume_session_id=None,
     ) -> bool:
-        """Start transcription; type each finalized segment at the cursor and
-        auto-save it to a new session — this is the "speak, text appears
-        where your cursor is, it's saved automatically" product flow.
+        """Start transcription and additionally type each finalized segment at
+        the cursor — this is the "speak, text appears where your cursor is,
+        it's saved automatically" product flow. Session creation and
+        auto-save are already handled by start_transcription; this only
+        layers the injection side effect on top of it.
 
         No-op (returns True) if dictation is already running.
         """
         from engine.dictation import injector
         from engine.events import bus, event_types
 
-        if self._dictation_handler is not None:
+        if self._inject_handler is not None:
             return True
 
-        session_id = f"dictation_{int(time.time())}"
-        try:
-            self.session_store.db.create_session(session_id=session_id)
-        except Exception as exc:
-            self._error = f"Could not create dictation session: {exc}"
-            return False
-
-        def _on_final(data: dict | None) -> None:
+        def _inject(data: dict | None) -> None:
             text = (data or {}).get("text", "").strip()
             if not text:
                 return
             try:
                 injector.type_text(text + " ")
+            except injector.ClipboardFallbackUsed as exc:
+                # Not a dead end: the text is on the clipboard and the
+                # user's own Ctrl+V still works even though our SendInput
+                # call didn't (typically an elevated foreground window).
+                logger.warning("INJECT_FELL_BACK_TO_CLIPBOARD session_id=%s detail=%s", self._session_id, exc)
+                self._error = str(exc)
+                bus.publish(event_types.ERROR, {"message": self._error, "session_id": self._session_id})
             except Exception as exc:
+                logger.exception("ERROR_INJECT session_id=%s", self._session_id)
                 self._error = f"Text injection failed: {exc}"
-                bus.publish(event_types.ERROR, {"message": self._error})
-            try:
-                self.session_store.db.append_lines(
-                    session_id,
-                    [{"start": data.get("start"), "end": data.get("end"), "text": text, "type": "final"}],
-                )
-            except Exception:
-                pass  # storage hiccup shouldn't interrupt live dictation
+                bus.publish(event_types.ERROR, {"message": self._error, "session_id": self._session_id})
 
         ok = self.start_transcription(
             device=device, mic=mic, model_dir=model_dir,
             buffer_duration=buffer_duration, overlap_duration=overlap_duration,
+            resume_session_id=resume_session_id,
         )
         if not ok:
             return False
 
-        self._dictation_session_id = session_id
-        self._dictation_handler = _on_final
-        bus.subscribe(event_types.FINAL_TRANSCRIPT, _on_final)
+        self._inject_handler = _inject
+        bus.subscribe(event_types.FINAL_TRANSCRIPT, _inject)
         return True
 
     def stop_dictation(self) -> None:
-        """Stop transcription, unsubscribe the injector, and close out the session."""
+        """Unsubscribe the injector, then stop transcription (which closes
+        out the session)."""
         from engine.events import bus, event_types
 
-        if self._dictation_handler is not None:
-            bus.unsubscribe(event_types.FINAL_TRANSCRIPT, self._dictation_handler)
-            self._dictation_handler = None
+        if self._inject_handler is not None:
+            bus.unsubscribe(event_types.FINAL_TRANSCRIPT, self._inject_handler)
+            self._inject_handler = None
 
         self.stop_transcription()
-
-        if self._dictation_session_id is not None:
-            try:
-                self.session_store.db.end_session(self._dictation_session_id)
-            except Exception:
-                pass
-            self._dictation_session_id = None
 
     def transcribe_file(self, path):
         """Not implemented yet — batch file transcription is future work (migration plan 'out of scope')."""

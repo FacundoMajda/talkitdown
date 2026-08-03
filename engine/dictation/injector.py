@@ -87,20 +87,50 @@ def _send_input_batch(inputs: list[INPUT]) -> int:
     return ctypes.windll.user32.SendInput(len(inputs), array, ctypes.sizeof(INPUT))
 
 
+class ClipboardFallbackUsed(RuntimeError):
+    """Raised when SendInput was blocked (fully or partially) and the text
+    was copied to the clipboard instead of typed directly.
+
+    This is not a dead end: UIPI blocks *synthetic* input (SendInput,
+    PostMessage) from a lower-integrity process into a higher one -- the
+    usual cause is dictating into a window running elevated (Task Manager,
+    an admin terminal, etc.) while this app runs normally. It does not
+    block real hardware input, so the user's own Ctrl+V still works even
+    when our own SendInput call into that same window doesn't. Running
+    this app elevated too would avoid the fallback entirely (matches the
+    target's integrity level) -- that's a real option worth telling
+    someone who hits this constantly, just not one this function forces
+    silently by default.
+    """
+
+
+def _copy_to_clipboard(text: str) -> None:
+    import win32clipboard
+
+    win32clipboard.OpenClipboard()
+    try:
+        win32clipboard.EmptyClipboard()
+        win32clipboard.SetClipboardData(win32clipboard.CF_UNICODETEXT, text)
+    finally:
+        win32clipboard.CloseClipboard()
+
+
 def type_text(text: str) -> None:
     """Type ``text`` into whichever window currently has keyboard focus.
 
-    Raises RuntimeError if Windows reports fewer events delivered than sent
-    (SendInput can be partially blocked by UIPI on elevated foreground
-    windows) rather than silently pretending it worked.
+    Falls back to the clipboard (raising ClipboardFallbackUsed) if Windows
+    reports fewer events delivered than sent -- typically UIPI blocking
+    synthetic input into an elevated foreground window -- rather than
+    silently pretending it worked, or leaving the user with nothing at all.
     """
     if not text:
         return
     inputs = build_inputs_for_text(text)
     sent = _send_input_batch(inputs)
     if sent != len(inputs):
-        raise RuntimeError(
-            f"SendInput delivered {sent}/{len(inputs)} events — the focused "
-            "window may be running elevated (UIPI blocks synthetic input "
-            "from a non-elevated process into a higher-privilege one)"
+        _copy_to_clipboard(text)
+        raise ClipboardFallbackUsed(
+            f"Typing was blocked ({sent}/{len(inputs)} keys delivered) — copied to "
+            "clipboard instead. Press Ctrl+V to paste it, or run talkitdown as "
+            "administrator to type directly into elevated windows."
         )

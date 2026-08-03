@@ -129,8 +129,8 @@ def run_pipeline(args, shutdown_event=None, model=None):
         def _capture_wrapper():
             try:
                 capture_thread(sys_deque, device_id, shutdown_event, pa=shared_pa)
-            except Exception as exc:
-                logger.error("Capture thread failed: %s", exc)
+            except Exception:
+                logger.exception("ERROR_CAPTURE session_id=%s", getattr(args, "session_id", None))
                 shutdown_event.set()
 
         def _mic_wrapper():
@@ -139,14 +139,17 @@ def run_pipeline(args, shutdown_event=None, model=None):
                     mic_deque, None, shutdown_event,
                     loopback=False, fatal_on_stream_stop=False, pa=shared_pa,
                 )
-            except Exception as exc:
-                logger.error("Mic capture thread failed: %s", exc)
+            except Exception:
+                # Not fatal_on_stream_stop: a mic hiccup shouldn't kill
+                # system-audio transcription, so this doesn't set
+                # shutdown_event -- but it must still be visible, not silent.
+                logger.exception("ERROR_MIC_CAPTURE session_id=%s", getattr(args, "session_id", None))
 
         def _mixer_wrapper():
             try:
                 _mix_loop(sys_deque, mic_deque, raw_deque, shutdown_event)
-            except Exception as exc:
-                logger.error("Mixer thread failed: %s", exc)
+            except Exception:
+                logger.exception("ERROR_MIXER session_id=%s", getattr(args, "session_id", None))
                 shutdown_event.set()
 
         extra_threads = [
@@ -158,8 +161,8 @@ def run_pipeline(args, shutdown_event=None, model=None):
         def _capture_wrapper():
             try:
                 capture_thread(raw_deque, device_id, shutdown_event)
-            except Exception as exc:
-                logger.error("Capture thread failed: %s", exc)
+            except Exception:
+                logger.exception("ERROR_CAPTURE session_id=%s", getattr(args, "session_id", None))
                 shutdown_event.set()
 
     # Thread: buffer + VAD
@@ -178,8 +181,8 @@ def run_pipeline(args, shutdown_event=None, model=None):
                         buffer_queue.put(window, timeout=1.0)
                     except queue.Full:
                         logger.warning("Inference queue full — skipping one window")
-        except Exception as exc:
-            logger.error("Buffer thread failed: %s", exc)
+        except Exception:
+            logger.exception("ERROR_BUFFER session_id=%s", getattr(args, "session_id", None))
             shutdown_event.set()
 
     # Thread: inference
@@ -222,10 +225,12 @@ def run_pipeline(args, shutdown_event=None, model=None):
                             level=level,
                         )
 
-                except Exception as exc:
-                    logger.error("Inference failed: %s", exc)
-        except Exception as exc:
-            logger.error("Inference thread failed: %s", exc)
+                except Exception:
+                    # Deliberately not fatal -- one bad window shouldn't end
+                    # the recording, but it must be visible, not silent.
+                    logger.exception("ERROR_INFERENCE_WINDOW session_id=%s", getattr(args, "session_id", None))
+        except Exception:
+            logger.exception("ERROR_INFERENCE_THREAD session_id=%s", getattr(args, "session_id", None))
             shutdown_event.set()
 
     cap_thread = threading.Thread(target=_capture_wrapper, daemon=True)
@@ -238,7 +243,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
     buf_thread.start()
     inf_thread.start()
 
-    bus.publish(event_types.AUDIO_STARTED, {})
+    bus.publish(event_types.AUDIO_STARTED, {"session_id": getattr(args, "session_id", None)})
 
     try:
         while not shutdown_event.is_set():
@@ -268,6 +273,8 @@ def run_pipeline(args, shutdown_event=None, model=None):
     except queue.Empty:
         pass
 
+    session_id = getattr(args, "session_id", None)
+    logger.info("CAPTURE_STOPPED session_id=%s", session_id)
     cap_thread.join(timeout=2.0)
     for t in extra_threads:
         t.join(timeout=2.0)
@@ -275,4 +282,8 @@ def run_pipeline(args, shutdown_event=None, model=None):
         shared_pa.terminate()
     buf_thread.join(timeout=2.0)
     inf_thread.join(timeout=5.0)
-    bus.publish(event_types.RECORDING_STOPPED, {})
+    # Session bookkeeping (end_session, unsubscribing handlers, the
+    # RECORDING_STOPPED event) lives entirely in EngineAPI._finalize now --
+    # that is the one place a session's lifecycle is owned, whether this
+    # thread ends via an explicit stop or on its own after an error.
+    logger.info("WORKERS_JOINED session_id=%s", session_id)

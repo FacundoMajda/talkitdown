@@ -3,19 +3,21 @@ and the standalone hotkey-toggle wiring."""
 from __future__ import annotations
 
 import dataclasses
+import io
 import json
 import queue
 import sys
 import threading
 import time
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from engine.main import (  # noqa: E402
-    _command_worker,
+    _stdin_reader,
     build_commands,
     dispatch_line,
     make_hotkey_toggle,
@@ -149,14 +151,34 @@ def test_hotkey_toggle_stops_when_running():
     assert api.calls == ["stop"]
 
 
-def test_command_worker_does_not_let_a_slow_command_swallow_a_later_one(capsys):
+def test_stdin_reader_keeps_reading_while_a_slow_command_is_still_dispatching(capsys):
     """Regression: the stdin-reading loop used to call dispatch_line inline,
     so a slow handler (e.g. stop_dictation's thread.join) blocked reading
     the NEXT line entirely -- from the UI's side, every button pressed
-    while Stop was still shutting down just silently did nothing. Now
-    reading and dispatching are decoupled via a queue + worker thread:
-    both a slow and a fast command submitted back-to-back must each still
-    get their own reply."""
+    while Stop was still shutting down just silently did nothing.
+
+    Reading and dispatching are decoupled via a queue + a dedicated reader
+    thread, but dispatch itself must run on the *caller's* thread (main()'s
+    own loop) rather than a second worker thread -- start_transcription's
+    first onnx_asr/onnxruntime import hangs indefinitely when it runs off
+    the real process main thread under a Node child_process.spawn parent
+    (confirmed by direct reproduction outside this test suite; a plain
+    subprocess pipe into the same interpreter never hangs). This test
+    exercises the reader thread in isolation: it must keep queuing lines
+    regardless of how slowly something else drains the queue."""
+    line_queue: "queue.Queue[str | None]" = queue.Queue()
+    fake_stdin = io.StringIO(
+        json.dumps({"cmd": "slow", "args": {"value": "slow-done"}, "id": "s1"}) + "\n"
+        + json.dumps({"cmd": "fast", "args": {"value": "fast-done"}, "id": "f1"}) + "\n"
+    )
+    with mock.patch.object(sys, "stdin", fake_stdin):
+        reader = threading.Thread(target=_stdin_reader, args=(line_queue,), daemon=True)
+        reader.start()
+        reader.join(timeout=2.0)
+    assert not reader.is_alive()
+
+    # Both lines must have been queued even though nothing has dispatched
+    # either of them yet -- reading never waits on execution.
     release_slow = threading.Event()
 
     def _slow(value):
@@ -164,21 +186,21 @@ def test_command_worker_does_not_let_a_slow_command_swallow_a_later_one(capsys):
         return value
 
     commands = {"slow": _slow, "fast": lambda value: value}
-    line_queue: "queue.Queue[str | None]" = queue.Queue()
-    worker = threading.Thread(target=_command_worker, args=(line_queue, commands), daemon=True)
-    worker.start()
 
-    # Enqueue both without waiting for the first to finish -- this is exactly
-    # what "click Stop, then click something else immediately" looks like.
-    line_queue.put(json.dumps({"cmd": "slow", "args": {"value": "slow-done"}, "id": "s1"}))
-    line_queue.put(json.dumps({"cmd": "fast", "args": {"value": "fast-done"}, "id": "f1"}))
+    def _drain():
+        while True:
+            line = line_queue.get()
+            if line is None:
+                return
+            dispatch_line(line, commands)
 
-    time.sleep(0.1)  # give the worker a moment to pick up "slow" and block on it
+    drainer = threading.Thread(target=_drain, daemon=True)
+    drainer.start()
+    time.sleep(0.1)  # give the drainer a moment to pick up "slow" and block on it
     release_slow.set()  # let "slow" finish; "fast" should then run right after
-
     line_queue.put(None)
-    worker.join(timeout=2.0)
-    assert not worker.is_alive()
+    drainer.join(timeout=2.0)
+    assert not drainer.is_alive()
 
     lines = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines()]
     ids_in_order = [line["id"] for line in lines]

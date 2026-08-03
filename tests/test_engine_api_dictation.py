@@ -43,7 +43,7 @@ def test_start_dictation_injects_and_persists_final_segments(monkeypatch, tmp_pa
         ok = api.start_dictation()
         assert ok is True
         ready.wait(timeout=2.0)
-        session_id = api._dictation_session_id
+        session_id = api._session_id
         assert session_id is not None
 
         bus.publish(event_types.FINAL_TRANSCRIPT, {"text": "hello world", "start": 0.0, "end": 1.0})
@@ -83,10 +83,10 @@ def test_start_dictation_is_idempotent_while_already_running(monkeypatch, tmp_pa
     try:
         assert api.start_dictation() is True
         ready.wait(timeout=2.0)
-        first_session = api._dictation_session_id
+        first_session = api._session_id
 
         assert api.start_dictation() is True  # no-op, must not raise or replace the session
-        assert api._dictation_session_id == first_session
+        assert api._session_id == first_session
     finally:
         api.stop_dictation()
 

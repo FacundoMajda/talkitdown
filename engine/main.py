@@ -108,23 +108,45 @@ def dispatch_line(line: str, commands: dict) -> None:
             print(json.dumps({"id": req_id, "error": str(exc)}), flush=True)
 
 
-def _command_worker(line_queue: "queue.Queue[str | None]", commands: dict) -> None:
-    """Runs dispatch_line serially, off the stdin-reading thread.
+def _warm_up_transcription_imports() -> None:
+    """Import the transcription stack once, before any thread blocks on stdin.
 
-    Commands still execute one at a time (in submission order — this avoids
-    two concurrent calls into EngineAPI's non-locked start/stop state), but
-    a slow one (e.g. stop_dictation's pipeline_thread.join(timeout=5.0)) no
-    longer blocks reading the NEXT line off stdin. Before this fix, the main
-    loop called dispatch_line directly inline, so every other button press
-    that arrived while a slow command was running just sat unprocessed in
-    the pipe until it finished — from the UI's side that reads as "nothing
-    responds after I hit Stop."
+    onnxruntime/onnx_asr's first import hangs indefinitely if it happens
+    while another thread in the process is concurrently blocked in a raw
+    stdin read — reproduced directly under a Node child_process.spawn
+    parent (the exact way Electron launches this process); a plain
+    subprocess pipe into the same interpreter never hangs, and neither does
+    a bare `python -m engine` run from a shell. Moving dispatch back onto
+    the main thread (see _stdin_reader below) wasn't enough on its own,
+    because the *reader* thread is itself blocked on stdin by the time a
+    real start_transcription call would trigger this import. Doing the
+    import here, before the reader thread exists, sidesteps the race
+    entirely — Python only runs a module's top-level code once per
+    process, so start_transcription's own `from ... import ...` lines
+    later are then just a cheap already-imported lookup.
     """
-    while True:
-        line = line_queue.get()
-        if line is None:  # sentinel: stdin closed, stop the worker
-            return
-        dispatch_line(line, commands)
+    import engine.transcription.pipeline  # noqa: F401
+
+
+def _stdin_reader(line_queue: "queue.Queue[str | None]") -> None:
+    """Reads stdin on its own thread and queues each line for the main thread.
+
+    Command *execution* (dispatch_line) must stay on the process's real main
+    thread — start_transcription's first onnxruntime/onnx_asr import hangs
+    indefinitely if it happens on a non-main thread while this process was
+    spawned via Node's child_process.spawn (reproduced directly: identical
+    code run via a plain bash pipe into the same interpreter never hangs;
+    only the Node-spawned path does). An earlier fix moved dispatch onto a
+    background worker thread to stop a slow command from blocking the NEXT
+    stdin read (e.g. "Stop doesn't respond") — that requirement is preserved
+    here by moving the *reading* to its own thread instead, while dispatch
+    now runs in main()'s own loop.
+    """
+    for line in sys.stdin:
+        line = line.strip()
+        if line:
+            line_queue.put(line)
+    line_queue.put(None)  # sentinel: stdin closed
 
 
 def main() -> None:
@@ -132,6 +154,7 @@ def main() -> None:
     dispatch stdin commands until EOF."""
     configure_logging()
     api = EngineAPI()
+    _warm_up_transcription_imports()
 
     for name in (
         event_types.AUDIO_STARTED,
@@ -140,6 +163,8 @@ def main() -> None:
         event_types.RECORDING_STOPPED,
         event_types.DICTATION_TOGGLE,
         event_types.ERROR,
+        event_types.MODEL_DOWNLOADING,
+        event_types.MODEL_DOWNLOADED,
     ):
         bus.subscribe(name, _make_emitter(name))
 
@@ -152,18 +177,15 @@ def main() -> None:
     start_hotkey_listener(callback=make_hotkey_toggle(api), shutdown_event=hotkey_shutdown)
 
     line_queue: "queue.Queue[str | None]" = queue.Queue()
-    worker = threading.Thread(target=_command_worker, args=(line_queue, commands), daemon=True)
-    worker.start()
+    reader = threading.Thread(target=_stdin_reader, args=(line_queue,), daemon=True)
+    reader.start()
 
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        line_queue.put(line)
+    while True:
+        line = line_queue.get()
+        if line is None:  # sentinel: stdin closed
+            break
+        dispatch_line(line, commands)
 
-    # EOF on stdin: let the worker drain, then stop everything cleanly.
-    line_queue.put(None)
-    worker.join(timeout=10.0)
     hotkey_shutdown.set()
     api.stop_transcription()
 

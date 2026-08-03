@@ -63,11 +63,29 @@ def test_type_text_sends_every_built_input(monkeypatch):
     injector.type_text("ok")  # must not raise
 
 
-def test_type_text_raises_when_windows_reports_partial_delivery(monkeypatch):
+def test_type_text_falls_back_to_clipboard_when_windows_reports_partial_delivery(monkeypatch):
+    """Partial/zero delivery is UIPI blocking synthetic input into an
+    elevated window -- rather than a dead end, the text still reaches the
+    user via the clipboard, since their own Ctrl+V is real hardware input
+    that UIPI doesn't block."""
     monkeypatch.setattr(injector, "_send_input_batch", lambda inputs: len(inputs) - 1)
+    copied = []
+    monkeypatch.setattr(injector, "_copy_to_clipboard", lambda text: copied.append(text))
 
     try:
         injector.type_text("blocked")
-        assert False, "expected RuntimeError"
-    except RuntimeError as exc:
-        assert "SendInput" in str(exc)
+        assert False, "expected ClipboardFallbackUsed"
+    except injector.ClipboardFallbackUsed as exc:
+        assert "Ctrl+V" in str(exc)
+
+    assert copied == ["blocked"]
+
+
+def test_type_text_does_not_touch_clipboard_when_delivery_succeeds(monkeypatch):
+    monkeypatch.setattr(injector, "_send_input_batch", lambda inputs: len(inputs))
+    copied = []
+    monkeypatch.setattr(injector, "_copy_to_clipboard", lambda text: copied.append(text))
+
+    injector.type_text("ok")  # must not raise
+
+    assert copied == []
