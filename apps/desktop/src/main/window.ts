@@ -1,11 +1,15 @@
 // BrowserWindow creation/lifecycle.
-import { BrowserWindow } from "electron";
+import { BrowserWindow, Menu } from "electron";
 import path from "node:path";
+import { resolveIconPath } from "./icon";
 
 export function createMainWindow(): BrowserWindow {
+  Menu.setApplicationMenu(null);
+
   const win = new BrowserWindow({
     width: 1100,
     height: 750,
+    icon: resolveIconPath(),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,

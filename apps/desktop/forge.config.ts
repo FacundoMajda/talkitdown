@@ -10,10 +10,25 @@ import { FuseV1Options, FuseVersion } from '@electron/fuses';
 const config: ForgeConfig = {
   packagerConfig: {
     asar: true,
+    // build/icon.ico: see scripts/generate_icon.py. Also shipped as an
+    // extraResource below (as plain "icon.ico") so BrowserWindow/Tray can
+    // load it as a real file at runtime -- this `icon` option only embeds
+    // it into the .exe itself (Explorer/taskbar), it isn't readable back
+    // out as a file path from within the running app.
+    icon: '../../build/icon.ico',
+    extraResource: [
+      // scripts/package_engine.ps1's PyInstaller output -- see
+      // src/main/engine.ts's resolveEngineCommand() for how this is found
+      // at runtime (process.resourcesPath/talkitdown-engine/...).
+      'resources/talkitdown-engine',
+      '../../build/icon.ico',
+    ],
   },
   rebuildConfig: {},
   makers: [
-    new MakerSquirrel({}),
+    new MakerSquirrel({
+      setupIcon: '../../build/icon.ico',
+    }),
     new MakerZIP({}, ['darwin']),
     new MakerRpm({}),
     new MakerDeb({}),

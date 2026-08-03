@@ -58,4 +58,61 @@ describe("EngineProcess (real child-process integration)", () => {
     const message = await waiting;
     expect(message).toEqual({ event: "RecordingStopped", data: {} });
   });
+
+  it("surfaces an Error event when the engine binary can't be spawned at all", async () => {
+    const message = await new Promise<EngineOutboundMessage>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timed out")), 5000);
+      proc = new EngineProcess(
+        (m) => {
+          if ("event" in m && m.event === "Error") {
+            clearTimeout(timer);
+            resolve(m);
+          }
+        },
+        { command: "C:/definitely/not/a/real/path/talkitdown-engine.exe", args: [], cwd: __dirname },
+      );
+      proc.start();
+    });
+
+    expect(message).toMatchObject({
+      event: "Error",
+      data: { message: expect.stringContaining("failed to start") },
+    });
+  });
+
+  it("surfaces an Error event when the engine exits on its own with a non-zero code", async () => {
+    const message = await new Promise<EngineOutboundMessage>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timed out")), 5000);
+      proc = new EngineProcess(
+        (m) => {
+          if ("event" in m && m.event === "Error") {
+            clearTimeout(timer);
+            resolve(m);
+          }
+        },
+        { command: process.execPath, args: ["-e", "process.exit(1)"], cwd: __dirname },
+      );
+      proc.start();
+    });
+
+    expect(message).toMatchObject({
+      event: "Error",
+      data: { message: expect.stringContaining("stopped unexpectedly") },
+    });
+  });
+
+  it("does NOT surface an Error event when stop() causes the exit", async () => {
+    let sawError = false;
+    proc = new EngineProcess(
+      (m) => {
+        if ("event" in m && m.event === "Error") sawError = true;
+      },
+      { command: process.execPath, args: [FIXTURE], cwd: __dirname },
+    );
+    proc.start();
+    await new Promise((r) => setTimeout(r, 200)); // let it actually spawn before stopping
+    proc.stop();
+    await new Promise((r) => setTimeout(r, 500)); // let the exit event fire
+    expect(sawError).toBe(false);
+  });
 });

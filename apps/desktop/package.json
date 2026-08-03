@@ -1,7 +1,7 @@
 {
-  "name": "desktop",
-  "productName": "desktop",
-  "version": "1.0.0",
+  "name": "talkitdown",
+  "productName": "talkitdown",
+  "version": "0.4.0",
   "description": "talkitdown desktop client (Electron) -- a thin UI over talkitdown-engine's stdio protocol",
   "main": ".vite/build/main.js",
   "private": true,
@@ -54,9 +54,11 @@
     "clsx": "^2.1.1",
     "electron-squirrel-startup": "^1.0.1",
     "lucide-react": "^1.27.0",
+    "next-themes": "^0.4.6",
     "radix-ui": "^1.6.7",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "sonner": "^2.0.7",
     "tailwind-merge": "^3.6.0",
     "update-electron-app": "^3.3.0",
     "zustand": "^5.0.14"

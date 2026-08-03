@@ -6,7 +6,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { app } from "electron";
 import { createLogger } from "../shared/logger";
+import { ENGINE_EVENTS } from "../shared/protocol";
 import type { EngineCommandMessage, EngineOutboundMessage } from "../shared/protocol";
 
 const log = createLogger("engine");
@@ -30,21 +32,51 @@ export interface EngineProcessCommand {
   cwd: string;
 }
 
+/** Dev: the project's own venv + `-m engine`, run from the repo root.
+ * Packaged: the PyInstaller-compiled exe (see scripts/package_engine.ps1 +
+ * forge.config.ts's extraResource), which forge copies to
+ * `resourcesPath/talkitdown-engine/`. Never a hardcoded personal path or a
+ * path relative to the current working directory -- both break the moment
+ * the app runs on a machine that isn't this one. */
+function resolveEngineCommand(): EngineProcessCommand {
+  if (app.isPackaged) {
+    const exePath = path.join(process.resourcesPath, "talkitdown-engine", "talkitdown-engine.exe");
+    return { command: exePath, args: [], cwd: path.dirname(exePath) };
+  }
+  return { command: resolvePythonPath(), args: ["-m", "engine"], cwd: REPO_ROOT };
+}
+
 export class EngineProcess {
   private child: ChildProcessWithoutNullStreams | null = null;
   private stdoutBuffer = "";
+  // Set by stop() right before killing -- distinguishes an intentional
+  // shutdown from the process dying/crashing on its own, so only the
+  // latter surfaces as an Error event to the UI.
+  private stopRequested = false;
 
   constructor(
     private readonly onMessage: (message: EngineOutboundMessage) => void,
     private readonly commandOverride?: EngineProcessCommand,
   ) {}
 
+  /** Synthesize an Error event through the same channel the real engine's
+   * own Error events use -- ErrorBanner and everything downstream already
+   * knows how to render this shape; no new plumbing needed. */
+  private emitError(message: string): void {
+    this.onMessage({ event: ENGINE_EVENTS.ERROR, data: { message } });
+  }
+
   start(): void {
     if (this.child) return;
+    this.stopRequested = false;
 
-    const { command, args, cwd } =
-      this.commandOverride ?? { command: resolvePythonPath(), args: ["-m", "engine"], cwd: REPO_ROOT };
-    this.child = spawn(command, args, { cwd });
+    const { command, args, cwd } = this.commandOverride ?? resolveEngineCommand();
+    log.info(`spawning engine: ${command} ${args.join(" ")} (cwd=${cwd})`);
+    // windowsHide: the engine is a console-subsystem exe (both `python.exe`
+    // in dev and the PyInstaller `--console` build in prod, needed so
+    // stdout/stderr are real pipes) -- without this Windows can flash a
+    // console window even though stdio is fully piped.
+    this.child = spawn(command, args, { cwd, windowsHide: true });
 
     this.child.stdout.on("data", (chunk: Buffer) => {
       this.stdoutBuffer += chunk.toString();
@@ -69,10 +101,18 @@ export class EngineProcess {
     this.child.on("exit", (code, signal) => {
       log.info(`process exited (code=${code}, signal=${signal})`);
       this.child = null;
+      if (!this.stopRequested && code !== 0) {
+        this.emitError(
+          "The transcription engine stopped unexpectedly. Try restarting talkitdown.",
+        );
+      }
     });
 
     this.child.on("error", (err) => {
       log.error("failed to start", err);
+      this.emitError(
+        "The transcription engine failed to start. Try reinstalling talkitdown.",
+      );
     });
   }
 
@@ -85,6 +125,7 @@ export class EngineProcess {
   }
 
   stop(): void {
+    this.stopRequested = true;
     if (this.child && !this.child.killed) {
       this.child.kill();
     }

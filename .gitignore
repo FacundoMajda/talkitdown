@@ -11,5 +11,16 @@ models/**/*.onnx
 models/*
 sessions/*
 *.log
-build/*
 node_modules/
+
+# PyInstaller staging/auto-generated spec (scripts/package_engine.ps1's
+# --workpath, regenerated each run) -- ephemeral, not build/, which now holds
+# committed icon source assets (build/icon.ico, build/icon.png -- see
+# scripts/generate_icon.py).
+.pyi-build/
+/talkitdown-engine.spec
+
+# scripts/package_engine.ps1's compiled output -- ~100MB+ and
+# machine/arch-specific, rebuilt from engine/ source on demand, never
+# committed. This is what forge.config.ts's extraResource ships.
+apps/desktop/resources/talkitdown-engine/

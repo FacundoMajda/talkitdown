@@ -1,11 +1,9 @@
-// Minimal tray icon/menu. No custom icon asset — uses Electron's built-in
-// empty NativeImage as a placeholder rather than inventing a .ico file.
+// Tray icon/menu.
 import { Tray, Menu, nativeImage, type BrowserWindow } from "electron";
+import { resolveIconPath } from "./icon";
 
 export function createTray(window: BrowserWindow, overlayWindow: BrowserWindow): Tray {
-  // ponytail: empty NativeImage renders a blank tray icon; swap for a real
-  // asset (Tray requires *some* image) if this ships beyond a dev build.
-  const tray = new Tray(nativeImage.createEmpty());
+  const tray = new Tray(nativeImage.createFromPath(resolveIconPath()));
   tray.setToolTip("talkitdown");
   tray.setContextMenu(
     Menu.buildFromTemplate([

@@ -16,6 +16,10 @@ if (started) {
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let tray: ReturnType<typeof createTray> | null = null;
+// Set only by the real quit path (tray "Quit", OS shutdown) -- lets the
+// main window's own "close" handler tell a real quit apart from the user
+// just closing the window, which should hide it into the tray instead.
+let isQuitting = false;
 
 // One engine child process for the whole app; broadcast its stdout to every
 // window (main + overlay) rather than spawning a second engine per window.
@@ -33,32 +37,27 @@ app.on("ready", () => {
   engine.start();
   checkForUpdates();
 
-  // The overlay window is deliberately kept alive (just hidden) so its
-  // status stays live even while the main window is closed. That means
-  // `window-all-closed` no longer fires when the user closes just the main
-  // window, so quitting on close has to be wired explicitly here instead.
-  mainWindow.on("closed", () => {
-    mainWindow = null;
-    if (process.platform !== "darwin") {
-      app.quit();
-    }
+  // The overlay window (and the engine/tray) must keep running even after
+  // the main window closes -- this is a tray-resident app, not a
+  // close-to-quit one. Closing the main window just hides it; only the
+  // tray's own "Quit" (or OS shutdown) actually exits.
+  mainWindow.on("close", (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    mainWindow?.hide();
   });
 });
 
-app.on("window-all-closed", () => {
+app.on("before-quit", () => {
+  isQuitting = true;
   engine.stop();
   tray?.destroy();
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
-});
-
-app.on("before-quit", () => {
-  engine.stop();
 });
 
 app.on("activate", () => {
   if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = createMainWindow();
+  } else {
+    mainWindow.show();
   }
 });
