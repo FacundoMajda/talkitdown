@@ -1,5 +1,6 @@
-// Single place both HomePage's teaser and HistoryPage's full list refresh
-// from, so there's one fetch-and-store-update path instead of two.
+// Single place both DictationSurface's recent-sessions teaser and
+// HistorySheet's full list refresh from, so there's one fetch-and-store-
+// update path instead of two.
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 

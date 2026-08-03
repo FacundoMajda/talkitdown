@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import queue
 import sys
 import threading
@@ -20,6 +21,8 @@ from engine.api.engine_api import EngineAPI
 from engine.dictation.shortcuts import start_hotkey_listener
 from engine.events import bus, event_types
 from engine.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
 
 
 def _make_emitter(name: str):
@@ -102,6 +105,7 @@ def dispatch_line(line: str, commands: dict) -> None:
         if req_id is not None:
             print(json.dumps({"id": req_id, "result": to_jsonable(result)}), flush=True)
     except Exception as exc:
+        logger.exception("ERROR_DISPATCH line=%s", line)
         bus.publish(event_types.ERROR, {"message": str(exc)})
         req_id = msg.get("id") if isinstance(msg, dict) else None
         if req_id is not None:
