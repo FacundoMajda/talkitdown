@@ -3,10 +3,37 @@ import { AudioLines, Loader2, Mic, Square } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
-import { useEngineStore } from "@/stores/useEngineStore";
+import { useEngineStore, type DictationMode } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
 
 const log = createLogger("RecordingButton");
+
+interface StartArgsInput {
+  mode: DictationMode;
+  transcribeIncludeMic: boolean;
+  selectedDeviceIndex: number | null;
+  selectedMicDeviceIndex: number | null;
+}
+
+/** Pure: the args a Start click sends to startDictation/startTranscription.
+ * Separated from the click handler so this decision -- Dictate is always
+ * mic-only, Transcribe opens a mic stream only when the session's "Also
+ * capture my mic" toggle is on -- is testable without rendering the button. */
+export function buildStartArgs({
+  mode,
+  transcribeIncludeMic,
+  selectedDeviceIndex,
+  selectedMicDeviceIndex,
+}: StartArgsInput) {
+  const micEnabled = mode === "dictate" || transcribeIncludeMic;
+  return {
+    mic: micEnabled,
+    // device (loopback selector) is meaningless for Dictate, which never
+    // opens a loopback stream.
+    ...(mode === "transcribe" && selectedDeviceIndex !== null ? { device: selectedDeviceIndex } : {}),
+    ...(micEnabled && selectedMicDeviceIndex !== null ? { mic_device: selectedMicDeviceIndex } : {}),
+  };
+}
 
 interface RecordingButtonProps {
   /** Idle renders this large and centered; once dictation is active the
@@ -20,6 +47,8 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
   const status = useEngineStore((s) => s.status);
   const mode = useEngineStore((s) => s.mode);
   const selectedDeviceIndex = useEngineStore((s) => s.selectedDeviceIndex);
+  const selectedMicDeviceIndex = useEngineStore((s) => s.selectedMicDeviceIndex);
+  const transcribeIncludeMic = useEngineStore((s) => s.transcribeIncludeMic);
   const [pending, setPending] = useState(false);
   // Covers the gap between the start command's promise resolving and the
   // AudioStarted event actually flipping `status` -- both happen, but not
@@ -51,12 +80,7 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
         await (mode === "dictate" ? engineService.stopDictation() : engineService.stopTranscription());
       } else {
         setStarting(true);
-        const args = {
-          mic: mode === "dictate",
-          // device is the system-audio (loopback) selector -- meaningless
-          // for Dictate, which is always mic-only server-side regardless.
-          ...(mode === "transcribe" && selectedDeviceIndex !== null ? { device: selectedDeviceIndex } : {}),
-        };
+        const args = buildStartArgs({ mode, transcribeIncludeMic, selectedDeviceIndex, selectedMicDeviceIndex });
         const ok = await (mode === "dictate" ? engineService.startDictation(args) : engineService.startTranscription(args));
         if (!ok) setStarting(false);
       }

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   DictationMode,
   EngineSettings,
+  InputDevice,
   LoopbackDevice,
   ModelInfo,
   SessionSummary,
@@ -34,6 +35,17 @@ interface EngineState {
   devices: LoopbackDevice[];
   /** null = auto-detect (the engine's own default when no `device` is passed). */
   selectedDeviceIndex: number | null;
+  /** Dictate's microphone list -- a separate device list from `devices`
+   * (loopback/system-audio endpoints), not two views of the same list. */
+  inputDevices: InputDevice[];
+  /** null = whatever Windows' own default recording device currently is. */
+  selectedMicDeviceIndex: number | null;
+  /** Session-scoped override of transcribe_include_microphone -- seeded
+   * from that setting on startup (see App.tsx), changed via the small
+   * toggle in Transcribe's own screen. Deliberately NOT auto-persisted:
+   * turning the mic on for one meeting shouldn't silently become the new
+   * global default for every Transcribe session after it. */
+  transcribeIncludeMic: boolean;
   models: ModelInfo[];
   errorMessage: string | null;
   /** The session_id an Error event was reported against, if any -- shown
@@ -57,6 +69,9 @@ interface EngineState {
   setSettings: (settings: EngineSettings) => void;
   setDevices: (devices: LoopbackDevice[]) => void;
   setSelectedDeviceIndex: (index: number | null) => void;
+  setInputDevices: (devices: InputDevice[]) => void;
+  setSelectedMicDeviceIndex: (index: number | null) => void;
+  setTranscribeIncludeMic: (include: boolean) => void;
   setModels: (models: ModelInfo[]) => void;
   setError: (message: string, sessionId?: string | null) => void;
   clearError: () => void;
@@ -75,6 +90,9 @@ export const useEngineStore = create<EngineState>((set) => ({
   settings: null,
   devices: [],
   selectedDeviceIndex: null,
+  inputDevices: [],
+  selectedMicDeviceIndex: null,
+  transcribeIncludeMic: false,
   models: [],
   errorMessage: null,
   errorSessionId: null,
@@ -92,6 +110,9 @@ export const useEngineStore = create<EngineState>((set) => ({
   setSettings: (settings) => set({ settings }),
   setDevices: (devices) => set({ devices }),
   setSelectedDeviceIndex: (index) => set({ selectedDeviceIndex: index }),
+  setInputDevices: (devices) => set({ inputDevices: devices }),
+  setSelectedMicDeviceIndex: (index) => set({ selectedMicDeviceIndex: index }),
+  setTranscribeIncludeMic: (include) => set({ transcribeIncludeMic: include }),
   setModels: (models) => set({ models }),
   setError: (message, sessionId = null) => set({ status: "Error", errorMessage: message, errorSessionId: sessionId }),
   clearError: () => set({ errorMessage: null, errorSessionId: null }),

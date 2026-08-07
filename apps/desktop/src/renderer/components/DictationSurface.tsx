@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { AudioLines } from "lucide-react";
+import { AudioLines, Mic } from "lucide-react";
 import { RecordingButton } from "@/components/RecordingButton";
 import { ResumeSessionPill } from "@/components/ResumeSessionPill";
 import { SessionRow } from "@/components/SessionRow";
 import { SessionViewer } from "@/components/SessionViewer";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TranscriptPanel } from "@/components/TranscriptPanel";
 import { refreshHistory } from "@/lib/history";
@@ -26,6 +28,8 @@ export function DictationSurface() {
   const history = useEngineStore((s) => s.history);
   const mode = useEngineStore((s) => s.mode);
   const setMode = useEngineStore((s) => s.setMode);
+  const transcribeIncludeMic = useEngineStore((s) => s.transcribeIncludeMic);
+  const setTranscribeIncludeMic = useEngineStore((s) => s.setTranscribeIncludeMic);
   const isActive = status === "Recording" || status === "Listening" || status === "Processing";
   const [openedSession, setOpenedSession] = useState<SessionSummary | null>(null);
 
@@ -83,8 +87,28 @@ export function DictationSurface() {
         <p className="mt-3 mb-1 text-xs text-muted-foreground/80">
           {mode === "dictate"
             ? "Speak — it's typed at your cursor, live."
-            : "Captures what your speakers play (a call, video) — not your mic."}
+            : transcribeIncludeMic
+              ? "Captures your speakers and your mic, mixed into one transcript."
+              : "Captures what your speakers play (a call, video) — not your mic."}
         </p>
+
+        {mode === "transcribe" && (
+          <label
+            htmlFor="transcribe_include_mic_toggle"
+            className="mb-5 flex items-center gap-2 rounded-full border border-border/60 bg-muted/40 px-3 py-1.5"
+          >
+            <Mic className="h-3.5 w-3.5 text-muted-foreground" />
+            <Label htmlFor="transcribe_include_mic_toggle" className="cursor-pointer text-xs font-normal">
+              Also capture my mic
+            </Label>
+            <Switch
+              id="transcribe_include_mic_toggle"
+              className="scale-90"
+              checked={transcribeIncludeMic}
+              onCheckedChange={setTranscribeIncludeMic}
+            />
+          </label>
+        )}
 
         <div className="mb-7">
           <ResumeSessionPill />

@@ -342,6 +342,68 @@ def test_get_settings_falls_back_to_none_for_a_non_integer_device_index_from_dis
     assert config.get_settings()["transcribe_device_index"] is None
 
 
+def test_mic_device_index_defaults_to_none(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["mic_device_index"] is None
+
+
+def test_mic_device_index_can_be_set_and_cleared(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(mic_device_index=2)
+    assert config.get_settings()["mic_device_index"] == 2
+
+    config.set_settings(mic_device_index=None)
+    assert config.get_settings()["mic_device_index"] is None
+
+
+def test_mic_device_index_rejects_a_negative_value(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(mic_device_index=-1)
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "-1" in str(exc)
+
+
+def test_transcribe_and_mic_device_index_are_independent(monkeypatch, tmp_path):
+    """Regression: these are two different settings for two different
+    device lists, not one shared value -- setting one must not affect
+    the other."""
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(transcribe_device_index=5, mic_device_index=1)
+
+    settings = config.get_settings()
+    assert settings["transcribe_device_index"] == 5
+    assert settings["mic_device_index"] == 1
+
+
+def test_transcribe_include_microphone_defaults_to_false(monkeypatch, tmp_path):
+    """The real default -- nothing hardcodes mic=False deep in a call site,
+    this setting IS the source of truth for "off by default"."""
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["transcribe_include_microphone"] is False
+
+
+def test_transcribe_include_microphone_can_be_enabled(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(transcribe_include_microphone=True)
+
+    assert config.get_settings()["transcribe_include_microphone"] is True
+
+
+def test_transcribe_include_microphone_coerces_a_string_env_style_value(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"transcribe_include_microphone": "true"}', encoding="utf-8")
+
+    assert config.get_settings()["transcribe_include_microphone"] is True
+
+
 def test_default_ollama_model_constant_matches_the_resolved_default(monkeypatch, tmp_path):
     """Regression for the llama3.2 dedup -- config.py and enhancer.py must
     agree on one constant, not two independent literals."""
