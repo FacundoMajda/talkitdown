@@ -11,6 +11,7 @@ import { TranscriptPanel } from "@/components/TranscriptPanel";
 import { refreshHistory } from "@/lib/history";
 import { groupByDay } from "@/lib/sessionDisplay";
 import { cn } from "@/lib/utils";
+import * as engineService from "@/services/engine";
 import { useEngineStore, type DictationMode } from "@/stores/useEngineStore";
 import type { SessionSummary } from "../../shared/protocol";
 
@@ -53,7 +54,16 @@ export function DictationSurface() {
         <ToggleGroup
           type="single"
           value={mode}
-          onValueChange={(value) => value && setMode(value as DictationMode)}
+          onValueChange={(value) => {
+            if (!value) return;
+            const next = value as DictationMode;
+            setMode(next);
+            // Persisted so the global hotkey, push-to-talk, and the overlay's
+            // own mode switch all agree on the same "what starts next" --
+            // fire-and-forget, this is a preference save, not a user action
+            // that needs a loading/error state.
+            void engineService.setSettings({ active_mode: next });
+          }}
           spacing={0}
           className="rounded-full border border-border/60 bg-muted/60 p-1 shadow-inner"
         >

@@ -119,6 +119,14 @@ export type DictationPasteMode = "auto" | "clipboard_only";
  * in either mode, this only adds a second way to start/stop. */
 export type DictationActivationMode = "toggle" | "push_to_talk";
 
+/** "dictate": mic input, typed at the cursor. "transcribe": system/speaker
+ * audio (meetings, videos, calls), saved as a transcript, never injected.
+ * Also the shape of the active_mode setting -- the single source of truth
+ * for what the global toggle hotkey and push-to-talk hold currently start,
+ * kept in sync with the main window's own Dictate/Transcribe toggle and the
+ * overlay's click-to-switch. */
+export type DictationMode = "dictate" | "transcribe";
+
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
   llm_provider: string;
@@ -132,6 +140,7 @@ export interface EngineSettings {
   dictation_paste_mode: DictationPasteMode;
   dictation_audio_feedback: boolean;
   dictation_activation_mode: DictationActivationMode;
+  active_mode: DictationMode;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

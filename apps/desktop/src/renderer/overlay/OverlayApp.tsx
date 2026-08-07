@@ -3,7 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useTransform } from "framer-motion";
 import { useEngineEvents } from "@/hooks/useEngineEvents";
 import { cn } from "@/lib/utils";
+import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
+import { createLogger } from "../../shared/logger";
+
+const log = createLogger("OverlayApp");
 
 // Liquid-capsule overlay: the shape and motion ARE the state, no icons/labels
 // beyond what's shown inside the capsule itself (see
@@ -63,6 +67,22 @@ export function OverlayApp() {
   const errorMessage = useEngineStore((s) => s.errorMessage);
   const modelDownloading = useEngineStore((s) => s.modelDownloading);
   const partialTranscript = useEngineStore((s) => s.partialTranscript);
+  const mode = useEngineStore((s) => s.mode);
+  const setMode = useEngineStore((s) => s.setMode);
+
+  // One-time load: the overlay is its own renderer/store instance (see
+  // header comment) and, unlike the main window, is never told about
+  // settings changes made elsewhere while it's hidden -- it only ever
+  // learns active_mode fresh on launch, or from its own click below. A
+  // real cross-window live-sync would need the engine to broadcast a
+  // settings-changed event; not worth it for how rarely mode is switched
+  // from two windows in the same session.
+  useEffect(() => {
+    engineService
+      .getSettings()
+      .then((settings) => setMode(settings.active_mode))
+      .catch((err) => log.error("failed to load active_mode", err));
+  }, []);
 
   const phase: Phase = modelDownloading
     ? "preparing"
@@ -71,6 +91,38 @@ export function OverlayApp() {
       : status === "Recording"
         ? "listening"
         : "idle";
+
+  // The capsule doubles as the overlay's only command surface: idle click
+  // switches mode (nothing is running yet, so there's nothing to disturb),
+  // any other active phase's click stops whatever that mode started.
+  // `busy` exists only to stop a rapid double-click from firing the stop
+  // command twice -- RecordingButton.tsx hit exactly this with stray clicks
+  // fragmenting one recording into several sessions.
+  const [busy, setBusy] = useState(false);
+
+  async function handleCapsuleClick() {
+    if (busy) return;
+    if (phase === "idle") {
+      const next = mode === "dictate" ? "transcribe" : "dictate";
+      setMode(next);
+      try {
+        await engineService.setSettings({ active_mode: next });
+      } catch (err) {
+        log.error("failed to persist active_mode", err);
+      }
+      return;
+    }
+    if (phase === "listening" || phase === "preparing") {
+      setBusy(true);
+      try {
+        await (mode === "dictate" ? engineService.stopDictation() : engineService.stopTranscription());
+      } catch (err) {
+        log.error("failed to stop from overlay", err);
+      } finally {
+        setBusy(false);
+      }
+    }
+  }
 
   // "Breathing" while listening is tied to transcript cadence, not raw audio
   // amplitude -- explicitly not an audio waveform visualizer. Every new
@@ -127,13 +179,23 @@ export function OverlayApp() {
         initial={false}
         transition={{ layout: growing ? GROW_SPRING : SHRINK_SPRING }}
         style={{ width: targetWidth, height: HEIGHT[phase] }}
-        className="relative"
+        className={cn("no-drag relative", phase !== "error" && "cursor-pointer")}
+        onClick={phase === "error" ? undefined : () => void handleCapsuleClick()}
+        title={
+          phase === "idle"
+            ? `${mode === "dictate" ? "Dictate" : "Transcribe"} mode — click to switch`
+            : phase === "listening" || phase === "preparing"
+              ? "Click to stop"
+              : undefined
+        }
       >
         <motion.div
           className={cn(
             "absolute inset-0 overflow-hidden",
             phase === "idle"
-              ? "bg-foreground/10"
+              ? mode === "dictate"
+                ? "bg-red-500/20"
+                : "bg-cyan-500/20"
               : "bg-background/70 shadow-[0_8px_32px_rgba(0,0,0,0.28)] ring-1 ring-white/10 backdrop-blur-2xl",
           )}
           animate={{

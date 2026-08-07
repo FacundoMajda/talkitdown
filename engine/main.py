@@ -52,35 +52,57 @@ def to_jsonable(value):
     return value
 
 
-def make_hotkey_toggle(api: EngineAPI):
-    """Build the standalone hotkey callback: toggle dictation on/off.
+def _start_active_mode(api: EngineAPI) -> None:
+    from engine.settings.config import get_settings
 
-    This is the flagship "Win+Space, speak, text appears at the cursor"
-    flow — dictation (transcription + live text injection + auto-save),
-    not bare transcription. apps/tui binds its own in-window Space key to
-    plain start_transcription/stop_transcription instead, since injecting
-    into whatever has focus makes no sense while the TUI's own terminal is
-    the focused window.
+    if get_settings().get("active_mode") == "dictate":
+        api.start_dictation(mic=True)
+    else:
+        api.start_transcription()
+
+
+def _stop_active_mode(api: EngineAPI) -> None:
+    from engine.settings.config import get_settings
+
+    if get_settings().get("active_mode") == "dictate":
+        api.stop_dictation()
+    else:
+        api.stop_transcription()
+
+
+def make_hotkey_toggle(api: EngineAPI):
+    """Build the standalone hotkey callback: toggle the active_mode session
+    on/off (dictation -- transcription + live text injection + auto-save --
+    or plain transcription, whichever the active_mode setting currently
+    holds; see engine/settings/config.py). Read live on every press, same as
+    make_ptt_callbacks, so switching modes from the overlay/main window
+    takes effect on the very next hotkey press with no engine restart.
+
+    apps/tui binds its own in-window Space key to plain
+    start_transcription/stop_transcription instead, since injecting into
+    whatever has focus makes no sense while the TUI's own terminal is the
+    focused window.
 
     Factored out (rather than an inline lambda in main()) so it's testable
     against a fake EngineAPI without needing a real Win32 hotkey thread.
     """
     def _toggle() -> None:
         if api.is_running:
-            api.stop_dictation()
+            _stop_active_mode(api)
         else:
-            api.start_dictation()
+            _start_active_mode(api)
     return _toggle
 
 
 def make_ptt_callbacks(api: EngineAPI):
-    """Build the push-to-talk press/release callbacks: hold to record.
+    """Build the push-to-talk press/release callbacks: hold to record
+    whichever mode active_mode currently holds, release to stop it.
 
     The dictation_activation_mode setting is read live on every press (not
     just once at startup) so flipping it in Settings takes effect
     immediately, matching how dictation_paste_mode/dictation_audio_feedback
     already behave -- no engine restart needed. `active` remembers whether
-    *this* press is the one that started dictation, so a mid-hold settings
+    *this* press is the one that started a session, so a mid-hold settings
     change can't leave a recording stuck on with release now silently
     ignored.
 
@@ -96,14 +118,14 @@ def make_ptt_callbacks(api: EngineAPI):
             return
         state["active"] = True
         if not api.is_running:
-            api.start_dictation(mic=True)
+            _start_active_mode(api)
 
     def _release() -> None:
         if not state["active"]:
             return
         state["active"] = False
         if api.is_running:
-            api.stop_dictation()
+            _stop_active_mode(api)
 
     return _press, _release
 
