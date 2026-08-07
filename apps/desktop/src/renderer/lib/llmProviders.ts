@@ -39,3 +39,12 @@ export const PRIVACY_NOTES: Record<LlmProviderCategory, string> = {
     "Sends the transcript text to whatever endpoint is configured below. Point it at a local or self-hosted server to keep it private.",
   "third-party": "Sends the transcript text to this provider's servers over the internet for processing.",
 };
+
+/** Short label + shadcn Badge variant for the privacy category -- a quick
+ * scan next to the section heading, next to (not instead of) the fuller
+ * PRIVACY_NOTES sentence below the provider picker. */
+export const PRIVACY_BADGES: Record<LlmProviderCategory, { label: string; variant: "secondary" | "outline" | "destructive" }> = {
+  local: { label: "Private", variant: "secondary" },
+  custom: { label: "Depends on endpoint", variant: "outline" },
+  "third-party": { label: "Leaves your device", variant: "destructive" },
+};
