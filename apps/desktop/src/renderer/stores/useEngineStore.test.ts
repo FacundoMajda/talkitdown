@@ -52,6 +52,15 @@ describe("useEngineStore", () => {
     expect(state.status).toBe("Error");
   });
 
+  it("setCurrentSessionTitle sets the live title, and setCurrentSessionId resets it", () => {
+    useEngineStore.getState().setCurrentSessionTitle("Team sync");
+    expect(useEngineStore.getState().currentSessionTitle).toBe("Team sync");
+
+    useEngineStore.getState().setCurrentSessionId("sess-1");
+    expect(useEngineStore.getState().currentSessionId).toBe("sess-1");
+    expect(useEngineStore.getState().currentSessionTitle).toBeNull();
+  });
+
   it("setSelectedDeviceIndex(null) means auto-detect", () => {
     useEngineStore.getState().setSelectedDeviceIndex(3);
     expect(useEngineStore.getState().selectedDeviceIndex).toBe(3);
