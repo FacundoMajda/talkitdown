@@ -150,6 +150,7 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       obsidian_output_folder: "Inbox/talkitdown",
       dictation_paste_mode: "auto",
       dictation_audio_feedback: false,
+      dictation_activation_mode: "toggle",
     };
     useEngineStore.setState({ settings: baseSettings });
     expect(audioFeedbackEnabled()).toBe(false);

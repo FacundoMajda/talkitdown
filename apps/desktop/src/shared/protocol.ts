@@ -114,6 +114,11 @@ export interface SessionSummary {
  * wasted latency every time. */
 export type DictationPasteMode = "auto" | "clipboard_only";
 
+/** "toggle" (default): Ctrl+Shift+Space starts/stops. "push_to_talk": hold
+ * Right Ctrl to record, release to stop -- the toggle hotkey still works
+ * in either mode, this only adds a second way to start/stop. */
+export type DictationActivationMode = "toggle" | "push_to_talk";
+
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
   llm_provider: string;
@@ -126,6 +131,7 @@ export interface EngineSettings {
   obsidian_output_folder: string;
   dictation_paste_mode: DictationPasteMode;
   dictation_audio_feedback: boolean;
+  dictation_activation_mode: DictationActivationMode;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

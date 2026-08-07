@@ -22,6 +22,9 @@ interface EngineState {
    * on the AudioStarted event. Lets the active view offer a quick rename
    * for the *live* session, not just past ones opened from history. */
   currentSessionId: string | null;
+  /** Live-editable title for the recording session. null = auto-title
+   * (the engine assigns one based on first transcript line via LLM). */
+  currentSessionTitle: string | null;
   /** The just-stopped session's id, offered back as "Resume last session"
    * until a new (non-resume) recording starts or the mode is switched away
    * from it -- set from RecordingStopped's own session_id. */
@@ -45,6 +48,7 @@ interface EngineState {
   setStatus: (status: EngineStatus) => void;
   setMode: (mode: DictationMode) => void;
   setCurrentSessionId: (id: string | null) => void;
+  setCurrentSessionTitle: (title: string | null) => void;
   setLastStoppedSessionId: (id: string | null) => void;
   appendFinal: (segment: TranscriptSegment) => void;
   setPartial: (segment: TranscriptSegment | null) => void;
@@ -65,6 +69,7 @@ export const useEngineStore = create<EngineState>((set) => ({
   partialTranscript: null,
   history: [],
   currentSessionId: null,
+  currentSessionTitle: null,
   lastStoppedSessionId: null,
   settings: null,
   devices: [],
@@ -76,7 +81,8 @@ export const useEngineStore = create<EngineState>((set) => ({
 
   setStatus: (status) => set({ status }),
   setMode: (mode) => set({ mode }),
-  setCurrentSessionId: (id) => set({ currentSessionId: id }),
+  setCurrentSessionId: (id) => set({ currentSessionId: id, currentSessionTitle: null }),
+  setCurrentSessionTitle: (title) => set({ currentSessionTitle: title }),
   setLastStoppedSessionId: (id) => set({ lastStoppedSessionId: id }),
   appendFinal: (segment) =>
     set((state) => ({ transcript: [...state.transcript, segment], partialTranscript: null })),

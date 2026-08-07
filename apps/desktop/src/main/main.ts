@@ -4,11 +4,11 @@ import started from "electron-squirrel-startup";
 import { EngineProcess } from "./engine";
 import { forwardEngineMessage, registerIpcHandlers } from "./ipc";
 import { createOverlayWindow } from "./overlay";
+import { clearSentinel } from "./safeUpdate";
 import {
   bootSafeUpdate,
-  clearSentinel,
   emitCrashDetected,
-} from "./safeUpdate";
+} from "./safeUpdateElectron";
 import { createTray } from "./tray";
 import { checkForUpdates, markCleanExit } from "./updater";
 import { createMainWindow } from "./window";

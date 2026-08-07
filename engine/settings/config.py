@@ -23,6 +23,7 @@ _ENV_VARS = {
     "obsidian_output_folder": "TALKITDOWN_OBSIDIAN_OUTPUT_FOLDER",
     "dictation_paste_mode": "TALKITDOWN_DICTATION_PASTE_MODE",
     "dictation_audio_feedback": "TALKITDOWN_DICTATION_AUDIO_FEEDBACK",
+    "dictation_activation_mode": "TALKITDOWN_DICTATION_ACTIVATION_MODE",
 }
 
 # "auto" (default): try SendInput, fall back to clipboard if Windows reports
@@ -33,6 +34,17 @@ _ENV_VARS = {
 # Handy's own choice to expose paste-method as an explicit setting rather
 # than only a silent automatic fallback (see docs/v0.5.0-dictation-mode-spec.md).
 _DICTATION_PASTE_MODES = ("auto", "clipboard_only")
+
+# "toggle" (default): Ctrl+Shift+Space starts/stops, matching today's
+# behavior for every existing user. "push_to_talk": hold Right Ctrl to
+# record, release to stop -- this is Handy's own default (see
+# docs/v0.5.0-dictation-mode-spec.md), but it requires a WH_KEYBOARD_LL
+# global keyboard hook (see engine/dictation/push_to_talk.py's docstring for
+# why), a materially bigger trust surface than a single registered hotkey.
+# Defaulting to "toggle" keeps that hook opt-in rather than silently
+# changing what every existing install does. The toggle hotkey stays active
+# in either mode.
+_DICTATION_ACTIVATION_MODES = ("toggle", "push_to_talk")
 
 def _coerce_bool(value) -> bool:
     if isinstance(value, bool):
@@ -86,6 +98,7 @@ def get_settings() -> dict:
         # recording start/stop, since the app has no persistent visible
         # "recording" chrome once the surface shrinks to its compact pill.
         "dictation_audio_feedback": _coerce_bool(_resolve("dictation_audio_feedback", True)),
+        "dictation_activation_mode": _resolve("dictation_activation_mode", "toggle"),
     }
 
 
@@ -98,6 +111,14 @@ def set_settings(**kwargs) -> dict:
         raise ValueError(
             f"Invalid dictation_paste_mode: {kwargs['dictation_paste_mode']!r} "
             f"(expected one of {_DICTATION_PASTE_MODES})"
+        )
+    if (
+        "dictation_activation_mode" in kwargs
+        and kwargs["dictation_activation_mode"] not in _DICTATION_ACTIVATION_MODES
+    ):
+        raise ValueError(
+            f"Invalid dictation_activation_mode: {kwargs['dictation_activation_mode']!r} "
+            f"(expected one of {_DICTATION_ACTIVATION_MODES})"
         )
 
     current = _read_file()

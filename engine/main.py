@@ -25,6 +25,7 @@ from engine.locations import setup_hf_env
 setup_hf_env()
 
 from engine.api.engine_api import EngineAPI
+from engine.dictation.push_to_talk import start_push_to_talk_listener
 from engine.dictation.shortcuts import start_hotkey_listener
 from engine.events import bus, event_types
 from engine.logging_config import configure_logging
@@ -70,6 +71,41 @@ def make_hotkey_toggle(api: EngineAPI):
         else:
             api.start_dictation()
     return _toggle
+
+
+def make_ptt_callbacks(api: EngineAPI):
+    """Build the push-to-talk press/release callbacks: hold to record.
+
+    The dictation_activation_mode setting is read live on every press (not
+    just once at startup) so flipping it in Settings takes effect
+    immediately, matching how dictation_paste_mode/dictation_audio_feedback
+    already behave -- no engine restart needed. `active` remembers whether
+    *this* press is the one that started dictation, so a mid-hold settings
+    change can't leave a recording stuck on with release now silently
+    ignored.
+
+    Factored out for the same reason as make_hotkey_toggle: testable
+    against a fake EngineAPI without a real Win32 keyboard hook.
+    """
+    state = {"active": False}
+
+    def _press() -> None:
+        from engine.settings.config import get_settings
+
+        if get_settings().get("dictation_activation_mode") != "push_to_talk":
+            return
+        state["active"] = True
+        if not api.is_running:
+            api.start_dictation(mic=True)
+
+    def _release() -> None:
+        if not state["active"]:
+            return
+        state["active"] = False
+        if api.is_running:
+            api.stop_dictation()
+
+    return _press, _release
 
 
 def build_commands(api: EngineAPI) -> dict:
@@ -187,6 +223,13 @@ def main() -> None:
     hotkey_shutdown = threading.Event()
     start_hotkey_listener(callback=make_hotkey_toggle(api), shutdown_event=hotkey_shutdown)
 
+    # Always installed (regardless of dictation_activation_mode) so toggling
+    # the setting takes effect without an engine restart -- make_ptt_callbacks
+    # itself checks the live setting before acting on a press.
+    ptt_shutdown = threading.Event()
+    ptt_press, ptt_release = make_ptt_callbacks(api)
+    start_push_to_talk_listener(on_press=ptt_press, on_release=ptt_release, shutdown_event=ptt_shutdown)
+
     line_queue: "queue.Queue[str | None]" = queue.Queue()
     reader = threading.Thread(target=_stdin_reader, args=(line_queue,), daemon=True)
     reader.start()
@@ -198,6 +241,7 @@ def main() -> None:
         dispatch_line(line, commands)
 
     hotkey_shutdown.set()
+    ptt_shutdown.set()
     api.stop_transcription()
 
 

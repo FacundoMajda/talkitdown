@@ -1,7 +1,10 @@
 // Crash detection + auto-rollback + retry classification + suspend/wake.
 //
-// Five primitives, all pure (testable without Electron) so the unit tests
-// can run in plain Node:
+// PURE MODULE — no Electron imports. The Electron-wired entry points
+// (bootSafeUpdate, emitCrashDetected, attachPowerMonitor) live in
+// safeUpdateElectron.ts so vitest can load this file in plain Node.
+//
+// Five primitives, all pure (testable without Electron):
 //   - sessionSentinel lifecycle: write on boot, clear on clean quit.
 //   - pinnedVersion: persist a version pin so an autoUpdater check skips
 //     any remote release above the pin (the "auto-rollback" primitive).
@@ -10,9 +13,8 @@
 //     until the next manual check).
 //   - jitterMs: random delay in [0, maxMs] to spread the post-launch
 //     update-stampede across a window.
-//   - attachSuspendWakeListeners: pause/resume callbacks wired to
-//     powerMonitor so the periodic check stops while the laptop sleeps.
-import { app, powerMonitor } from "electron";
+//   - attachSuspendWakeListeners: pause/resume callbacks wired to any
+//     Node EventEmitter (in main.ts we pass powerMonitor; tests pass a stub).
 import type { EventEmitter } from "node:events";
 import {
   existsSync,
@@ -58,6 +60,15 @@ export function clearSentinel(userDataDir: string): void {
   }
 }
 
+/** Returns true iff the sentinel file is on disk — i.e., the previous
+ * session ended without calling clearSentinel (crash, power loss, kill).
+ * This is a pure read; it does NOT mutate the file. The boot path uses
+ * this BEFORE writing the boot sentinel, so the order is: detect, then
+ * write. */
+export function detectPreviousCrash(userDataDir: string): boolean {
+  return existsSync(join(userDataDir, SENTINEL));
+}
+
 // ---------- Pinned version (auto-rollback primitive) ----------
 //
 // Squirrel.Windows + GitHub releases have no native "downgrade to a known-good
@@ -77,12 +88,13 @@ export function readPinnedVersion(userDataDir: string): PinnedVersion | null {
   const path = join(userDataDir, PIN_FILE);
   if (!existsSync(path)) return null;
   try {
+    // File shape: {"version": "0.3.4", "pinnedAt": "..."} (see writePinnedVersion)
     const raw = JSON.parse(readFileSync(path, "utf-8")) as {
-      pinnedVersion?: string | null;
+      version?: string | null;
       pinnedAt?: string;
     };
     return {
-      version: raw.pinnedVersion ?? null,
+      version: raw.version ?? null,
       pinnedAt: raw.pinnedAt ?? new Date(0).toISOString(),
     };
   } catch (err) {
@@ -189,14 +201,7 @@ export function attachSuspendWakeListeners(
   };
 }
 
-export function attachPowerMonitor(
-  onPause: () => void,
-  onResume: () => void,
-): () => void {
-  return attachSuspendWakeListeners(powerMonitor, onPause, onResume);
-}
-
-// ---------- Wiring (called from main.ts once Electron app is ready) ----------
+// ---------- Wiring-shared primitives (no Electron) ----------
 export interface SafeUpdateBootState {
   /** True iff the previous launch ended uncleanly (sentinel was on disk). */
   previousSessionCrashed: boolean;
@@ -204,48 +209,22 @@ export interface SafeUpdateBootState {
   pinnedVersion: PinnedVersion | null;
 }
 
-/** Two-step boot logic extracted so it can be unit-tested without
- * Electron: detect the old sentinel, write the new one, then clean up
- * the old. The order matters — see the dyad-sh post-mortem. */
+/** Boot logic — the order matters and is the whole point (see the
+ * dyad-sh post-mortem on Windows WM_ENDSESSION false positives):
+ *
+ *   1. detectPreviousCrash() reads the sentinel WITHOUT mutating.
+ *   2. mkdir + writeSentinel creates the user-data dir if missing and
+ *      puts the boot sentinel on disk (overwriting any stale value from
+ *      a previous session that crashed before clearSentinel ran).
+ *   3. We do NOT delete the old sentinel here — clearSentinel in
+ *      before-quit is the only place that removes it. The single source
+ *      of truth is "sentinel exists => previous launch did not clean up".
+ *
+ * The function returns the value from step 1 so the caller can show
+ * a recovery banner on next paint. */
 export function detectAndRewriteSentinel(userDataDir: string): boolean {
-  const oldSentinel = join(userDataDir, SENTINEL);
-  const previousSessionCrashed = existsSync(oldSentinel);
-  // Write the new sentinel before deleting the old one so a crash
-  // between the two operations still leaves SOME sentinel on disk.
+  const previousSessionCrashed = detectPreviousCrash(userDataDir);
   mkdirSync(userDataDir, { recursive: true });
   writeSentinel(userDataDir);
-  if (previousSessionCrashed) {
-    try {
-      unlinkSync(oldSentinel);
-    } catch {
-      // Best-effort cleanup; the new sentinel is the source of truth
-      // going forward.
-    }
-  }
   return previousSessionCrashed;
-}
-
-/** Electron-wired entry point called from main.ts in app.on("ready").
- * See detectAndRewriteSentinel() for the pure version. */
-export function bootSafeUpdate(): SafeUpdateBootState {
-  const userData = app.getPath("userData");
-  const previousSessionCrashed = detectAndRewriteSentinel(userData);
-  if (previousSessionCrashed) {
-    log.warn("previous session did not exit cleanly; recovery banner will show");
-  }
-  const pinned = readPinnedVersion(userData);
-  if (pinned && pinned.version !== null) {
-    log.info(`auto-update suppressed by pin to version ${pinned.version}`);
-  }
-  return { previousSessionCrashed, pinnedVersion: pinned };
-}
-
-/** Send a one-shot "previous launch ended uncleanly" signal to the
- * renderer so it can offer a restore-from-backup banner. Channel literal
- * lives in updater.ts so both sides agree on the string. */
-export function emitCrashDetected(mainWindow: import("electron").BrowserWindow): void {
-  if (mainWindow.isDestroyed()) return;
-  // Inline the channel string to avoid pulling updater.ts into the boot
-  // path (which would create a circular import at module load time).
-  mainWindow.webContents.send("updater:crash-detected");
 }

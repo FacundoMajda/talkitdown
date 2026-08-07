@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Settings } from "lucide-react";
+import { ChevronRight, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DeviceSelector } from "@/components/DeviceSelector";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +34,7 @@ export function SettingsSheet() {
   const [form, setForm] = useState<EngineSettings | null>(null);
   const [saving, setSaving] = useState(false);
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -51,6 +53,27 @@ export function SettingsSheet() {
       log.error("set launch-at-login failed", err);
       setLaunchAtLogin(!enabled);
       toast.error("Couldn't change that setting");
+    }
+  }
+
+  async function handlePickVault() {
+    try {
+      const picked = await window.talkitdown.pickFolder();
+      if (picked && form) setForm({ ...form, obsidian_vault_path: picked });
+    } catch (err) {
+      log.error("pick vault folder failed", err);
+      toast.error("Couldn't open the folder picker");
+    }
+  }
+
+  async function handleOpenVault() {
+    if (!form?.obsidian_vault_path) return;
+    try {
+      const error = await window.talkitdown.openFolder(form.obsidian_vault_path);
+      if (error) toast.error("Couldn't open that folder");
+    } catch (err) {
+      log.error("open vault folder failed", err);
+      toast.error("Couldn't open that folder");
     }
   }
 
@@ -108,6 +131,18 @@ export function SettingsSheet() {
                 id="launch_at_login"
                 checked={launchAtLogin}
                 onCheckedChange={(checked) => void handleLaunchAtLoginChange(checked)}
+              />
+            </div>
+          )}
+          {form && (
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="dictation_audio_feedback" className="flex-1 font-normal">
+                Play a sound when recording starts and stops
+              </Label>
+              <Switch
+                id="dictation_audio_feedback"
+                checked={form.dictation_audio_feedback}
+                onCheckedChange={(checked) => setForm({ ...form, dictation_audio_feedback: checked })}
               />
             </div>
           )}
@@ -188,6 +223,116 @@ export function SettingsSheet() {
               />
             </div>
           </div>
+        )}
+
+        {form && <Separator />}
+
+        {form && (
+          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="flex w-full items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ChevronRight
+                  className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? "rotate-90" : ""}`}
+                />
+                Advanced
+              </button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="flex flex-col gap-3 pt-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-0.5">
+                  <Label htmlFor="dictation_push_to_talk" className="font-normal">
+                    Hold Right Ctrl to talk, instead of toggling
+                  </Label>
+                  <p className="text-xs text-muted-foreground/70">
+                    Recording starts while held and stops on release. Ctrl+Shift+Space still
+                    works either way.
+                  </p>
+                </div>
+                <Switch
+                  id="dictation_push_to_talk"
+                  checked={form.dictation_activation_mode === "push_to_talk"}
+                  onCheckedChange={(checked) =>
+                    setForm({ ...form, dictation_activation_mode: checked ? "push_to_talk" : "toggle" })
+                  }
+                />
+              </div>
+
+              <Separator />
+
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-0.5">
+                  <Label htmlFor="dictation_clipboard_only" className="font-normal">
+                    Always copy to clipboard instead of typing
+                  </Label>
+                  <p className="text-xs text-muted-foreground/70">
+                    Skips attempting to type directly. Useful if you dictate into elevated
+                    windows or terminals, where typing is usually blocked anyway.
+                  </p>
+                </div>
+                <Switch
+                  id="dictation_clipboard_only"
+                  checked={form.dictation_paste_mode === "clipboard_only"}
+                  onCheckedChange={(checked) =>
+                    setForm({ ...form, dictation_paste_mode: checked ? "clipboard_only" : "auto" })
+                  }
+                />
+              </div>
+
+              <Separator />
+
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-0.5">
+                  <Label htmlFor="obsidian_enabled" className="font-normal">
+                    Export sessions to Obsidian
+                  </Label>
+                  <p className="text-xs text-muted-foreground/70">
+                    Copies every exported session's Markdown into a folder inside your vault.
+                  </p>
+                </div>
+                <Switch
+                  id="obsidian_enabled"
+                  checked={form.obsidian_enabled}
+                  onCheckedChange={(checked) => setForm({ ...form, obsidian_enabled: checked })}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="obsidian_vault_path">Vault folder</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="obsidian_vault_path"
+                    placeholder="Not set"
+                    value={form.obsidian_vault_path}
+                    onChange={(e) => setForm({ ...form, obsidian_vault_path: e.target.value })}
+                  />
+                  <Button type="button" variant="outline" onClick={() => void handlePickVault()}>
+                    Browse
+                  </Button>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="obsidian_output_folder">Output folder</Label>
+                <Input
+                  id="obsidian_output_folder"
+                  placeholder="Inbox/talkitdown"
+                  value={form.obsidian_output_folder}
+                  onChange={(e) => setForm({ ...form, obsidian_output_folder: e.target.value })}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                disabled={!form.obsidian_vault_path}
+                onClick={() => void handleOpenVault()}
+              >
+                Open vault folder
+              </Button>
+            </CollapsibleContent>
+          </Collapsible>
         )}
 
         <SheetFooter className="p-0">
