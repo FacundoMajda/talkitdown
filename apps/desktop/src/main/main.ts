@@ -4,8 +4,13 @@ import started from "electron-squirrel-startup";
 import { EngineProcess } from "./engine";
 import { forwardEngineMessage, registerIpcHandlers } from "./ipc";
 import { createOverlayWindow } from "./overlay";
+import {
+  bootSafeUpdate,
+  clearSentinel,
+  emitCrashDetected,
+} from "./safeUpdate";
 import { createTray } from "./tray";
-import { checkForUpdates } from "./updater";
+import { checkForUpdates, markCleanExit } from "./updater";
 import { createMainWindow } from "./window";
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
@@ -30,11 +35,26 @@ const engine = new EngineProcess((message) => {
 });
 
 app.on("ready", () => {
+  // Crash sentinel: must be written BEFORE any async work (window
+  // construction, engine.start) so a crash in any of those still leaves
+  // it on disk for the next launch to find. bootSafeUpdate() also tells
+  // us whether the previous launch ended cleanly, so we can push the
+  // recovery banner to the renderer as soon as the window is up.
+  const bootState = bootSafeUpdate();
+
   mainWindow = createMainWindow();
   overlayWindow = createOverlayWindow(); // hidden by default; toggled from the tray menu
   tray = createTray(mainWindow, overlayWindow);
   registerIpcHandlers(engine);
   engine.start();
+
+  if (bootState.previousSessionCrashed && mainWindow) {
+    const win = mainWindow;
+    // Fire on ready-to-show so the renderer is mounted before it
+    // receives the event. Otherwise the React reducer might miss it.
+    win.once("ready-to-show", () => emitCrashDetected(win));
+  }
+
   // mainWindow is the parent for the update-restart dialog — it must exist
   // before the updater can show its native prompt, so this runs after
   // createMainWindow() rather than next to checkForUpdates()'s old position.
@@ -53,6 +73,11 @@ app.on("ready", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  markCleanExit();
+  // Clear the crash sentinel so the next launch is not falsely flagged
+  // as a crash recovery. before-quit is the only path that fires for
+  // every clean exit (tray Quit, OS shutdown, update install).
+  clearSentinel(app.getPath("userData"));
   engine.stop();
   tray?.destroy();
 });

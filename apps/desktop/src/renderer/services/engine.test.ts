@@ -28,6 +28,14 @@ class FakeBridge implements TalkitdownBridge {
   setLaunchAtLogin = (): Promise<void> => Promise.resolve();
   pickFolder = (): Promise<string | null> => Promise.resolve(null);
   openFolder = (): Promise<string> => Promise.resolve("");
+  // The five updater methods aren't exercised by the engine-service tests,
+  // but the interface forces them to exist; a no-op stub keeps the test
+  // honest without coupling it to updater behaviour.
+  listBackups = (): Promise<never[]> => Promise.resolve([]);
+  getUpdaterPin = (): Promise<null> => Promise.resolve(null);
+  setUpdaterPin = (): Promise<never> => Promise.resolve({} as never);
+  clearUpdaterPin = (): Promise<never> => Promise.resolve({} as never);
+  onUpdaterEvent = (): (() => void) => () => {};
 }
 
 let bridge: FakeBridge;

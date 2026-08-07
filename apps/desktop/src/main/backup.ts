@@ -46,6 +46,14 @@ export interface BackupResult {
   files: string[];
 }
 
+/** Renderer-facing summary of an existing backup. Same shape as the
+ * one BackupResult returns, minus `files` (the renderer doesn't need
+ * the per-file detail — it shows a list of timestamps). */
+export interface BackupSummary {
+  dir: string;
+  timestamp: string;
+}
+
 /** Pure core of backupUserData — takes the paths it needs as arguments so
  * it can be unit-tested without spinning up an Electron app context. */
 export function performBackup(
@@ -119,7 +127,7 @@ function pruneOldBackups(backupRootDir: string, maxBackups: number): void {
 }
 
 /** Return existing backups newest-first, for UI ("restore from backup…"). */
-export function listBackups(): { dir: string; timestamp: string }[] {
+export function listBackups(): BackupSummary[] {
   const backupRootDir = join(app.getPath("home"), ".talkitdown-backups");
   if (!existsSync(backupRootDir)) return [];
   try {

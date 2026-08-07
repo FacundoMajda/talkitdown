@@ -11,8 +11,10 @@ import { app, BrowserWindow, screen } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const WIDTH = 360;
-const HEIGHT = 90;
+// Sized for the widest capsule state (the "listening" pill, 320px) plus
+// headroom for the spring's overshoot past its target -- see OverlayApp.tsx.
+const WIDTH = 420;
+const HEIGHT = 110;
 const BOTTOM_MARGIN = 48;
 
 function positionFile(): string {
