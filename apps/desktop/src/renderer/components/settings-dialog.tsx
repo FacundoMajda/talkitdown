@@ -65,6 +65,26 @@ const CATEGORIES = [
 
 type Category = (typeof CATEGORIES)[number]["name"];
 
+// Matches engine/settings/config.py's _PUSH_TO_TALK_KEYS exactly.
+const PUSH_TO_TALK_KEY_LABELS: { value: EngineSettings["push_to_talk_key"]; label: string }[] = [
+  { value: "rctrl", label: "Right Ctrl" },
+  { value: "lctrl", label: "Left Ctrl" },
+  { value: "ralt", label: "Right Alt" },
+  { value: "lalt", label: "Left Alt" },
+  { value: "rshift", label: "Right Shift" },
+  { value: "lshift", label: "Left Shift" },
+  { value: "capslock", label: "Caps Lock" },
+];
+
+// A raw RMS threshold means nothing to most people -- these presets expose
+// the same setting as three plain-language choices instead of a bare
+// number input. 0.0005 (Normal) is engine/settings/config.py's own default.
+const VAD_SENSITIVITY_PRESETS = [
+  { value: 0.0002, label: "Sensitive -- picks up quieter speech" },
+  { value: 0.0005, label: "Normal" },
+  { value: 0.0015, label: "Less sensitive -- ignores more background noise" },
+] as const;
+
 /** A small info icon + tooltip, for a field whose purpose isn't obvious
  * from its label alone -- placeholder text alone doesn't scale to "why
  * does this setting exist" explanations. */
@@ -177,7 +197,14 @@ export function SettingsDialog() {
     if (!form) return;
     setSaving(true);
     try {
-      const updated = await engineService.setSettings(form);
+      // transcribe_device_index is persisted immediately by DeviceSelector's
+      // own onChange (same "optimistic, not a form field" pattern as
+      // launchAtLogin above) -- omitted here so a stale value captured when
+      // the dialog opened can't overwrite a live change made while it was
+      // still open.
+      const formToSave: Partial<EngineSettings> = { ...form };
+      delete formToSave.transcribe_device_index;
+      const updated = await engineService.setSettings(formToSave);
       setSettings(updated);
       setOpen(false);
       toast.success("Settings saved");
@@ -340,6 +367,28 @@ export function SettingsDialog() {
                           }
                         />
                       </div>
+                      {form.dictation_activation_mode === "push_to_talk" && (
+                        <div className="flex flex-col gap-1.5 pl-0.5">
+                          <Label className="text-xs text-muted-foreground uppercase tracking-wide">Hold key</Label>
+                          <Select
+                            value={form.push_to_talk_key}
+                            onValueChange={(value) =>
+                              setForm({ ...form, push_to_talk_key: value as EngineSettings["push_to_talk_key"] })
+                            }
+                          >
+                            <SelectTrigger className="w-full">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {PUSH_TO_TALK_KEY_LABELS.map(({ value, label }) => (
+                                <SelectItem key={value} value={value}>
+                                  {label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-4">
                         <div className="flex flex-col gap-0.5">
                           <Label htmlFor="dictation_clipboard_only" className="font-normal">
@@ -357,6 +406,35 @@ export function SettingsDialog() {
                             setForm({ ...form, dictation_paste_mode: checked ? "clipboard_only" : "auto" })
                           }
                         />
+                      </div>
+
+                      <Separator />
+
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+                            Microphone sensitivity
+                          </Label>
+                          <FieldHint>
+                            How quiet a sound needs to be before it's ignored as silence. More sensitive picks up
+                            quieter speech but may also pick up background noise.
+                          </FieldHint>
+                        </div>
+                        <Select
+                          value={String(form.vad_energy_threshold)}
+                          onValueChange={(value) => setForm({ ...form, vad_energy_threshold: Number(value) })}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {VAD_SENSITIVITY_PRESETS.map((preset) => (
+                              <SelectItem key={preset.value} value={String(preset.value)}>
+                                {preset.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
                   )}

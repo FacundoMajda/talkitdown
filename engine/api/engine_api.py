@@ -17,6 +17,14 @@ from engine.storage.markdown_export import SessionData, SessionStore
 
 logger = logging.getLogger(__name__)
 
+# Shared defaults for start_transcription/start_dictation's buffer/overlap
+# params -- not settings.json-backed (no one's asked to tune the windowing
+# latency/accuracy tradeoff, and exposing it risks footguns like duplicate or
+# dropped words on a too-short overlap), but the same literal was previously
+# duplicated across both methods' signatures independently.
+DEFAULT_BUFFER_DURATION = 5.0
+DEFAULT_OVERLAP_DURATION = 2.0
+
 
 class EngineAPI:
     """Public capability surface over storage, transcription, and summaries.
@@ -99,8 +107,8 @@ class EngineAPI:
         mic=False,
         loopback=True,
         model_dir=None,
-        buffer_duration=5.0,
-        overlap_duration=2.0,
+        buffer_duration=DEFAULT_BUFFER_DURATION,
+        overlap_duration=DEFAULT_OVERLAP_DURATION,
         resume_session_id=None,
     ) -> bool:
         """Load the model synchronously, then run the pipeline in a daemon thread.
@@ -526,8 +534,8 @@ class EngineAPI:
         device=None,
         mic=True,
         model_dir=None,
-        buffer_duration=5.0,
-        overlap_duration=2.0,
+        buffer_duration=DEFAULT_BUFFER_DURATION,
+        overlap_duration=DEFAULT_OVERLAP_DURATION,
         resume_session_id=None,
     ) -> bool:
         """Start transcription and additionally type each finalized segment at

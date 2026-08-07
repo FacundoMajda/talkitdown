@@ -136,6 +136,11 @@ export type DictationMode = "dictate" | "transcribe";
  * and SettingsSheet.tsx's HotkeyRecorder for how it's captured. */
 export type ToggleHotkeyCombo = string;
 
+/** The single physical key push-to-talk holds -- not a modifier+key combo
+ * like ToggleHotkeyCombo, since PTT's whole point is holding a modifier
+ * itself. Matches engine/settings/config.py's _PUSH_TO_TALK_KEYS exactly. */
+export type PushToTalkKey = "rctrl" | "lctrl" | "ralt" | "lalt" | "rshift" | "lshift" | "capslock";
+
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
   llm_provider: string;
@@ -151,6 +156,14 @@ export interface EngineSettings {
   dictation_activation_mode: DictationActivationMode;
   active_mode: DictationMode;
   toggle_hotkey: ToggleHotkeyCombo;
+  push_to_talk_key: PushToTalkKey;
+  /** RMS energy threshold (0.0001-0.05) below which audio counts as silence
+   * for VAD gating -- lower picks up quieter speech, higher ignores more
+   * background noise. */
+  vad_energy_threshold: number;
+  /** WASAPI loopback device index for Transcribe's system-audio capture, or
+   * null for auto-detect. Never used by Dictate (always mic-only). */
+  transcribe_device_index: number | null;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

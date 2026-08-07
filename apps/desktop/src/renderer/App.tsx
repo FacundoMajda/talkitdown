@@ -25,6 +25,7 @@ export function App() {
   useEngineEvents();
   const setSettings = useEngineStore((s) => s.setSettings);
   const setMode = useEngineStore((s) => s.setMode);
+  const setSelectedDeviceIndex = useEngineStore((s) => s.setSelectedDeviceIndex);
 
   useEffect(() => {
     // Loaded once at startup (not only when the Settings dialog opens) so
@@ -33,14 +34,17 @@ export function App() {
     // user has opened Settings at least once. active_mode also seeds the
     // mode toggle here, so it starts in whatever mode the global hotkey and
     // overlay last agreed on, not always back to the store's own default.
+    // transcribe_device_index likewise seeds the remembered loopback device
+    // instead of always resetting to auto-detect on every launch.
     engineService
       .getSettings()
       .then((settings) => {
         setSettings(settings);
         setMode(settings.active_mode);
+        setSelectedDeviceIndex(settings.transcribe_device_index);
       })
       .catch((err) => log.error("startup settings fetch failed", err));
-  }, [setSettings, setMode]);
+  }, [setSettings, setMode, setSelectedDeviceIndex]);
 
   useEffect(() => {
     // The main process already detects an unclean previous exit and emits

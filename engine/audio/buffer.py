@@ -4,6 +4,13 @@ from dataclasses import dataclass
 import numpy as np
 
 
+# Canonical sample rate for the whole audio pipeline -- capture.py resamples
+# to this, everything downstream (buffering, VAD, the ASR model) assumes it.
+# Defined here (not capture.py) because capture.py already imports _Chunk
+# from this module; importing back the other way would be circular.
+TARGET_SR = 16000
+
+
 @dataclass
 class _Chunk:
     """16kHz mono float32 audio chunk with wall-clock timestamp."""
@@ -25,12 +32,16 @@ class _Window:
 _ENERGY_THRESHOLD = 0.0005
 
 
-def _has_speech(samples_float32, sample_rate=16000):
-    """RMS energy VAD — returns True if audio exceeds silence threshold."""
+def _has_speech(samples_float32, threshold=_ENERGY_THRESHOLD):
+    """RMS energy VAD — returns True if audio exceeds silence threshold.
+
+    `threshold` defaults to the module constant but is resolved from the
+    vad_energy_threshold setting once per pipeline run (see
+    transcription/pipeline.py) rather than read here per-window."""
     if len(samples_float32) == 0:
         return False
     rms = np.sqrt(np.mean(samples_float32**2))
-    return rms >= _ENERGY_THRESHOLD
+    return rms >= threshold
 
 
 def _norm_words(text: str) -> list[str]:
@@ -99,8 +110,8 @@ class _BufferManager:
     """Sliding ring buffer with overlap for ASR inference windows."""
 
     def __init__(self, buffer_duration: float, overlap_duration: float):
-        self.buffer_samples = int(buffer_duration * 16000)
-        self.overlap_samples = int(overlap_duration * 16000)
+        self.buffer_samples = int(buffer_duration * TARGET_SR)
+        self.overlap_samples = int(overlap_duration * TARGET_SR)
         self._buffer = np.zeros(0, dtype=np.float32)
         self._start_time = 0.0
         self._last_text = ""
@@ -115,11 +126,11 @@ class _BufferManager:
         if len(self._buffer) >= self.buffer_samples:
             window_samples = self._buffer[: self.buffer_samples]
             start = self._start_time
-            end = start + self.buffer_samples / 16000.0
+            end = start + self.buffer_samples / TARGET_SR
 
             if self.overlap_samples > 0:
                 self._buffer = self._buffer[-self.overlap_samples :]
-                self._start_time = end - self.overlap_samples / 16000.0
+                self._start_time = end - self.overlap_samples / TARGET_SR
             else:
                 self._buffer = np.array([], dtype=np.float32)
 

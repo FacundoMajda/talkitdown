@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import abc
 
+from engine.audio.buffer import TARGET_SR
+
 
 class TranscriptionProvider(abc.ABC):
     """Minimal ASR provider contract: load a model, then transcribe audio."""
@@ -19,5 +21,5 @@ class TranscriptionProvider(abc.ABC):
         """Load/prepare the model, optionally from a given local directory."""
 
     @abc.abstractmethod
-    def transcribe(self, samples, sample_rate=16000):
+    def transcribe(self, samples, sample_rate=TARGET_SR):
         """Run inference on float32 mono audio at sample_rate, return text."""
