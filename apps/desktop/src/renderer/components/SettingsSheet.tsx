@@ -16,9 +16,8 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
@@ -26,16 +25,10 @@ import type { EngineSettings } from "../../shared/protocol";
 
 const log = createLogger("SettingsSheet");
 
-interface SettingsSheetProps {
-  /** Rendered as a sidebar nav item (icon + label) -- set when the sidebar
-   * itself is collapsed to an icon rail, so this collapses to icon-only too. */
-  collapsed?: boolean;
-}
-
 /** The only way Settings ever appears -- a sidebar nav item slides this Sheet
  * over the current screen; there is no standalone Settings page. Device
  * selection lives here too: it's a setting, not a main-view control. */
-export function SettingsSheet({ collapsed = false }: SettingsSheetProps) {
+export function SettingsSheet() {
   const setSettings = useEngineStore((s) => s.setSettings);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<EngineSettings | null>(null);
@@ -102,24 +95,12 @@ export function SettingsSheet({ collapsed = false }: SettingsSheetProps) {
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <SheetTrigger asChild>
-            <button
-              type="button"
-              aria-label="Settings"
-              className={cn(
-                "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-                collapsed && "justify-center px-0",
-              )}
-            >
-              <Settings className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">Settings</span>}
-            </button>
-          </SheetTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="right">Settings</TooltipContent>
-      </Tooltip>
+      <SheetTrigger asChild>
+        <SidebarMenuButton tooltip="Settings">
+          <Settings />
+          <span>Settings</span>
+        </SidebarMenuButton>
+      </SheetTrigger>
       <SheetContent className="flex flex-col gap-6 overflow-y-auto p-6">
         <SheetHeader className="p-0">
           <SheetTitle>Settings</SheetTitle>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, History as HistoryIcon, MoreHorizontal, Trash2, X } from "lucide-react";
+import { Copy, History as HistoryIcon, Inbox, MoreHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -20,16 +20,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SessionRow } from "@/components/SessionRow";
 import { SessionViewer } from "@/components/SessionViewer";
 import { groupByDay, transcriptToMarkdown } from "@/lib/sessionDisplay";
 import { refreshHistory } from "@/lib/history";
-import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
@@ -37,17 +38,11 @@ import type { SessionSummary } from "../../shared/protocol";
 
 const log = createLogger("HistorySheet");
 
-interface HistorySheetProps {
-  /** Rendered as a sidebar nav item (icon + label) -- set when the sidebar
-   * itself is collapsed to an icon rail, so this collapses to icon-only too. */
-  collapsed?: boolean;
-}
-
 /** The only way past sessions ever appear -- a sidebar nav item slides this
  * Sheet over the current screen; there is no standalone History page.
  * Same day-grouped list and hover-only row actions HistoryPage had, just
  * relocated from a permanent tab into an overlay you open and close. */
-export function HistorySheet({ collapsed = false }: HistorySheetProps) {
+export function HistorySheet() {
   const history = useEngineStore((s) => s.history);
   const [open, setOpen] = useState(false);
   const [openedSession, setOpenedSession] = useState<SessionSummary | null>(null);
@@ -143,24 +138,12 @@ export function HistorySheet({ collapsed = false }: HistorySheetProps) {
   return (
     <>
       <Sheet open={open} onOpenChange={setOpen}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <SheetTrigger asChild>
-              <button
-                type="button"
-                aria-label="Session history"
-                className={cn(
-                  "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
-                  collapsed && "justify-center px-0",
-                )}
-              >
-                <HistoryIcon className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="truncate">History</span>}
-              </button>
-            </SheetTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="right">History</TooltipContent>
-        </Tooltip>
+        <SheetTrigger asChild>
+          <SidebarMenuButton tooltip="History">
+            <HistoryIcon />
+            <span>History</span>
+          </SidebarMenuButton>
+        </SheetTrigger>
         <SheetContent className="flex flex-col gap-4 p-6">
           <SheetHeader className="p-0">
             <SheetTitle>Sessions</SheetTitle>
@@ -264,9 +247,17 @@ export function HistorySheet({ collapsed = false }: HistorySheetProps) {
                 </div>
               ))}
               {groups.length === 0 && (
-                <div className="flex h-full min-h-[50vh] items-center justify-center">
-                  <p className="text-sm text-muted-foreground">Nothing yet.</p>
-                </div>
+                <Empty className="min-h-[50vh]">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Inbox />
+                    </EmptyMedia>
+                    <EmptyTitle>No sessions yet</EmptyTitle>
+                    <EmptyDescription>
+                      Start a Dictate or Transcribe recording and it'll show up here.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               )}
             </div>
           </ScrollArea>

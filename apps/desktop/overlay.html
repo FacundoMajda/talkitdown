@@ -5,12 +5,16 @@
     <title>talkitdown overlay</title>
     <style>
       /* Transparent chrome so the frameless, transparent BrowserWindow only
-         shows the card drawn inside OverlayApp, not a white rectangle. */
+         shows the capsule drawn inside OverlayApp, not a solid rectangle.
+         !important: index.css's `body { @apply bg-background }` base rule
+         (shared with the main window's index.html) loads after this block
+         and has equal specificity, so without it that rule wins and paints
+         the whole window solid instead of transparent. */
       html,
       body {
-        margin: 0;
-        height: 100%;
-        background: transparent;
+        margin: 0 !important;
+        height: 100% !important;
+        background: transparent !important;
       }
     </style>
   </head>
