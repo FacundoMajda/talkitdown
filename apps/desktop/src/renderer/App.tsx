@@ -27,7 +27,7 @@ export function App() {
   const setMode = useEngineStore((s) => s.setMode);
 
   useEffect(() => {
-    // Loaded once at startup (not only when SettingsSheet opens) so
+    // Loaded once at startup (not only when the Settings dialog opens) so
     // settings-driven behavior -- like the dictation audio feedback cue --
     // works correctly from the very first recording, not just after the
     // user has opened Settings at least once. active_mode also seeds the
