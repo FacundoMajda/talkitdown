@@ -10,9 +10,11 @@ const log = createLogger("DeviceSelector");
 
 const AUTO_DETECT = "auto";
 
-/** Picks the WASAPI loopback device passed as `device` to start_dictation/
- * start_transcription. Selection lives in the store (selectedDeviceIndex)
- * so RecordingButton can read it when it actually starts capture. */
+/** Picks the WASAPI loopback (system audio) device passed as `device` to
+ * start_transcription -- Transcribe only. Dictate is always mic-only and
+ * ignores this entirely (see EngineAPI.start_dictation). Selection lives in
+ * the store (selectedDeviceIndex) so RecordingButton can read it when it
+ * actually starts capture. */
 export function DeviceSelector() {
   const devices = useEngineStore((s) => s.devices);
   const setDevices = useEngineStore((s) => s.setDevices);

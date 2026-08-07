@@ -300,9 +300,15 @@ export function SettingsDialog() {
                         description="Which device to listen on, and how a recording starts and stops."
                       />
                       <div className="flex flex-col gap-1.5">
-                        <Label className="text-xs text-muted-foreground uppercase tracking-wide">
-                          Input device
-                        </Label>
+                        <div className="flex items-center gap-1.5">
+                          <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+                            System audio device
+                          </Label>
+                          <FieldHint>
+                            Used by Transcribe only -- what plays through your speakers (a call, a video). Dictate
+                            always uses your default microphone and ignores this.
+                          </FieldHint>
+                        </div>
                         <DeviceSelector />
                       </div>
 

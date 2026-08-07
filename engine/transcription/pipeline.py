@@ -115,9 +115,15 @@ def run_pipeline(args, shutdown_event=None, model=None):
             logger.debug("Could not set device_name on args", exc_info=True)
 
     mic_enabled = getattr(args, "mic", False)
+    # Dictate passes loopback=False explicitly (see EngineAPI.start_dictation)
+    # so it never opens a system-audio stream at all -- the mixer path below
+    # only exists for Transcribe's opt-in "also capture my mic" case, and
+    # must not run just because a mic is involved.
+    loopback_enabled = getattr(args, "loopback", True)
     extra_threads: list[threading.Thread] = []
+    shared_pa = None
 
-    if mic_enabled:
+    if mic_enabled and loopback_enabled:
         sys_deque = deque(maxlen=200)
         mic_deque = deque(maxlen=200)
         # Loopback + mic capture_thread each opening their own PyAudio()
@@ -156,8 +162,17 @@ def run_pipeline(args, shutdown_event=None, model=None):
             threading.Thread(target=_mic_wrapper, daemon=True),
             threading.Thread(target=_mixer_wrapper, daemon=True),
         ]
+    elif mic_enabled:
+        # Dictate: mic only, no loopback stream, no mixer -- that whole code
+        # path above doesn't run for this mode at all.
+        def _capture_wrapper():
+            try:
+                capture_thread(raw_deque, None, shutdown_event, loopback=False)
+            except Exception:
+                logger.exception("ERROR_CAPTURE session_id=%s", getattr(args, "session_id", None))
+                shutdown_event.set()
     else:
-        # Thread: capture
+        # Thread: capture (system audio only -- Transcribe's default)
         def _capture_wrapper():
             try:
                 capture_thread(raw_deque, device_id, shutdown_event)
@@ -278,7 +293,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
     cap_thread.join(timeout=2.0)
     for t in extra_threads:
         t.join(timeout=2.0)
-    if mic_enabled:
+    if shared_pa is not None:
         shared_pa.terminate()
     buf_thread.join(timeout=2.0)
     inf_thread.join(timeout=5.0)
