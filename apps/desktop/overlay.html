@@ -16,6 +16,12 @@
         height: 100% !important;
         background: transparent !important;
       }
+      /* framer-motion's typed `style` prop rejects a raw -webkit-app-region
+         cast (MotionStyle vs CSSProperties, exactOptionalPropertyTypes) --
+         a plain class sidesteps that entirely. */
+      .no-drag {
+        -webkit-app-region: no-drag;
+      }
     </style>
   </head>
   <body>

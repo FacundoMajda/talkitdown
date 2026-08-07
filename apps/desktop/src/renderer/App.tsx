@@ -20,14 +20,20 @@ import { useEngineStore } from "@/stores/useEngineStore";
 export function App() {
   useEngineEvents();
   const setSettings = useEngineStore((s) => s.setSettings);
+  const setMode = useEngineStore((s) => s.setMode);
 
   useEffect(() => {
     // Loaded once at startup (not only when SettingsSheet opens) so
     // settings-driven behavior -- like the dictation audio feedback cue --
     // works correctly from the very first recording, not just after the
-    // user has opened Settings at least once.
-    void engineService.getSettings().then(setSettings);
-  }, [setSettings]);
+    // user has opened Settings at least once. active_mode also seeds the
+    // mode toggle here, so it starts in whatever mode the global hotkey and
+    // overlay last agreed on, not always back to the store's own default.
+    void engineService.getSettings().then((settings) => {
+      setSettings(settings);
+      setMode(settings.active_mode);
+    });
+  }, [setSettings, setMode]);
 
   return (
     <TooltipProvider delayDuration={300}>

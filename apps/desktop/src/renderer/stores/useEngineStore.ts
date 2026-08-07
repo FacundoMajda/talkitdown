@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type {
+  DictationMode,
   EngineSettings,
   LoopbackDevice,
   ModelInfo,
@@ -7,8 +8,8 @@ import type {
   TranscriptSegment,
 } from "../../shared/protocol";
 
+export type { DictationMode };
 export type EngineStatus = "Idle" | "Listening" | "Recording" | "Processing" | "Error";
-export type DictationMode = "dictate" | "transcribe";
 
 interface EngineState {
   status: EngineStatus;
@@ -64,7 +65,7 @@ interface EngineState {
 
 export const useEngineStore = create<EngineState>((set) => ({
   status: "Idle",
-  mode: "dictate",
+  mode: "transcribe",
   transcript: [],
   partialTranscript: null,
   history: [],

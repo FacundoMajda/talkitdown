@@ -151,6 +151,7 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       dictation_paste_mode: "auto",
       dictation_audio_feedback: false,
       dictation_activation_mode: "toggle",
+      active_mode: "transcribe",
     };
     useEngineStore.setState({ settings: baseSettings });
     expect(audioFeedbackEnabled()).toBe(false);

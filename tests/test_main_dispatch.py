@@ -127,44 +127,84 @@ class _FakeApi:
         return self._running
 
     def start_dictation(self, **kwargs):
-        self.calls.append("start")
+        self.calls.append("start_dictation")
         self._running = True
 
     def stop_dictation(self):
-        self.calls.append("stop")
+        self.calls.append("stop_dictation")
+        self._running = False
+
+    def start_transcription(self, **kwargs):
+        self.calls.append("start_transcription")
+        self._running = True
+
+    def stop_transcription(self):
+        self.calls.append("stop_transcription")
         self._running = False
 
 
-def test_hotkey_toggle_starts_when_idle():
+def _fake_get_settings(activation_mode: str, active_mode: str = "dictate"):
+    return lambda: {"dictation_activation_mode": activation_mode, "active_mode": active_mode}
+
+
+def test_hotkey_toggle_starts_dictation_when_active_mode_is_dictate(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("toggle", "dictate"))
     api = _FakeApi(running=False)
     toggle = make_hotkey_toggle(api)
 
     toggle()
 
-    assert api.calls == ["start"]
+    assert api.calls == ["start_dictation"]
 
 
-def test_hotkey_toggle_stops_when_running():
+def test_hotkey_toggle_starts_transcription_when_active_mode_is_transcribe(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("toggle", "transcribe"))
+    api = _FakeApi(running=False)
+    toggle = make_hotkey_toggle(api)
+
+    toggle()
+
+    assert api.calls == ["start_transcription"]
+
+
+def test_hotkey_toggle_stops_dictation_when_running_in_dictate_mode(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("toggle", "dictate"))
     api = _FakeApi(running=True)
     toggle = make_hotkey_toggle(api)
 
     toggle()
 
-    assert api.calls == ["stop"]
+    assert api.calls == ["stop_dictation"]
 
 
-def _fake_get_settings(mode: str):
-    return lambda: {"dictation_activation_mode": mode}
+def test_hotkey_toggle_stops_transcription_when_running_in_transcribe_mode(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("toggle", "transcribe"))
+    api = _FakeApi(running=True)
+    toggle = make_hotkey_toggle(api)
+
+    toggle()
+
+    assert api.calls == ["stop_transcription"]
 
 
 def test_ptt_press_starts_dictation_in_push_to_talk_mode(monkeypatch):
-    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk"))
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk", "dictate"))
     api = _FakeApi(running=False)
     press, _release = make_ptt_callbacks(api)
 
     press()
 
-    assert api.calls == ["start"]
+    assert api.calls == ["start_dictation"]
+
+
+def test_ptt_press_starts_transcription_when_active_mode_is_transcribe(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk", "transcribe"))
+    api = _FakeApi(running=False)
+    press, _release = make_ptt_callbacks(api)
+
+    press()
+
+    assert api.calls == ["start_transcription"]
 
 
 def test_ptt_press_is_a_no_op_in_toggle_mode(monkeypatch):
@@ -185,7 +225,7 @@ def test_ptt_release_stops_what_its_own_press_started(monkeypatch):
     press()
     release()
 
-    assert api.calls == ["start", "stop"]
+    assert api.calls == ["start_dictation", "stop_dictation"]
 
 
 def test_ptt_release_without_a_prior_press_is_a_no_op(monkeypatch):
@@ -210,7 +250,7 @@ def test_ptt_release_still_stops_after_mode_flips_mid_hold(monkeypatch):
     monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("toggle"))
     release()
 
-    assert api.calls == ["start", "stop"]
+    assert api.calls == ["start_dictation", "stop_dictation"]
 
 
 def test_ptt_press_does_not_restart_when_already_running(monkeypatch):

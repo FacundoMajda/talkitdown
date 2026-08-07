@@ -154,3 +154,27 @@ def test_dictation_activation_mode_rejects_invalid_values(monkeypatch, tmp_path)
         assert False, "expected ValueError"
     except ValueError as exc:
         assert "always_on" in str(exc)
+
+
+def test_active_mode_defaults_to_transcribe(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["active_mode"] == "transcribe"
+
+
+def test_active_mode_can_be_set_to_dictate(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(active_mode="dictate")
+
+    assert config.get_settings()["active_mode"] == "dictate"
+
+
+def test_active_mode_rejects_invalid_values(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(active_mode="both")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "both" in str(exc)

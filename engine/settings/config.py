@@ -24,6 +24,7 @@ _ENV_VARS = {
     "dictation_paste_mode": "TALKITDOWN_DICTATION_PASTE_MODE",
     "dictation_audio_feedback": "TALKITDOWN_DICTATION_AUDIO_FEEDBACK",
     "dictation_activation_mode": "TALKITDOWN_DICTATION_ACTIVATION_MODE",
+    "active_mode": "TALKITDOWN_ACTIVE_MODE",
 }
 
 # "auto" (default): try SendInput, fall back to clipboard if Windows reports
@@ -45,6 +46,17 @@ _DICTATION_PASTE_MODES = ("auto", "clipboard_only")
 # changing what every existing install does. The toggle hotkey stays active
 # in either mode.
 _DICTATION_ACTIVATION_MODES = ("toggle", "push_to_talk")
+
+# "transcribe" (default): the global toggle hotkey and push-to-talk hold
+# start/stop transcription (system audio, no text injection) rather than
+# dictation -- text injection is the one part of this app that's fragile
+# on Windows (UIPI-blocked elevated windows, etc.), so a hotkey that "just
+# breaks" on a random target window is a worse first impression than one
+# that only ever produces a saved transcript. Whichever mode the user last
+# picked (overlay click, or the main window's own Dictate/Transcribe
+# toggle) persists here as the single source of truth all three surfaces
+# read from.
+_ACTIVE_MODES = ("dictate", "transcribe")
 
 def _coerce_bool(value) -> bool:
     if isinstance(value, bool):
@@ -99,6 +111,7 @@ def get_settings() -> dict:
         # "recording" chrome once the surface shrinks to its compact pill.
         "dictation_audio_feedback": _coerce_bool(_resolve("dictation_audio_feedback", True)),
         "dictation_activation_mode": _resolve("dictation_activation_mode", "toggle"),
+        "active_mode": _resolve("active_mode", "transcribe"),
     }
 
 
@@ -120,6 +133,8 @@ def set_settings(**kwargs) -> dict:
             f"Invalid dictation_activation_mode: {kwargs['dictation_activation_mode']!r} "
             f"(expected one of {_DICTATION_ACTIVATION_MODES})"
         )
+    if "active_mode" in kwargs and kwargs["active_mode"] not in _ACTIVE_MODES:
+        raise ValueError(f"Invalid active_mode: {kwargs['active_mode']!r} (expected one of {_ACTIVE_MODES})")
 
     current = _read_file()
     current.update(kwargs)
