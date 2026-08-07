@@ -115,7 +115,7 @@ export function SettingsSheet() {
           <SheetTitle>Settings</SheetTitle>
         </SheetHeader>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-3">
           <Label className="text-xs text-muted-foreground">General</Label>
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="launch_at_login" className="flex-1 font-normal">
@@ -128,6 +128,18 @@ export function SettingsSheet() {
               onCheckedChange={(checked) => void handleLaunchAtLoginChange(checked)}
             />
           </div>
+          {form && (
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="dictation_audio_feedback" className="flex-1 font-normal">
+                Play a sound when recording starts and stops
+              </Label>
+              <Switch
+                id="dictation_audio_feedback"
+                checked={form.dictation_audio_feedback}
+                onCheckedChange={(checked) => setForm({ ...form, dictation_audio_feedback: checked })}
+              />
+            </div>
+          )}
         </div>
 
         <Separator />

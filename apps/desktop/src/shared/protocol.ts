@@ -125,6 +125,7 @@ export interface EngineSettings {
   obsidian_vault_path: string;
   obsidian_output_folder: string;
   dictation_paste_mode: DictationPasteMode;
+  dictation_audio_feedback: boolean;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

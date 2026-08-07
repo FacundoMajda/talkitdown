@@ -116,3 +116,17 @@ def test_dictation_paste_mode_rejects_invalid_values(monkeypatch, tmp_path):
         assert False, "expected ValueError"
     except ValueError as exc:
         assert "type_directly_always" in str(exc)
+
+
+def test_dictation_audio_feedback_defaults_to_true(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["dictation_audio_feedback"] is True
+
+
+def test_dictation_audio_feedback_can_be_disabled(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(dictation_audio_feedback=False)
+
+    assert config.get_settings()["dictation_audio_feedback"] is False

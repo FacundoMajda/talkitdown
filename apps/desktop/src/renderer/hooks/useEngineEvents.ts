@@ -3,6 +3,7 @@
 // replies (the `id`-keyed messages) are ignored here — services/engine.ts's
 // callers correlate those directly.
 import { useEffect } from "react";
+import { playRecordingStartedCue, playRecordingStoppedCue } from "@/lib/audioFeedback";
 import { ENGINE_EVENTS, isEngineEventMessage } from "../../shared/protocol";
 import type { EngineEventMessage, TranscriptSegment } from "../../shared/protocol";
 import { useEngineStore } from "../stores/useEngineStore";
@@ -18,6 +19,12 @@ export interface EngineEventActions {
   setCurrentSessionId: (id: string | null) => void;
   setLastStoppedSessionId: (id: string | null) => void;
   setModelDownloading: (downloading: boolean) => void;
+  /** Always invoked on AUDIO_STARTED/RECORDING_STOPPED -- whether a cue
+   * actually plays (the dictation_audio_feedback setting) is decided inside
+   * the real implementation, not here, so this stays a pure event->action
+   * mapping testable without touching real audio. */
+  onRecordingStarted: () => void;
+  onRecordingStopped: () => void;
 }
 
 /** Pure: one engine event -> the store actions it should trigger. This is
@@ -30,6 +37,7 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
       actions.setStatus("Recording");
       const sessionId = message.data.session_id;
       actions.setCurrentSessionId(typeof sessionId === "string" ? sessionId : null);
+      actions.onRecordingStarted();
       break;
     }
     case ENGINE_EVENTS.RECORDING_STOPPED: {
@@ -37,6 +45,7 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
       actions.setCurrentSessionId(null);
       const stoppedId = message.data.session_id;
       actions.setLastStoppedSessionId(typeof stoppedId === "string" ? stoppedId : null);
+      actions.onRecordingStopped();
       break;
     }
     case ENGINE_EVENTS.PARTIAL_TRANSCRIPT:
@@ -67,11 +76,28 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
   }
 }
 
+/** Exported for direct testing against the real Zustand store -- whether
+ * settings have loaded yet, and what dictation_audio_feedback resolves to. */
+export function audioFeedbackEnabled(): boolean {
+  // Defaults to on (matches Handy) if settings haven't loaded yet -- the
+  // store only populates `settings` once SettingsSheet has been opened at
+  // least once, but the cue should work from the very first recording.
+  return useEngineStore.getState().settings?.dictation_audio_feedback ?? true;
+}
+
 export function useEngineEvents(): void {
   useEffect(() => {
     return window.talkitdown.onMessage((message) => {
       if (!isEngineEventMessage(message)) return;
-      applyEngineEvent(message, useEngineStore.getState());
+      applyEngineEvent(message, {
+        ...useEngineStore.getState(),
+        onRecordingStarted: () => {
+          if (audioFeedbackEnabled()) playRecordingStartedCue();
+        },
+        onRecordingStopped: () => {
+          if (audioFeedbackEnabled()) playRecordingStoppedCue();
+        },
+      });
     });
   }, []);
 }

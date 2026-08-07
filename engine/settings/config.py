@@ -22,6 +22,7 @@ _ENV_VARS = {
     "obsidian_vault_path": "TALKITDOWN_OBSIDIAN_VAULT_PATH",
     "obsidian_output_folder": "TALKITDOWN_OBSIDIAN_OUTPUT_FOLDER",
     "dictation_paste_mode": "TALKITDOWN_DICTATION_PASTE_MODE",
+    "dictation_audio_feedback": "TALKITDOWN_DICTATION_AUDIO_FEEDBACK",
 }
 
 # "auto" (default): try SendInput, fall back to clipboard if Windows reports
@@ -81,6 +82,10 @@ def get_settings() -> dict:
         "obsidian_vault_path": _resolve("obsidian_vault_path", ""),
         "obsidian_output_folder": _resolve("obsidian_output_folder", "Inbox/talkitdown"),
         "dictation_paste_mode": _resolve("dictation_paste_mode", "auto"),
+        # Matches Handy's own default (audio feedback on) -- a short cue on
+        # recording start/stop, since the app has no persistent visible
+        # "recording" chrome once the surface shrinks to its compact pill.
+        "dictation_audio_feedback": _coerce_bool(_resolve("dictation_audio_feedback", True)),
     }
 
 
