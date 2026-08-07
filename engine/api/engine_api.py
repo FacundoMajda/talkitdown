@@ -97,6 +97,7 @@ class EngineAPI:
         self,
         device=None,
         mic=False,
+        loopback=True,
         model_dir=None,
         buffer_duration=5.0,
         overlap_duration=2.0,
@@ -116,6 +117,12 @@ class EngineAPI:
         the caller passed) so a `dictate_...` id can't accidentally continue
         as a Transcribe capture or vice versa -- the prefix is the source of
         truth for which mode a session belongs to.
+
+        `loopback` controls whether system audio (speakers/meeting/video) is
+        captured at all; `mic` controls whether the microphone is. Both True
+        mixes them (Transcribe's opt-in "also capture my mic"); mic-only,
+        no-loopback (`start_dictation`'s case) never opens a system-audio
+        stream in the first place — see run_pipeline's branching.
 
         Idempotent while already starting/recording (returns True, doesn't
         touch the in-progress session). A watchdog thread is spawned
@@ -198,6 +205,7 @@ class EngineAPI:
         args = SimpleNamespace(
             device=device,
             mic=mic,
+            loopback=loopback,
             model_dir=model_dir,
             buffer_duration=buffer_duration,
             overlap_duration=overlap_duration,
@@ -516,7 +524,7 @@ class EngineAPI:
     def start_dictation(
         self,
         device=None,
-        mic=False,
+        mic=True,
         model_dir=None,
         buffer_duration=5.0,
         overlap_duration=2.0,
@@ -527,6 +535,13 @@ class EngineAPI:
         it's saved automatically" product flow. Session creation and
         auto-save are already handled by start_transcription; this only
         layers the injection side effect on top of it.
+
+        Dictate is always mic-only: `mic`/`device` are accepted (existing
+        callers already pass them) but ignored — loopback is forced off
+        unconditionally, so a system-audio stream is never opened for this
+        mode, not even by mistake. Kept as real params rather than dropped
+        so the stdin dispatcher's `handler(**args)` splat doesn't reject a
+        caller still sending them.
 
         No-op (returns True) if dictation is already running.
         """
@@ -570,7 +585,7 @@ class EngineAPI:
                 bus.publish(event_types.ERROR, {"message": self._error, "session_id": self._session_id})
 
         ok = self.start_transcription(
-            device=device, mic=mic, model_dir=model_dir,
+            device=device, mic=True, loopback=False, model_dir=model_dir,
             buffer_duration=buffer_duration, overlap_duration=overlap_duration,
             resume_session_id=resume_session_id,
         )

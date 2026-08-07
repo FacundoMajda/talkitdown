@@ -53,7 +53,9 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
         setStarting(true);
         const args = {
           mic: mode === "dictate",
-          ...(selectedDeviceIndex !== null ? { device: selectedDeviceIndex } : {}),
+          // device is the system-audio (loopback) selector -- meaningless
+          // for Dictate, which is always mic-only server-side regardless.
+          ...(mode === "transcribe" && selectedDeviceIndex !== null ? { device: selectedDeviceIndex } : {}),
         };
         const ok = await (mode === "dictate" ? engineService.startDictation(args) : engineService.startTranscription(args));
         if (!ok) setStarting(false);
