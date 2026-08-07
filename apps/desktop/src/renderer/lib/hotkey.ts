@@ -1,4 +1,4 @@
-// Pure logic for HotkeyRecorder (see SettingsSheet.tsx) -- kept separate
+// Pure logic for HotkeyRecorder (see settings-dialog.tsx) -- kept separate
 // from the DOM/React plumbing so the actual capture rules are testable
 // without a real keydown event. Mirrors engine/dictation/shortcuts.py's
 // parse_hotkey() vocabulary; keep the two in sync by hand if either changes.

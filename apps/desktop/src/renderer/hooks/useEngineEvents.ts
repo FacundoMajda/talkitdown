@@ -97,7 +97,7 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
  * settings have loaded yet, and what dictation_audio_feedback resolves to. */
 export function audioFeedbackEnabled(): boolean {
   // Defaults to on (matches Handy) if settings haven't loaded yet -- the
-  // store only populates `settings` once SettingsSheet has been opened at
+  // store only populates `settings` once the Settings dialog has been opened at
   // least once, but the cue should work from the very first recording.
   return useEngineStore.getState().settings?.dictation_audio_feedback ?? true;
 }

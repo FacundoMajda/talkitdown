@@ -2,7 +2,7 @@
 // "openai_compat" special cases in get_provider() -- kept in sync by hand,
 // same convention as parse_hotkey()'s TS/Python vocabulary. Only used here
 // to label providers and to decide when the privacy confirm dialog in
-// SettingsSheet.tsx should gate a save, not to validate settings (the
+// settings-dialog.tsx should gate a save, not to validate settings (the
 // backend already does that at its own boundary).
 export type LlmProviderCategory = "local" | "custom" | "third-party";
 

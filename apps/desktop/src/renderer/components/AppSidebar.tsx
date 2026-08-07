@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Home, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { HistorySheet } from "@/components/HistorySheet";
-import { SettingsSheet } from "@/components/SettingsSheet";
+import { SettingsDialog } from "@/components/settings-dialog";
 import {
   Sidebar,
   SidebarContent,
@@ -14,7 +14,6 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
-  SidebarSeparator,
 } from "@/components/ui/sidebar";
 
 function ThemeMenuButton() {
@@ -52,8 +51,6 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
 
-      <SidebarSeparator />
-
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
@@ -68,14 +65,12 @@ export function AppSidebar() {
                 <HistorySheet />
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SettingsSheet />
+                <SettingsDialog />
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-
-      <SidebarSeparator />
 
       <SidebarFooter>
         <SidebarMenu>
