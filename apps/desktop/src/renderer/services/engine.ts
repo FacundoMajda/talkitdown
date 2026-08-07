@@ -5,6 +5,7 @@ import type {
   EngineCommand,
   EngineCommandMessage,
   EngineSettings,
+  LlmProviderStatus,
   LoopbackDevice,
   ModelInfo,
   SessionSummary,
@@ -92,6 +93,10 @@ export function renameSession(sessionId: string, title: string): Promise<void> {
 
 export function summarize(transcript: string, notes = ""): Promise<string> {
   return call(ENGINE_COMMANDS.SUMMARIZE, { transcript, notes });
+}
+
+export function checkLlmProvider(): Promise<LlmProviderStatus> {
+  return call(ENGINE_COMMANDS.CHECK_LLM_PROVIDER);
 }
 
 export function getSettings(): Promise<EngineSettings> {
