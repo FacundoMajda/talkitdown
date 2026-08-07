@@ -17,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
+from engine.storage.migrations import MIGRATIONS, run_migrations
+
 logger = logging.getLogger(__name__)
 
 SCHEMA = """
@@ -196,21 +198,21 @@ class SessionDB:
         conn.executescript(SCHEMA)
         row = conn.execute("SELECT version FROM schema_version").fetchone()
         if row is None:
+            # Fresh DB or legacy DB predating the schema_version table.
+            # The SCHEMA block above CREATE IF NOT EXISTS's every column
+            # we know about today (including the ones that used to need
+            # ALTER TABLE), so a fresh install lands directly at
+            # CURRENT_SCHEMA_VERSION with no migrations to run.
             conn.execute(
                 "INSERT INTO schema_version(version) VALUES (?)",
                 (CURRENT_SCHEMA_VERSION,),
             )
             return
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
-        for col, ddl in (
-            ("notes", "ALTER TABLE sessions ADD COLUMN notes TEXT"),
-            ("enhanced", "ALTER TABLE sessions ADD COLUMN enhanced TEXT"),
-            ("elapsed_sec", "ALTER TABLE sessions ADD COLUMN elapsed_sec REAL NOT NULL DEFAULT 0"),
-            ("capture_active", "ALTER TABLE sessions ADD COLUMN capture_active INTEGER NOT NULL DEFAULT 0"),
-            ("is_auto_title", "ALTER TABLE sessions ADD COLUMN is_auto_title INTEGER NOT NULL DEFAULT 1"),
-        ):
-            if col not in cols:
-                conn.execute(ddl)
+        # Existing DB: replay any migrations that post-date its recorded
+        # version. Each migration is append-only and runs in its own
+        # implicit transaction (see engine.storage.migrations).
+        if int(row["version"]) < CURRENT_SCHEMA_VERSION:
+            run_migrations(conn)
 
     # Session lifecycle
 

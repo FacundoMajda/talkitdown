@@ -17,6 +17,13 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Pin the HuggingFace cache to user-data BEFORE anything that might import
+# huggingface_hub transitively (engine_api pulls in the parakeet provider,
+# which imports onnx_asr, which imports huggingface_hub at module load).
+# See engine.locations.setup_hf_env for the why.
+from engine.locations import setup_hf_env
+setup_hf_env()
+
 from engine.api.engine_api import EngineAPI
 from engine.dictation.shortcuts import start_hotkey_listener
 from engine.events import bus, event_types

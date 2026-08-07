@@ -35,7 +35,10 @@ app.on("ready", () => {
   tray = createTray(mainWindow, overlayWindow);
   registerIpcHandlers(engine);
   engine.start();
-  checkForUpdates();
+  // mainWindow is the parent for the update-restart dialog — it must exist
+  // before the updater can show its native prompt, so this runs after
+  // createMainWindow() rather than next to checkForUpdates()'s old position.
+  checkForUpdates(mainWindow);
 
   // The overlay window (and the engine/tray) must keep running even after
   // the main window closes -- this is a tray-resident app, not a

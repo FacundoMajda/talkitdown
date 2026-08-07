@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AudioLines, Loader2, Mic, Square } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
@@ -59,6 +60,7 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
       }
     } catch (err) {
       log.error("dictation toggle failed", err);
+      toast.error(isActive ? "Couldn't stop recording" : "Couldn't start recording");
       setStarting(false);
     } finally {
       setPending(false);

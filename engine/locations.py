@@ -40,3 +40,19 @@ def sessions_dir() -> Path:
     d = app_data_dir() / "sessions"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def setup_hf_env() -> None:
+    """Pin huggingface_hub's cache to the user-data dir BEFORE any HF import.
+
+    huggingface_hub resolves its cache via HF_HOME (or ~/.cache/huggingface
+    on Linux / %USERPROFILE%\\.cache\\huggingface on Windows) at first
+    import. If we let it default, the model snapshot the user already paid
+    to download lands in a location the auto-updater doesn't touch, so the
+    next launch of a newer build silently re-downloads hundreds of MB.
+
+    setdefault() respects an externally-forced HF_HOME (CI, dev override)
+    while still pinning the default. Call from engine/main.py's top-level,
+    before any `from huggingface_hub import ...`.
+    """
+    os.environ.setdefault("HF_HOME", str(app_data_dir() / "huggingface"))
