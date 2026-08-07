@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { AudioLines } from "lucide-react";
 import { RecordingButton } from "@/components/RecordingButton";
 import { ResumeSessionPill } from "@/components/ResumeSessionPill";
 import { SessionRow } from "@/components/SessionRow";
 import { SessionViewer } from "@/components/SessionViewer";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TranscriptPanel } from "@/components/TranscriptPanel";
@@ -78,6 +80,21 @@ export function DictationSurface() {
         <div className="mb-7">
           <ResumeSessionPill />
         </div>
+
+        {recent.length === 0 && (
+          <Empty className="px-6 py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <AudioLines />
+              </EmptyMedia>
+              <EmptyTitle>Nothing recorded yet</EmptyTitle>
+              <EmptyDescription>
+                Press the button below to {mode === "dictate" ? "start dictating" : "start transcribing"} --
+                it'll show up here once you do.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
 
         {recent.length > 0 && (
           <div className="w-full max-w-md px-6 pb-10">
