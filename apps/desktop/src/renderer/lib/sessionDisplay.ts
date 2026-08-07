@@ -37,13 +37,18 @@ function startOfDay(date: Date): number {
 }
 
 /** "Today" / "Yesterday" / a plain date for anything older -- client-side
- * day-math against started_at (epoch seconds), no date library needed. */
-export function sessionDayGroup(session: SessionSummary, now = new Date()): string {
-  const started = new Date(session.row.started_at * 1000);
-  const diffDays = Math.round((startOfDay(now) - startOfDay(started)) / DAY_MS);
+ * day-math, no date library needed. Shared by sessionDayGroup (a persisted
+ * row) and formatSessionMoment (a live, not-yet-persisted moment) so the
+ * two never drift into disagreeing about what counts as "today". */
+function dayLabelFor(date: Date, now: Date): string {
+  const diffDays = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
-  return started.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  return date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+}
+
+export function sessionDayGroup(session: SessionSummary, now = new Date()): string {
+  return dayLabelFor(new Date(session.row.started_at * 1000), now);
 }
 
 /** Right-aligned clock time for a row, e.g. "10:42". */
@@ -52,6 +57,14 @@ export function sessionTimeLabel(session: SessionSummary): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+/** "Today · 1:24 AM" for the transcript panel's live session header -- a
+ * recording in progress has no SessionRow yet (nothing persisted until it
+ * stops), so this takes a plain Date instead of a SessionSummary. */
+export function formatSessionMoment(date: Date, now = new Date()): string {
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `${dayLabelFor(date, now)} · ${time}`;
 }
 
 /** "0:42", "12:05" -- seconds since the recording began. Shared by the

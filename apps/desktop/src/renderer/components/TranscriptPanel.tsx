@@ -1,7 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EditableTitle } from "@/components/EditableTitle";
-import { formatTimestamp } from "@/lib/sessionDisplay";
+import { formatSessionMoment, formatTimestamp } from "@/lib/sessionDisplay";
 import { toast } from "sonner";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
@@ -34,6 +34,13 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
   const transcript = segments ?? liveTranscript;
   const isLive = !readOnly && (status === "Recording" || status === "Listening");
 
+  // Captured once per live session (not recomputed on every render) so the
+  // subtitle reads "when this recording started", not "the current time".
+  const [sessionStartedAt, setSessionStartedAt] = useState<Date | null>(null);
+  useEffect(() => {
+    if (currentSessionId) setSessionStartedAt(new Date());
+  }, [currentSessionId]);
+
   useEffect(() => {
     if (readOnly) return;
     bottomRef.current?.scrollIntoView({ block: "end" });
@@ -55,27 +62,36 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
   return (
     <ScrollArea className="h-full">
       {isLive && currentSessionId && (
-        // Live-edit title for the recording in progress. We only show this
-        // for transcribe mode where the transcript is the *product* — in
-        // dictate mode the typed text goes to the user's cursor and a
-        // session title would be misleading (the user doesn't see the
-        // transcript in this app, they see it wherever they were typing).
-        <div className="mb-5 flex items-baseline gap-2 border-b border-border/40 pb-3">
-          <span className="text-[10px] font-medium tracking-wider text-muted-foreground/60 uppercase">
-            Recording
-          </span>
+        // Status + title are one "attention group" (same question: what is
+        // this and is it live) -- the eyebrow sits right above the title,
+        // not off on its own line. The subtitle gets real distance below
+        // (a different question: what's it about) instead of crowding the
+        // title. Hierarchy comes from *scale*, not weight -- the title is
+        // large but font-normal, matching Granola's own "anchor, not alert"
+        // treatment; only the live dot gets color/motion, since status is
+        // the one thing that's actually changing right now.
+        <div className="mb-8 flex flex-col gap-2 border-b border-border/40 pb-4">
+          <div className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+            <span className="text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
+              Recording
+            </span>
+          </div>
           {mode === "transcribe" ? (
             <EditableTitle
               value={currentSessionTitle ?? ""}
               placeholder="Untitled session"
-              className="text-base font-semibold"
+              className="text-2xl font-normal tracking-tight"
               onSave={commitTitle}
             />
           ) : (
-            <span className="text-sm text-muted-foreground/80 italic">
-              Text is being typed at your cursor
-            </span>
+            <p className="text-2xl font-normal tracking-tight text-muted-foreground">Dictating</p>
           )}
+          <p className="text-sm text-muted-foreground/70">
+            {mode === "transcribe"
+              ? sessionStartedAt && formatSessionMoment(sessionStartedAt)
+              : "Text is being typed at your cursor"}
+          </p>
         </div>
       )}
       {isEmpty ? (

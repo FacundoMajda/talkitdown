@@ -190,7 +190,17 @@ def _prewarm_model() -> None:
     hit and report properly -- this thread's only job is to be a head
     start when things go right.
     """
+    import time as _time
+
     from engine.transcription.providers.parakeet import load_model
+
+    # A couple seconds' head start for the Electron window itself: this
+    # process starts at the same moment the renderer does, and the model
+    # load is real CPU work (ONNX Runtime session init) that would otherwise
+    # compete with the window's first paint and its opening animation right
+    # when both matter most. The 5s reload this saves only pays off once
+    # the user actually clicks Start anyway, which is never this fast.
+    _time.sleep(2.0)
 
     try:
         load_model()

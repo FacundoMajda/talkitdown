@@ -85,7 +85,7 @@ export function DictationSurface() {
               <div key={group.label}>
                 {i > 0 && <Separator className="my-4" />}
                 <div className="flex flex-col">
-                  <h3 className="pb-2 text-xs font-medium tracking-wide text-muted-foreground/70 uppercase">
+                  <h3 className="pb-2 text-xs font-semibold tracking-wide text-muted-foreground/70 uppercase">
                     {group.label}
                   </h3>
                   <div className="flex flex-col divide-y divide-border/60">

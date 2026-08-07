@@ -7,8 +7,12 @@ export function createMainWindow(): BrowserWindow {
   Menu.setApplicationMenu(null);
 
   const win = new BrowserWindow({
-    width: 1100,
-    height: 750,
+    // Wider, shorter proportions than before -- a sidebar wants the extra
+    // horizontal room, and this is closer to Granola's own aspect ratio.
+    width: 1360,
+    height: 820,
+    minWidth: 860,
+    minHeight: 600,
     icon: resolveIconPath(),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

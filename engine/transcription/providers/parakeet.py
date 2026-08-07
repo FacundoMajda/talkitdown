@@ -4,6 +4,7 @@ Satisfies the TranscriptionProvider contract in base.py by convention
 (matching call shapes) — not yet wrapped in a class; see base.py.
 """
 import logging
+import os
 import threading
 from pathlib import Path
 
@@ -102,11 +103,25 @@ def load_model(model_dir=None, quantization="int8"):
             raise RuntimeError(msg) from exc
 
         try:
+            import onnxruntime
+
+            # Left uncapped, ONNX Runtime grabs close to every logical core
+            # for its intra-op thread pool -- on a many-core machine that
+            # competes with Electron's own UI/compositor threads for the few
+            # seconds around launch, right when the window is opening and
+            # animating. Measured: capping this barely changes load time
+            # (model loading is I/O/graph-optimization bound, not thread-
+            # parallel bound) but leaves real headroom for the UI thread, so
+            # this is a one-sided win, not a latency-for-smoothness trade.
+            sess_options = onnxruntime.SessionOptions()
+            sess_options.intra_op_num_threads = max(2, min(8, os.cpu_count() or 4))
+
             model = onnx_asr.load_model(
                 "nemo-parakeet-tdt-0.6b-v3",
                 resolved,
                 quantization=quantization,
                 providers=["CPUExecutionProvider"],
+                sess_options=sess_options,
             )
             logger.info("Model loaded successfully.")
             _model_cache[cache_key] = model
