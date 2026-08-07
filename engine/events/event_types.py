@@ -11,3 +11,7 @@ ERROR = "Error"
 # frozen "Starting..." for however long that takes.
 MODEL_DOWNLOADING = "ModelDownloading"
 MODEL_DOWNLOADED = "ModelDownloaded"
+# Fired whenever set_settings() persists a change -- lets every open window
+# (main + overlay, each its own renderer/store instance) converge on the same
+# settings without polling, instead of only ever seeing them fresh on mount.
+SETTINGS_CHANGED = "SettingsChanged"

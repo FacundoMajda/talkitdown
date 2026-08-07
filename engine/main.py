@@ -267,6 +267,7 @@ def main() -> None:
         event_types.ERROR,
         event_types.MODEL_DOWNLOADING,
         event_types.MODEL_DOWNLOADED,
+        event_types.SETTINGS_CHANGED,
     ):
         bus.subscribe(name, _make_emitter(name))
 

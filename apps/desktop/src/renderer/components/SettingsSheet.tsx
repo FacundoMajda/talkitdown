@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { DeviceSelector } from "@/components/DeviceSelector";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -21,7 +22,23 @@ import { Switch } from "@/components/ui/switch";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
-import type { EngineSettings } from "../../shared/protocol";
+import type { EngineSettings, ToggleHotkeyKey } from "../../shared/protocol";
+
+const TOGGLE_HOTKEY_LABELS: Record<ToggleHotkeyKey, string> = {
+  space: "Space",
+  f1: "F1",
+  f2: "F2",
+  f3: "F3",
+  f4: "F4",
+  f5: "F5",
+  f6: "F6",
+  f7: "F7",
+  f8: "F8",
+  f9: "F9",
+  f10: "F10",
+  f11: "F11",
+  f12: "F12",
+};
 
 const log = createLogger("SettingsSheet");
 
@@ -137,9 +154,30 @@ export function SettingsSheet() {
               />
             </div>
           )}
-          <p className="text-xs text-muted-foreground">
-            Ctrl+Shift+Space toggles dictation from anywhere
-          </p>
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="toggle_hotkey" className="flex-1 font-normal">
+              Global hotkey (Ctrl+Shift+…) starts/stops from anywhere
+            </Label>
+            {form ? (
+              <Select
+                value={form.toggle_hotkey}
+                onValueChange={(value) => setForm({ ...form, toggle_hotkey: value as ToggleHotkeyKey })}
+              >
+                <SelectTrigger id="toggle_hotkey" size="sm" className="w-24">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(TOGGLE_HOTKEY_LABELS).map(([key, label]) => (
+                    <SelectItem key={key} value={key}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Skeleton className="h-8 w-24" />
+            )}
+          </div>
         </div>
 
         <Separator />

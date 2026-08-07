@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useTransform } from "framer-motion";
 import { useEngineEvents } from "@/hooks/useEngineEvents";
@@ -100,6 +100,14 @@ export function OverlayApp() {
   // fragmenting one recording into several sessions.
   const [busy, setBusy] = useState(false);
 
+  // Right-click always brings the main window back -- the overlay is the
+  // only thing visible once it's hidden, so this needs its own way back
+  // rather than only the tray icon's "Show".
+  function handleCapsuleContextMenu(e: MouseEvent) {
+    e.preventDefault();
+    window.talkitdown.showMainWindow().catch((err) => log.error("failed to show main window", err));
+  }
+
   async function handleCapsuleClick() {
     if (busy) return;
     if (phase === "idle") {
@@ -181,12 +189,13 @@ export function OverlayApp() {
         style={{ width: targetWidth, height: HEIGHT[phase] }}
         className={cn("no-drag relative", phase !== "error" && "cursor-pointer")}
         onClick={phase === "error" ? undefined : () => void handleCapsuleClick()}
+        onContextMenu={handleCapsuleContextMenu}
         title={
           phase === "idle"
-            ? `${mode === "dictate" ? "Dictate" : "Transcribe"} mode — click to switch`
+            ? `${mode === "dictate" ? "Dictate" : "Transcribe"} mode — click to switch, right-click to open talkitdown`
             : phase === "listening" || phase === "preparing"
-              ? "Click to stop"
-              : undefined
+              ? "Click to stop, right-click to open talkitdown"
+              : "Right-click to open talkitdown"
         }
       >
         <motion.div

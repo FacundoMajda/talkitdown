@@ -15,6 +15,8 @@ function fakeActions(): EngineEventActions & { calls: string[] } {
     setCurrentSessionId: (id) => calls.push(`setCurrentSessionId(${id})`),
     setLastStoppedSessionId: (id) => calls.push(`setLastStoppedSessionId(${id})`),
     setModelDownloading: (downloading) => calls.push(`setModelDownloading(${downloading})`),
+    setSettings: (settings) => calls.push(`setSettings(${JSON.stringify(settings)})`),
+    setMode: (mode) => calls.push(`setMode(${mode})`),
     onRecordingStarted: () => calls.push("onRecordingStarted()"),
     onRecordingStopped: () => calls.push("onRecordingStopped()"),
   };
@@ -126,6 +128,16 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
     applyEngineEvent({ event: ENGINE_EVENTS.MODEL_DOWNLOADED, data: {} }, actions);
     expect(actions.calls).toEqual(["setModelDownloading(true)", "setModelDownloading(false)"]);
   });
+
+  it("SettingsChanged updates both settings and mode from the fresh payload", () => {
+    const actions = fakeActions();
+    const settings = { active_mode: "dictate" } as EngineSettings;
+    applyEngineEvent(
+      { event: ENGINE_EVENTS.SETTINGS_CHANGED, data: settings as unknown as Record<string, unknown> },
+      actions,
+    );
+    expect(actions.calls).toEqual([`setSettings(${JSON.stringify(settings)})`, "setMode(dictate)"]);
+  });
 });
 
 describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
@@ -152,6 +164,7 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       dictation_audio_feedback: false,
       dictation_activation_mode: "toggle",
       active_mode: "transcribe",
+      toggle_hotkey: "space",
     };
     useEngineStore.setState({ settings: baseSettings });
     expect(audioFeedbackEnabled()).toBe(false);

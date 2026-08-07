@@ -25,6 +25,7 @@ _ENV_VARS = {
     "dictation_audio_feedback": "TALKITDOWN_DICTATION_AUDIO_FEEDBACK",
     "dictation_activation_mode": "TALKITDOWN_DICTATION_ACTIVATION_MODE",
     "active_mode": "TALKITDOWN_ACTIVE_MODE",
+    "toggle_hotkey": "TALKITDOWN_TOGGLE_HOTKEY",
 }
 
 # "auto" (default): try SendInput, fall back to clipboard if Windows reports
@@ -57,6 +58,12 @@ _DICTATION_ACTIVATION_MODES = ("toggle", "push_to_talk")
 # toggle) persists here as the single source of truth all three surfaces
 # read from.
 _ACTIVE_MODES = ("dictate", "transcribe")
+
+# The global toggle hotkey is always Ctrl+Shift+<key> -- only the trailing
+# key is configurable (see engine/dictation/shortcuts.py's _KEY_VKS), not a
+# full raw key-capture recorder. Keeping the modifiers fixed avoids picking
+# a combo that collides with something else system-wide.
+_TOGGLE_HOTKEY_KEYS = ("space", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12")
 
 def _coerce_bool(value) -> bool:
     if isinstance(value, bool):
@@ -112,6 +119,7 @@ def get_settings() -> dict:
         "dictation_audio_feedback": _coerce_bool(_resolve("dictation_audio_feedback", True)),
         "dictation_activation_mode": _resolve("dictation_activation_mode", "toggle"),
         "active_mode": _resolve("active_mode", "transcribe"),
+        "toggle_hotkey": _resolve("toggle_hotkey", "space"),
     }
 
 
@@ -135,6 +143,10 @@ def set_settings(**kwargs) -> dict:
         )
     if "active_mode" in kwargs and kwargs["active_mode"] not in _ACTIVE_MODES:
         raise ValueError(f"Invalid active_mode: {kwargs['active_mode']!r} (expected one of {_ACTIVE_MODES})")
+    if "toggle_hotkey" in kwargs and kwargs["toggle_hotkey"] not in _TOGGLE_HOTKEY_KEYS:
+        raise ValueError(
+            f"Invalid toggle_hotkey: {kwargs['toggle_hotkey']!r} (expected one of {_TOGGLE_HOTKEY_KEYS})"
+        )
 
     current = _read_file()
     current.update(kwargs)

@@ -55,7 +55,7 @@ app.on("ready", () => {
   mainWindow = createMainWindow();
   overlayWindow = createOverlayWindow(); // hidden by default; shown whenever the main window isn't
   tray = createTray(mainWindow, overlayWindow);
-  registerIpcHandlers(engine);
+  registerIpcHandlers(engine, mainWindow);
   engine.start();
 
   if (bootState.previousSessionCrashed && mainWindow) {
