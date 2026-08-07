@@ -11,10 +11,18 @@ import type {
   TranscriptLine,
 } from "../../shared/protocol";
 
-let nextId = 1;
-
 function call<T>(cmd: EngineCommand, args?: object): Promise<T> {
-  const id = nextId++;
+  // crypto.randomUUID(), not a per-module counter -- main window and the
+  // overlay are separate renderer processes, EACH with their own instance
+  // of this module (Vite builds them as distinct bundles), so two counters
+  // both starting at 1 collide constantly. main.ts broadcasts every engine
+  // reply to every window, so a same-numbered id from the OTHER window
+  // resolves this window's promise with the wrong payload -- e.g. history
+  // getting set to a settings object, or a boolean, instead of an array.
+  // A real ~5s-long silent-corruption bug found this way: no code path
+  // ever threw *here*, only much later when something finally iterated the
+  // wrong-shaped value.
+  const id = crypto.randomUUID();
   const message: EngineCommandMessage =
     args !== undefined ? { cmd, args, id } : { cmd, id };
 
