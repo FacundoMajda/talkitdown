@@ -5,6 +5,7 @@ import type {
   EngineCommand,
   EngineCommandMessage,
   EngineSettings,
+  InputDevice,
   LlmProviderStatus,
   LoopbackDevice,
   ModelInfo,
@@ -49,6 +50,7 @@ function call<T>(cmd: EngineCommand, args?: object): Promise<T> {
 interface StartCaptureArgs {
   device?: number;
   mic?: boolean;
+  mic_device?: number;
   model_dir?: string;
   /** Continue an existing session (see EngineAPI.start_transcription's
    * docstring) instead of starting a brand-new one. */
@@ -117,4 +119,8 @@ export function downloadModel(name?: string): Promise<void> {
 
 export function listDevices(): Promise<LoopbackDevice[]> {
   return call(ENGINE_COMMANDS.LIST_DEVICES);
+}
+
+export function listInputDevices(): Promise<InputDevice[]> {
+  return call(ENGINE_COMMANDS.LIST_INPUT_DEVICES);
 }

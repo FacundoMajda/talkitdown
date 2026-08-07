@@ -99,36 +99,44 @@ def run_pipeline(args, shutdown_event=None, model=None):
     buffer_mgr = _BufferManager(args.buffer_duration, args.overlap_duration)
     time_base = None
 
-    # Resolve device: explicit --device wins, otherwise auto-detect
-    from engine.audio.capture import detect_active_loopback, list_loopback_devices
-    device_id = getattr(args, "device", None)
-    device_name = ""
-    if device_id is None:
-        device_id = detect_active_loopback()
-        if device_id is not None:
-            logger.info("Auto-selected device: %s", device_id)
-    if device_id is not None:
-        try:
-            for d in list_loopback_devices():
-                if d["index"] == device_id:
-                    device_name = d["name"]
-                    break
-        except Exception:
-            logger.debug("Could not resolve device name for index %s", device_id, exc_info=True)
-    if device_name:
-        try:
-            args.device_name = device_name
-        except Exception:
-            logger.debug("Could not set device_name on args", exc_info=True)
-
     mic_enabled = getattr(args, "mic", False)
     # Dictate passes loopback=False explicitly (see EngineAPI.start_dictation)
     # so it never opens a system-audio stream at all -- the mixer path below
     # only exists for Transcribe's opt-in "also capture my mic" case, and
     # must not run just because a mic is involved.
     loopback_enabled = getattr(args, "loopback", True)
+    mic_device_id = getattr(args, "mic_device", None)
     extra_threads: list[threading.Thread] = []
     shared_pa = None
+
+    # Resolve the loopback device: explicit --device wins, otherwise
+    # auto-detect. Skipped entirely for pure Dictate (loopback_enabled=False)
+    # -- querying/auto-detecting a *system-audio* device for a session that
+    # will never open one is both wasted WASAPI enumeration and a real risk
+    # of resolving the wrong thing (a loopback device index has no relation
+    # to an input/mic device index).
+    device_id = None
+    device_name = ""
+    if loopback_enabled:
+        from engine.audio.capture import detect_active_loopback, list_loopback_devices
+        device_id = getattr(args, "device", None)
+        if device_id is None:
+            device_id = detect_active_loopback()
+            if device_id is not None:
+                logger.info("Auto-selected device: %s", device_id)
+        if device_id is not None:
+            try:
+                for d in list_loopback_devices():
+                    if d["index"] == device_id:
+                        device_name = d["name"]
+                        break
+            except Exception:
+                logger.debug("Could not resolve device name for index %s", device_id, exc_info=True)
+        if device_name:
+            try:
+                args.device_name = device_name
+            except Exception:
+                logger.debug("Could not set device_name on args", exc_info=True)
 
     if mic_enabled and loopback_enabled:
         sys_deque = deque(maxlen=200)
@@ -149,7 +157,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
         def _mic_wrapper():
             try:
                 capture_thread(
-                    mic_deque, None, shutdown_event,
+                    mic_deque, mic_device_id, shutdown_event,
                     loopback=False, fatal_on_stream_stop=False, pa=shared_pa,
                 )
             except Exception:
@@ -174,7 +182,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
         # path above doesn't run for this mode at all.
         def _capture_wrapper():
             try:
-                capture_thread(raw_deque, None, shutdown_event, loopback=False)
+                capture_thread(raw_deque, mic_device_id, shutdown_event, loopback=False)
             except Exception:
                 logger.exception("ERROR_CAPTURE session_id=%s", getattr(args, "session_id", None))
                 shutdown_event.set()

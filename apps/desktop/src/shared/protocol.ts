@@ -16,6 +16,7 @@ export const ENGINE_COMMANDS = {
   GET_SETTINGS: "get_settings",
   SET_SETTINGS: "set_settings",
   LIST_DEVICES: "list_devices",
+  LIST_INPUT_DEVICES: "list_input_devices",
   LIST_MODELS: "list_models",
   DOWNLOAD_MODEL: "download_model",
   START_DICTATION: "start_dictation",
@@ -164,6 +165,15 @@ export interface EngineSettings {
   /** WASAPI loopback device index for Transcribe's system-audio capture, or
    * null for auto-detect. Never used by Dictate (always mic-only). */
   transcribe_device_index: number | null;
+  /** The preferred microphone device index, or null for whatever Windows'
+   * own default recording device currently is. Used by Dictate always, and
+   * by Transcribe when transcribe_include_microphone is on -- one setting
+   * for "which mic", not a separate one per feature that happens to use it. */
+  mic_device_index: number | null;
+  /** The real default for whether Transcribe also opens a mic stream --
+   * off unless the user explicitly turns it on, globally here or per
+   * session via the Transcribe screen's own toggle (see DictationSurface). */
+  transcribe_include_microphone: boolean;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */
@@ -173,6 +183,13 @@ export interface LoopbackDevice {
   channels: number;
   sample_rate: number;
 }
+
+/** `list_input_devices()` entry shape — same fields as LoopbackDevice, pass
+ * `index` as `mic_device` to start_dictation/start_transcription. A
+ * distinct name, not a distinct shape, since these are two different device
+ * lists (microphones vs. WASAPI loopback endpoints), not two encodings of
+ * the same concept. */
+export type InputDevice = LoopbackDevice;
 
 /** `list_models()` entry shape. */
 export interface ModelInfo {

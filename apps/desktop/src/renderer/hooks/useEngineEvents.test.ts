@@ -179,6 +179,8 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       push_to_talk_key: "rctrl",
       vad_energy_threshold: 0.0005,
       transcribe_device_index: null,
+      mic_device_index: null,
+      transcribe_include_microphone: false,
     };
     useEngineStore.setState({ settings: baseSettings });
     expect(audioFeedbackEnabled()).toBe(false);

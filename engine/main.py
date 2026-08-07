@@ -163,6 +163,7 @@ def build_commands(api: EngineAPI) -> dict:
         "delete_session": api.delete_session,
         "rename_session": api.rename_session,
         "list_devices": api.list_devices,
+        "list_input_devices": api.list_input_devices,
         "summarize": api.summarize,
         "check_llm_provider": api.check_llm_provider,
         "get_settings": api.get_settings,

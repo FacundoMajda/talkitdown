@@ -29,6 +29,12 @@ _ENV_VARS = {
     "push_to_talk_key": "TALKITDOWN_PUSH_TO_TALK_KEY",
     "vad_energy_threshold": "TALKITDOWN_VAD_ENERGY_THRESHOLD",
     "transcribe_device_index": "TALKITDOWN_TRANSCRIBE_DEVICE_INDEX",
+    # Not "dictate_device_index" -- this is *the* preferred microphone,
+    # used by Dictate always and by Transcribe when transcribe_include_
+    # microphone is on. One setting for one concept, not two names for the
+    # same preference depending on which feature happens to be asking.
+    "mic_device_index": "TALKITDOWN_MIC_DEVICE_INDEX",
+    "transcribe_include_microphone": "TALKITDOWN_TRANSCRIBE_INCLUDE_MICROPHONE",
 }
 
 # The one place "llama3.2" is defined -- enhancer.py's OllamaProvider default
@@ -147,6 +153,10 @@ def _clamp(value, allowed, default):
     return value if value in allowed else default
 
 
+def _is_valid_device_index(value) -> bool:
+    return value is None or (isinstance(value, int) and not isinstance(value, bool) and value >= 0)
+
+
 def _coerce_device_index(value) -> int | None:
     """None (unset/auto-detect) stays None; anything that doesn't cleanly
     parse as an int (a stray env var string, a hand-edited settings.json
@@ -177,7 +187,8 @@ def get_settings() -> dict:
     toggle_hotkey = _resolve("toggle_hotkey", DEFAULT_TOGGLE_HOTKEY)
     push_to_talk_key = _resolve("push_to_talk_key", DEFAULT_PUSH_TO_TALK_KEY)
     vad_threshold = _resolve("vad_energy_threshold", DEFAULT_VAD_ENERGY_THRESHOLD)
-    device_index = _resolve("transcribe_device_index", None)
+    transcribe_device_index = _resolve("transcribe_device_index", None)
+    mic_device_index = _resolve("mic_device_index", None)
 
     return {
         "llm_provider": provider,
@@ -204,9 +215,15 @@ def get_settings() -> dict:
         "vad_energy_threshold": (
             float(vad_threshold) if _is_valid_vad_threshold(vad_threshold) else DEFAULT_VAD_ENERGY_THRESHOLD
         ),
-        # None = auto-detect (the engine's own default when no device is
-        # passed) -- also the fallback for a corrupt/non-integer override.
-        "transcribe_device_index": _coerce_device_index(device_index),
+        # None = auto-detect / Windows' own default device (the engine's own
+        # default when no device is passed) -- also the fallback for a
+        # corrupt/non-integer override.
+        "transcribe_device_index": _coerce_device_index(transcribe_device_index),
+        "mic_device_index": _coerce_device_index(mic_device_index),
+        # The real, single source of truth for whether Transcribe opens a
+        # mic stream at all -- False here (not a hardcoded `mic=False` deep
+        # in some call site) is what makes "off by default" actually true.
+        "transcribe_include_microphone": _coerce_bool(_resolve("transcribe_include_microphone", False)),
     }
 
 
@@ -244,10 +261,9 @@ def set_settings(**kwargs) -> dict:
             f"Invalid vad_energy_threshold: {kwargs['vad_energy_threshold']!r} "
             f"(expected a number between {_VAD_ENERGY_THRESHOLD_MIN} and {_VAD_ENERGY_THRESHOLD_MAX})"
         )
-    if "transcribe_device_index" in kwargs:
-        idx = kwargs["transcribe_device_index"]
-        if idx is not None and not (isinstance(idx, int) and not isinstance(idx, bool) and idx >= 0):
-            raise ValueError(f"Invalid transcribe_device_index: {idx!r} (expected a non-negative integer or null)")
+    for key in ("transcribe_device_index", "mic_device_index"):
+        if key in kwargs and not _is_valid_device_index(kwargs[key]):
+            raise ValueError(f"Invalid {key}: {kwargs[key]!r} (expected a non-negative integer or null)")
 
     current = _read_file()
     current.update(kwargs)

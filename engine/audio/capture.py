@@ -55,6 +55,36 @@ def list_loopback_devices():
         p.terminate()
 
 
+def list_input_devices():
+    """List real microphone (non-loopback) input devices as dicts with
+    index, name, channels, sample_rate -- the mic-selection counterpart to
+    list_loopback_devices(), for Dictate's device picker. Loopback devices
+    are WASAPI's *output* endpoints tapped for capture; excluded here since
+    picking one as a "microphone" would silently capture system audio
+    instead, which is exactly the bug Dictate/Transcribe separation fixed."""
+    p = pyaudio.PyAudio()
+    try:
+        out = []
+        for i in range(p.get_device_count()):
+            try:
+                info = p.get_device_info_by_index(i)
+            except OSError as exc:
+                if getattr(exc, "errno", None) != -9996:
+                    raise
+                logger.warning("skip device index %s: invalid device info", i)
+                continue
+            if not info.get("isLoopbackDevice", False) and int(info.get("maxInputChannels", 0)) > 0:
+                out.append({
+                    "index": i,
+                    "name": info.get("name", ""),
+                    "channels": int(info.get("maxInputChannels", 0)),
+                    "sample_rate": int(info.get("defaultSampleRate", 0)),
+                })
+        return out
+    finally:
+        p.terminate()
+
+
 def list_devices():
     """Print available WASAPI loopback devices to stdout."""
     print("Available WASAPI loopback devices:")

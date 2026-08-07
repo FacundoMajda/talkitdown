@@ -197,13 +197,14 @@ export function SettingsDialog() {
     if (!form) return;
     setSaving(true);
     try {
-      // transcribe_device_index is persisted immediately by DeviceSelector's
-      // own onChange (same "optimistic, not a form field" pattern as
-      // launchAtLogin above) -- omitted here so a stale value captured when
-      // the dialog opened can't overwrite a live change made while it was
-      // still open.
+      // transcribe_device_index/mic_device_index are persisted immediately
+      // by DeviceSelector's own onChange (same "optimistic, not a form
+      // field" pattern as launchAtLogin above) -- omitted here so a stale
+      // value captured when the dialog opened can't overwrite a live
+      // change made while it was still open.
       const formToSave: Partial<EngineSettings> = { ...form };
       delete formToSave.transcribe_device_index;
+      delete formToSave.mic_device_index;
       const updated = await engineService.setSettings(formToSave);
       setSettings(updated);
       setOpen(false);
@@ -329,14 +330,53 @@ export function SettingsDialog() {
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center gap-1.5">
                           <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+                            Microphone
+                          </Label>
+                          <FieldHint>
+                            Used by Dictate always, and by Transcribe when "Also capture my microphone" below is on.
+                            Leave on auto-detect to always use Windows' own default recording device.
+                          </FieldHint>
+                        </div>
+                        <DeviceSelector kind="input" />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <Label className="text-xs text-muted-foreground uppercase tracking-wide">
                             System audio device
                           </Label>
                           <FieldHint>
                             Used by Transcribe only -- what plays through your speakers (a call, a video). Dictate
-                            always uses your default microphone and ignores this.
+                            always uses the microphone above, never this.
                           </FieldHint>
                         </div>
-                        <DeviceSelector />
+                        <DeviceSelector kind="loopback" />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <Label htmlFor="transcribe_include_microphone" className="font-normal">
+                              Also capture my microphone in Transcribe
+                            </Label>
+                            {form.transcribe_include_microphone && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                On
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground/70">
+                            Off by default -- Transcribe only hears your speakers. Turn on to also mix in your own
+                            voice (e.g. so a meeting transcript includes what you said, not just the other side).
+                            Transcribe's own screen has a quick per-session switch for this too, without changing the
+                            default here.
+                          </p>
+                        </div>
+                        <Switch
+                          id="transcribe_include_microphone"
+                          checked={form.transcribe_include_microphone}
+                          onCheckedChange={(checked) => setForm({ ...form, transcribe_include_microphone: checked })}
+                        />
                       </div>
 
                       <Separator />

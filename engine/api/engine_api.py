@@ -106,6 +106,7 @@ class EngineAPI:
         device=None,
         mic=False,
         loopback=True,
+        mic_device=None,
         model_dir=None,
         buffer_duration=DEFAULT_BUFFER_DURATION,
         overlap_duration=DEFAULT_OVERLAP_DURATION,
@@ -214,6 +215,7 @@ class EngineAPI:
             device=device,
             mic=mic,
             loopback=loopback,
+            mic_device=mic_device,
             model_dir=model_dir,
             buffer_duration=buffer_duration,
             overlap_duration=overlap_duration,
@@ -512,6 +514,13 @@ class EngineAPI:
 
         return list_loopback_devices()
 
+    def list_input_devices(self) -> list[dict]:
+        """List available microphone (non-loopback) input devices — Dictate's
+        device picker, the mic counterpart to list_devices()'s loopback list."""
+        from engine.audio.capture import list_input_devices
+
+        return list_input_devices()
+
     def list_models(self) -> list[dict]:
         """List known transcription models and whether each is already cached locally."""
         from engine.transcription.providers import parakeet
@@ -533,6 +542,7 @@ class EngineAPI:
         self,
         device=None,
         mic=True,
+        mic_device=None,
         model_dir=None,
         buffer_duration=DEFAULT_BUFFER_DURATION,
         overlap_duration=DEFAULT_OVERLAP_DURATION,
@@ -547,9 +557,10 @@ class EngineAPI:
         Dictate is always mic-only: `mic`/`device` are accepted (existing
         callers already pass them) but ignored — loopback is forced off
         unconditionally, so a system-audio stream is never opened for this
-        mode, not even by mistake. Kept as real params rather than dropped
-        so the stdin dispatcher's `handler(**args)` splat doesn't reject a
-        caller still sending them.
+        mode, not even by mistake. `mic_device`, unlike those two, IS used —
+        it picks which real microphone to record from (see
+        engine.audio.capture.list_input_devices); None means whatever
+        Windows' own default recording device currently is.
 
         No-op (returns True) if dictation is already running.
         """
@@ -593,7 +604,7 @@ class EngineAPI:
                 bus.publish(event_types.ERROR, {"message": self._error, "session_id": self._session_id})
 
         ok = self.start_transcription(
-            device=device, mic=True, loopback=False, model_dir=model_dir,
+            device=device, mic=True, loopback=False, mic_device=mic_device, model_dir=model_dir,
             buffer_duration=buffer_duration, overlap_duration=overlap_duration,
             resume_session_id=resume_session_id,
         )
