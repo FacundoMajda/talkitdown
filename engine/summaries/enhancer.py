@@ -1,7 +1,9 @@
 """LLM enhancement providers — OpenAI-compatible endpoint + Ollama native."""
 import logging
 import os
+import socket
 from abc import ABC, abstractmethod
+from urllib.parse import urlparse
 
 import httpx
 
@@ -178,6 +180,36 @@ _KNOWN_BASE_URLS = {
     "anyscale": "https://api.endpoints.anyscale.com/v1",
     "minimax": "https://api.minimax.io/v1",
 }
+
+
+def check_provider_reachable(timeout: float = 1.5) -> dict:
+    """Fast reachability probe for the configured provider's base_url --
+    a raw TCP connect with a short timeout, not a real request. Lets the
+    UI warn immediately ("Ollama isn't running") instead of the user
+    waiting through summarize()'s full retry budget (up to 3 attempts *
+    llm_timeout, ~45s at the default) only to land on the same answer.
+
+    Never raises: any resolution/connection failure just means "not
+    reachable", which is exactly the thing being checked for.
+    """
+    from engine.settings.config import get_settings
+
+    settings = get_settings()
+    name = (settings["llm_provider"] or "ollama").lower()
+    base_url = settings["llm_base_url"] or (
+        os.environ.get("OLLAMA_HOST", "http://localhost:11434") if name == "ollama" else _KNOWN_BASE_URLS.get(name)
+    )
+    if not base_url:
+        return {"available": False, "provider": name}
+
+    parsed = urlparse(base_url)
+    host = parsed.hostname or "localhost"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return {"available": True, "provider": name}
+    except OSError:
+        return {"available": False, "provider": name}
 
 
 def get_provider() -> LLMProvider:

@@ -99,7 +99,16 @@ export class EngineProcess {
     // in dev and the PyInstaller `--console` build in prod, needed so
     // stdout/stderr are real pipes) -- without this Windows can flash a
     // console window even though stdio is fully piped.
-    this.child = spawn(command, args, { cwd, windowsHide: true });
+    this.child = spawn(command, args, {
+      cwd,
+      windowsHide: true,
+      // Windows picks stdio encoding from the OS ANSI codepage unless told
+      // otherwise -- belt-and-suspenders alongside engine/main.py's own
+      // sys.stdout/stdin.reconfigure(encoding="utf-8"), in case that ever
+      // runs on a Python build old enough to lack reconfigure() (3.6),
+      // or a future refactor drops it.
+      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+    });
 
     this.child.stdout.on("data", (chunk: Buffer) => {
       this.stdoutBuffer += chunk.toString();

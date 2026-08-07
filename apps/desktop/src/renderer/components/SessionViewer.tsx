@@ -72,6 +72,18 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
     if (!lines) return;
     setSummarizing(true);
     try {
+      // A fast reachability check first -- summarize() itself swallows a
+      // down provider into "return the transcript unchanged" only after
+      // its own full retry budget (up to ~45s at default settings), which
+      // reads as the button being stuck with no explanation. This turns
+      // that into an immediate, actionable message instead.
+      const { available, provider } = await engineService.checkLlmProvider();
+      if (!available) {
+        toast.error(`Can't reach the LLM provider (${provider})`, {
+          description: "Check it's running, or update the provider in Settings.",
+        });
+        return;
+      }
       const transcriptText = lines.map((line) => line.text).join("\n");
       setSummary(await engineService.summarize(transcriptText));
     } catch (err) {

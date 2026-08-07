@@ -13,6 +13,22 @@ import sys
 import threading
 from pathlib import Path
 
+# Windows picks stdio encoding from the OS ANSI codepage (often cp1252 on a
+# Spanish/Latin-American install) unless told otherwise -- json.dumps()
+# itself is ASCII-safe (ensure_ascii defaults to True), but a non-ASCII
+# stdin *argument* (a set_settings call carrying an accented obsidian vault
+# path, say) would still mis-decode on read without this. Reconfigure both
+# explicitly rather than relying on PYTHONIOENCODING being set by whatever
+# spawns this process -- this is the one place that's guaranteed to run
+# however main() is launched (dev, packaged exe, or standalone).
+# hasattr guard: pytest replaces sys.stdin with a DontReadFromInput object
+# (no .reconfigure()) during test collection, since this module is imported
+# there too, not just run standalone.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stdin, "reconfigure"):
+    sys.stdin.reconfigure(encoding="utf-8")
+
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -148,6 +164,7 @@ def build_commands(api: EngineAPI) -> dict:
         "rename_session": api.rename_session,
         "list_devices": api.list_devices,
         "summarize": api.summarize,
+        "check_llm_provider": api.check_llm_provider,
         "get_settings": api.get_settings,
         "set_settings": api.set_settings,
         "list_models": api.list_models,

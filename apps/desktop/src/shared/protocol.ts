@@ -12,6 +12,7 @@ export const ENGINE_COMMANDS = {
   STOP_TRANSCRIPTION: "stop_transcription",
   SEARCH: "search",
   SUMMARIZE: "summarize",
+  CHECK_LLM_PROVIDER: "check_llm_provider",
   GET_SETTINGS: "get_settings",
   SET_SETTINGS: "set_settings",
   LIST_DEVICES: "list_devices",
@@ -174,4 +175,13 @@ export interface TranscriptLine {
   end_sec: number;
   text: string;
   type: string;
+}
+
+/** `check_llm_provider()`'s reply shape -- a fast reachability probe (raw
+ * TCP connect, not a real request), meant to run before summarize() so the
+ * UI can warn immediately instead of waiting through summarize()'s own
+ * full retry budget. */
+export interface LlmProviderStatus {
+  available: boolean;
+  provider: string;
 }

@@ -467,6 +467,14 @@ class EngineAPI:
 
         return get_provider().enhance(transcript, notes)
 
+    def check_llm_provider(self) -> dict:
+        """Fast reachability check for the configured LLM provider -- see
+        enhancer.check_provider_reachable's own docstring for why this is
+        a separate, cheap call rather than just calling summarize()."""
+        from engine.summaries.enhancer import check_provider_reachable
+
+        return check_provider_reachable()
+
     def get_settings(self) -> dict:
         """Return the resolved LLM settings (settings.json > env > defaults)."""
         from engine.settings.config import get_settings
