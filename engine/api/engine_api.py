@@ -529,11 +529,17 @@ class EngineAPI:
         if self._inject_handler is not None:
             return True
 
+        # Resolved once per dictation session, not per finalized segment --
+        # clipboard_only's whole point is cutting per-segment latency, so
+        # re-reading and re-parsing settings.json from disk on every single
+        # one defeats that. A mid-session change in Settings takes effect
+        # on the next start, same as most other settings already require.
+        clipboard_only = get_settings().get("dictation_paste_mode") == "clipboard_only"
+
         def _inject(data: dict | None) -> None:
             text = (data or {}).get("text", "").strip()
             if not text:
                 return
-            clipboard_only = get_settings().get("dictation_paste_mode") == "clipboard_only"
             try:
                 injector.type_text(text + " ", clipboard_only=clipboard_only)
             except injector.ClipboardFallbackUsed as exc:

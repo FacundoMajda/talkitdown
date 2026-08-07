@@ -48,8 +48,27 @@ export function App() {
     // until now nothing in the renderer ever subscribed, so the signal
     // reached the preload bridge and stopped there, completely invisible.
     return window.talkitdown.onUpdaterEvent((event) => {
-      if (event.type === "crash-detected") {
-        toast.info("Recovered from an unexpected shutdown");
+      switch (event.type) {
+        case "crash-detected":
+          toast.info("Recovered from an unexpected shutdown");
+          break;
+        case "available":
+          // autoDownload is on (Electron's own default, never overridden in
+          // updater.ts) -- "downloaded" fires later and triggers the native
+          // restart-now dialog. This is just an early, low-key heads-up.
+          toast.info(`Update ${event.version} available, downloading...`);
+          break;
+        case "error":
+          // Transient errors already retry silently with backoff (see
+          // updater.ts's own retry loop) -- only a permanent one is worth
+          // interrupting the user for, per updater.ts's own stated intent
+          // ("the renderer wants to know so it can show a one-shot
+          // diagnostic") that never actually had a renderer listener until
+          // now.
+          if (!event.transient) toast.error(`Update check failed: ${event.message}`);
+          break;
+        default:
+          break;
       }
     });
   }, []);

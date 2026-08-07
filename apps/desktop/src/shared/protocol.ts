@@ -115,9 +115,10 @@ export interface SessionSummary {
  * wasted latency every time. */
 export type DictationPasteMode = "auto" | "clipboard_only";
 
-/** "toggle" (default): Ctrl+Shift+Space starts/stops. "push_to_talk": hold
- * Right Ctrl to record, release to stop -- the toggle hotkey still works
- * in either mode, this only adds a second way to start/stop. */
+/** "toggle" (default): the global hotkey (see ToggleHotkeyCombo) starts/stops.
+ * "push_to_talk": hold Right Ctrl to record, release to stop -- the toggle
+ * hotkey still works in either mode, this only adds a second way to
+ * start/stop. */
 export type DictationActivationMode = "toggle" | "push_to_talk";
 
 /** "dictate": mic input, typed at the cursor. "transcribe": system/speaker
@@ -128,23 +129,11 @@ export type DictationActivationMode = "toggle" | "push_to_talk";
  * overlay's click-to-switch. */
 export type DictationMode = "dictate" | "transcribe";
 
-/** The global toggle hotkey is always Ctrl+Shift+<key> -- only the
- * trailing key is configurable (see engine/dictation/shortcuts.py's
- * _KEY_VKS), not a full raw key-capture recorder. */
-export type ToggleHotkeyKey =
-  | "space"
-  | "f1"
-  | "f2"
-  | "f3"
-  | "f4"
-  | "f5"
-  | "f6"
-  | "f7"
-  | "f8"
-  | "f9"
-  | "f10"
-  | "f11"
-  | "f12";
+/** A recorded global hotkey combo: "mod+mod+...+key", lowercase,
+ * `+`-joined, e.g. "ctrl+shift+space" or "alt+f9" -- see
+ * engine/dictation/shortcuts.py's parse_hotkey() for the matching parser
+ * and SettingsSheet.tsx's HotkeyRecorder for how it's captured. */
+export type ToggleHotkeyCombo = string;
 
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
@@ -160,7 +149,7 @@ export interface EngineSettings {
   dictation_audio_feedback: boolean;
   dictation_activation_mode: DictationActivationMode;
   active_mode: DictationMode;
-  toggle_hotkey: ToggleHotkeyKey;
+  toggle_hotkey: ToggleHotkeyCombo;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

@@ -175,7 +175,7 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       dictation_audio_feedback: false,
       dictation_activation_mode: "toggle",
       active_mode: "transcribe",
-      toggle_hotkey: "space",
+      toggle_hotkey: "ctrl+shift+space",
     };
     useEngineStore.setState({ settings: baseSettings });
     expect(audioFeedbackEnabled()).toBe(false);
