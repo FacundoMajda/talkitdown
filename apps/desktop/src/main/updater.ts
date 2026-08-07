@@ -37,6 +37,15 @@ const log = createLogger("updater");
 
 const REPO = "FacundoMajda/talkitdown";
 
+// update.electronjs.org (the feed URL below) only serves PUBLIC GitHub
+// repos -- this one is private, so every check would just fail with a
+// permanent 404 and show the user a confusing "Update check failed" toast
+// for something that isn't really an error, just an expected non-functional
+// state. Flip this back on once the repo goes public (or the feed URL
+// changes to something that supports private repos) -- everything else in
+// this file is already correct and ready, this is the only thing gating it.
+const UPDATE_CHECKS_ENABLED = false;
+
 // First check happens jitterMs() after launch (gives Squirrel.Windows time
 // to release its install-dir file lock AND spreads the post-launch stampede
 // across a window — see electron/electron#7155). Every 4h while the app is
@@ -110,6 +119,10 @@ function scheduleNextResume(): void {
 export function checkForUpdates(mainWindow: BrowserWindow): void {
   if (!app.isPackaged) {
     log.debug("dev mode — skipping update check");
+    return;
+  }
+  if (!UPDATE_CHECKS_ENABLED) {
+    log.debug("update checks disabled — see UPDATE_CHECKS_ENABLED's comment");
     return;
   }
   if (process.argv.includes("--squirrel-firstrun")) {
