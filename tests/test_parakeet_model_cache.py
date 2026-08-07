@@ -72,5 +72,7 @@ def test_load_model_only_loads_once_when_two_threads_race(monkeypatch, tmp_path)
     for t in threads:
         t.join(timeout=2)
 
+    assert all(not t.is_alive() for t in threads), "model-load threads did not finish"
+    assert len(results) == 2
     assert len(calls) == 1
     assert results[0] is results[1]

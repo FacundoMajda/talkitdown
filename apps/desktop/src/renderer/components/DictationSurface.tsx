@@ -16,10 +16,9 @@ import { useEngineStore, type DictationMode } from "@/stores/useEngineStore";
 import type { SessionSummary } from "../../shared/protocol";
 
 /** The one screen. Idle: a quiet record control with real recent sessions
- * sitting right below it -- like Granola's own notepad-plus-notes-list
- * home, not an empty canvas with a single floating button and nothing to
- * suggest there's an actual product here. Active: the transcript fades in
- * and takes over nearly the whole window, full-bleed with no card/border,
+ * sitting right below it, not an empty canvas with a single floating
+ * button and nothing to suggest there's an actual product here. Active:
+ * the transcript fades in and takes over nearly the whole window, full-bleed with no card/border,
  * while the same control shrinks and slides down to a small pill so the
  * words -- not the control -- hold attention. */
 export function DictationSurface() {

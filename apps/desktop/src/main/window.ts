@@ -8,7 +8,7 @@ export function createMainWindow(): BrowserWindow {
 
   const win = new BrowserWindow({
     // Wider, shorter proportions than before -- a sidebar wants the extra
-    // horizontal room, and this is closer to Granola's own aspect ratio.
+    // horizontal room, and this is a wider aspect ratio overall.
     width: 1360,
     height: 820,
     minWidth: 860,

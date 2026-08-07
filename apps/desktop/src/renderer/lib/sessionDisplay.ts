@@ -78,8 +78,8 @@ export function formatTimestamp(seconds: number): string {
 }
 
 /** Structured markdown for "copy whole transcript" -- title, day/time, then
- * one timestamped line per segment, matching what Granola-style exports
- * look like: a heading block followed by `**m:ss** text` lines. */
+ * one timestamped line per segment: a heading block followed by
+ * `**m:ss** text` lines. */
 export function transcriptToMarkdown(
   session: SessionSummary,
   lines: { start_sec: number; text: string }[],

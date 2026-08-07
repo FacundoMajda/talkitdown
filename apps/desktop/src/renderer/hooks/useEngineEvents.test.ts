@@ -98,13 +98,13 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
   it("Error sets the error message from data.message", () => {
     const actions = fakeActions();
     applyEngineEvent({ event: ENGINE_EVENTS.ERROR, data: { message: "boom" } }, actions);
-    expect(actions.calls).toEqual(["setError(boom, null)"]);
+    expect(actions.calls).toEqual(["setError(boom, null)", "setModelDownloading(false)"]);
   });
 
   it("Error with a non-string message falls back to a generic message", () => {
     const actions = fakeActions();
     applyEngineEvent({ event: ENGINE_EVENTS.ERROR, data: {} }, actions);
-    expect(actions.calls).toEqual(["setError(Unknown engine error, null)"]);
+    expect(actions.calls).toEqual(["setError(Unknown engine error, null)", "setModelDownloading(false)"]);
   });
 
   it("Error carries the session_id through, for correlating with engine.log", () => {
@@ -113,7 +113,18 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
       { event: ENGINE_EVENTS.ERROR, data: { message: "boom", session_id: "dictation_999" } },
       actions,
     );
-    expect(actions.calls).toEqual(["setError(boom, dictation_999)"]);
+    expect(actions.calls).toEqual(["setError(boom, dictation_999)", "setModelDownloading(false)"]);
+  });
+
+  it("Error clears modelDownloading, so a failed download doesn't hide behind Preparing forever", () => {
+    const actions = fakeActions();
+    applyEngineEvent({ event: ENGINE_EVENTS.MODEL_DOWNLOADING, data: {} }, actions);
+    applyEngineEvent({ event: ENGINE_EVENTS.ERROR, data: { message: "download failed" } }, actions);
+    expect(actions.calls).toEqual([
+      "setModelDownloading(true)",
+      "setError(download failed, null)",
+      "setModelDownloading(false)",
+    ]);
   });
 
   it("DictationToggle triggers no store action yet (documented, not a bug)", () => {

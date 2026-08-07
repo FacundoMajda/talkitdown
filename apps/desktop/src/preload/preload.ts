@@ -94,6 +94,7 @@ const bridge: TalkitdownBridge = {
       callback({ type: "downloaded", version: (p as { version: string }).version }),
     );
     add(UPDATER_EVENTS.NOT_AVAILABLE, () => callback({ type: "not-available" }));
+    add(UPDATER_EVENTS.CRASH_DETECTED, () => callback({ type: "crash-detected" }));
     add(UPDATER_EVENTS.ERROR, (_e, p) => {
       const payload = p as { transient: boolean; message: string };
       callback({

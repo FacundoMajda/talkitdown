@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { AppSidebar } from "@/components/AppSidebar";
 import { DictationSurface } from "@/components/DictationSurface";
 import { ErrorBanner } from "@/components/ErrorBanner";
@@ -10,8 +11,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useEngineEvents } from "@/hooks/useEngineEvents";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
+import { createLogger } from "../shared/logger";
 
-/** Granola-style shell: a collapsible icon rail on the left (shadcn's own
+const log = createLogger("App");
+
+/** A collapsible icon rail on the left (shadcn's own
  * Sidebar primitives -- open state, persistence, and the Ctrl/Cmd+B shortcut
  * all live inside SidebarProvider), the dictation surface filling the rest.
  * History and Settings live in the rail as nav items but are still just
@@ -29,11 +33,26 @@ export function App() {
     // user has opened Settings at least once. active_mode also seeds the
     // mode toggle here, so it starts in whatever mode the global hotkey and
     // overlay last agreed on, not always back to the store's own default.
-    void engineService.getSettings().then((settings) => {
-      setSettings(settings);
-      setMode(settings.active_mode);
-    });
+    engineService
+      .getSettings()
+      .then((settings) => {
+        setSettings(settings);
+        setMode(settings.active_mode);
+      })
+      .catch((err) => log.error("startup settings fetch failed", err));
   }, [setSettings, setMode]);
+
+  useEffect(() => {
+    // The main process already detects an unclean previous exit and emits
+    // this once on launch (see safeUpdateElectron.ts's bootSafeUpdate) --
+    // until now nothing in the renderer ever subscribed, so the signal
+    // reached the preload bridge and stopped there, completely invisible.
+    return window.talkitdown.onUpdaterEvent((event) => {
+      if (event.type === "crash-detected") {
+        toast.info("Recovered from an unexpected shutdown");
+      }
+    });
+  }, []);
 
   return (
     <TooltipProvider delayDuration={300}>

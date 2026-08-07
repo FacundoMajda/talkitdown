@@ -67,8 +67,8 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
         // not off on its own line. The subtitle gets real distance below
         // (a different question: what's it about) instead of crowding the
         // title. Hierarchy comes from *scale*, not weight -- the title is
-        // large but font-normal, matching Granola's own "anchor, not alert"
-        // treatment; only the live dot gets color/motion, since status is
+        // large but font-normal, an anchor rather than an alert; only the
+        // live dot gets color/motion, since status is
         // the one thing that's actually changing right now.
         <div className="mb-8 flex flex-col gap-2 border-b border-border/40 pb-4">
           <div className="flex items-center gap-2">

@@ -116,9 +116,15 @@ def make_ptt_callbacks(api: EngineAPI):
 
         if get_settings().get("dictation_activation_mode") != "push_to_talk":
             return
+        if api.is_running:
+            # Something else (the toggle hotkey, the UI) already has a
+            # session running -- this press didn't start it, so it must
+            # not claim credit for it. Marking active=True here anyway was
+            # a real bug: the eventual release would then stop a session
+            # this press never started.
+            return
         state["active"] = True
-        if not api.is_running:
-            _start_active_mode(api)
+        _start_active_mode(api)
 
     def _release() -> None:
         if not state["active"]:
@@ -170,9 +176,13 @@ def dispatch_line(line: str, commands: dict) -> None:
         if req_id is not None:
             print(json.dumps({"id": req_id, "result": to_jsonable(result)}), flush=True)
     except Exception as exc:
-        logger.exception("ERROR_DISPATCH line=%s", line)
-        bus.publish(event_types.ERROR, {"message": str(exc)})
+        # Never log the raw line -- it can carry a set_settings call's own
+        # args, including llm_api_key. cmd/id are enough to find the right
+        # request without also writing secrets into engine.log.
+        cmd = msg.get("cmd") if isinstance(msg, dict) else None
         req_id = msg.get("id") if isinstance(msg, dict) else None
+        logger.exception("ERROR_DISPATCH cmd=%s id=%s", cmd, req_id)
+        bus.publish(event_types.ERROR, {"message": str(exc)})
         if req_id is not None:
             print(json.dumps({"id": req_id, "error": str(exc)}), flush=True)
 
@@ -227,7 +237,10 @@ def _prewarm_model() -> None:
     try:
         load_model()
     except Exception:
-        logger.info("PREWARM_MODEL_FAILED — will retry on first real start_transcription() call")
+        logger.info(
+            "PREWARM_MODEL_FAILED — will retry on first real start_transcription() call",
+            exc_info=True,
+        )
 
 
 def _stdin_reader(line_queue: "queue.Queue[str | None]") -> None:

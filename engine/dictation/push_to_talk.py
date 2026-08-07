@@ -39,7 +39,11 @@ class _KBDLLHOOKSTRUCT(ctypes.Structure):
         ("scanCode", wintypes.DWORD),
         ("flags", wintypes.DWORD),
         ("time", wintypes.DWORD),
-        ("dwExtraInfo", ctypes.POINTER(wintypes.ULONG)),
+        # Win32's KBDLLHOOKSTRUCT.dwExtraInfo is ULONG_PTR -- an unsigned,
+        # pointer-sized integer, not a pointer. c_size_t matches that on
+        # both 32- and 64-bit. Unused today (edge() never reads it), but a
+        # wrong type here would misread real values if that ever changes.
+        ("dwExtraInfo", ctypes.c_size_t),
     ]
 
 

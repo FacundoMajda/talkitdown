@@ -8,7 +8,7 @@
 // "app is about to quit to install" — exactly the window we need to copy
 // user data to a backup directory AND to surface the update to the
 // renderer before quit. Driving autoUpdater directly is more lines but
-// gives us both the custom Spanish message, the backup, and the
+// gives us both a dialog we control directly, the backup, and the
 // renderer-facing IPC.
 import {
   app,
@@ -60,7 +60,6 @@ const au = autoUpdater as unknown as AutoUpdaterEE;
 // can drive the pause/resume hooks without re-plumbing callbacks).
 let appQuitting = false;
 let intervalHandle: ReturnType<typeof setInterval> | null = null;
-let resumeTimer: ReturnType<typeof setTimeout> | null = null;
 let retryCount = 0;
 let pinnedVersion: PinnedVersion | null = null;
 let pendingRendererWindow: BrowserWindow | null = null;
@@ -83,10 +82,6 @@ function clearPeriodic(): void {
   if (intervalHandle !== null) {
     clearInterval(intervalHandle);
     intervalHandle = null;
-  }
-  if (resumeTimer !== null) {
-    clearTimeout(resumeTimer);
-    resumeTimer = null;
   }
 }
 

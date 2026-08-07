@@ -44,3 +44,30 @@ def test_list_loopback_devices_skips_a_device_that_raises_invalid_device_info(mo
 
     assert [d["index"] for d in devices] == [0, 2]
     assert fake.terminated is True
+
+
+class _FakePyAudioRealFailure:
+    """Device 1 raises a genuine driver-level OSError, not -9996 -- this
+    must NOT be swallowed, or a real problem silently produces an
+    incomplete device list instead of surfacing."""
+
+    def get_device_count(self):
+        return 2
+
+    def get_device_info_by_index(self, i):
+        if i == 1:
+            raise OSError(5, "Access is denied")
+        return {"isLoopbackDevice": True, "name": "device-0", "maxInputChannels": 2, "defaultSampleRate": 48000.0}
+
+    def terminate(self):
+        pass
+
+
+def test_list_loopback_devices_reraises_an_unrelated_os_error(monkeypatch):
+    monkeypatch.setattr(capture.pyaudio, "PyAudio", lambda: _FakePyAudioRealFailure())
+
+    try:
+        capture.list_loopback_devices()
+        assert False, "expected OSError to propagate"
+    except OSError as exc:
+        assert exc.errno == 5

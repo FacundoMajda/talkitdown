@@ -87,6 +87,11 @@ export class EngineProcess {
       this.respawnTimer = null;
     }
     this.startedAt = Date.now();
+    // A respawned child starts this.stdoutBuffer fresh -- otherwise an
+    // incomplete trailing line left over from the PREVIOUS (crashed)
+    // process's stdout would prefix the new process's first chunk and
+    // break JSON parsing for however long it took to resync.
+    this.stdoutBuffer = "";
 
     const { command, args, cwd } = this.commandOverride ?? resolveEngineCommand();
     log.info(`spawning engine: ${command} ${args.join(" ")} (cwd=${cwd})`);
@@ -139,6 +144,11 @@ export class EngineProcess {
 
     this.child.on("error", (err) => {
       log.error("failed to start", err);
+      // Without this, a spawn() failure (e.g. ENOENT) leaves this.child
+      // set to a dead handle forever -- start()'s own `if (this.child)
+      // return` guard would then silently no-op every future retry, with
+      // no way back short of restarting the whole app.
+      this.child = null;
       this.emitError(
         "The transcription engine failed to start. Try reinstalling talkitdown.",
       );
