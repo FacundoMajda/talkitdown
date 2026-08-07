@@ -18,6 +18,16 @@ if (started) {
   app.quit();
 }
 
+// This is a tray-resident app -- closing the window doesn't quit it, so a
+// second launch (double-clicking the icon again, a Start Menu re-open) would
+// otherwise spawn a whole second process: its own engine child, its own
+// tray icon, its own overlay window, all duplicated. requestSingleInstanceLock
+// makes every launch after the first just hand its argv to the already-
+// running instance (via "second-instance" below) and exit immediately.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
 let mainWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let tray: ReturnType<typeof createTray> | null = null;
@@ -43,7 +53,7 @@ app.on("ready", () => {
   const bootState = bootSafeUpdate();
 
   mainWindow = createMainWindow();
-  overlayWindow = createOverlayWindow(); // hidden by default; toggled from the tray menu
+  overlayWindow = createOverlayWindow(); // hidden by default; shown whenever the main window isn't
   tray = createTray(mainWindow, overlayWindow);
   registerIpcHandlers(engine);
   engine.start();
@@ -69,6 +79,28 @@ app.on("ready", () => {
     event.preventDefault();
     mainWindow?.hide();
   });
+
+  // The overlay's whole reason to exist is standing in for the main window
+  // once it's out of view -- so it shows the instant the window actually
+  // goes away (closed to tray, minimized) and gets out of the way again the
+  // moment the window is back, rather than needing a separate manual
+  // toggle for what should just follow the window automatically. The tray
+  // menu's own manual toggle still works on top of this for whoever wants
+  // the overlay pinned regardless.
+  mainWindow.on("hide", () => overlayWindow?.show());
+  mainWindow.on("minimize", () => overlayWindow?.show());
+  mainWindow.on("show", () => overlayWindow?.hide());
+  mainWindow.on("restore", () => overlayWindow?.hide());
+});
+
+// The second (rejected) launch's argv/cwd arrive here -- respond by
+// surfacing the *existing* window instead of leaving the user thinking
+// their second launch attempt did nothing.
+app.on("second-instance", () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
 });
 
 app.on("before-quit", () => {

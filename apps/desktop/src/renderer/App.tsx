@@ -1,22 +1,27 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { DictationSurface } from "@/components/DictationSurface";
 import { ErrorBanner } from "@/components/ErrorBanner";
-import { HistorySheet } from "@/components/HistorySheet";
 import { ModelDownloadBanner } from "@/components/ModelDownloadBanner";
-import { SettingsSheet } from "@/components/SettingsSheet";
+import { Sidebar } from "@/components/Sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useEngineEvents } from "@/hooks/useEngineEvents";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 
-/** One continuous surface, no tabs and no page labels. History and Settings
- * are each just a quiet corner icon that slides a Sheet over the same
- * screen -- closing it returns to exactly what was showing before, nothing
- * to "navigate back" from. */
+const SIDEBAR_COLLAPSED_KEY = "talkitdown:sidebarCollapsed";
+
+/** Granola-style shell: a collapsible icon rail on the left, the dictation
+ * surface filling the rest. History and Settings live in the rail as nav
+ * items but are still just Sheets over this same content -- closing one
+ * returns to exactly what was showing before, nothing to "navigate back"
+ * from. */
 export function App() {
   useEngineEvents();
   const setSettings = useEngineStore((s) => s.setSettings);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1",
+  );
 
   useEffect(() => {
     // Loaded once at startup (not only when SettingsSheet opens) so
@@ -26,16 +31,30 @@ export function App() {
     void engineService.getSettings().then(setSettings);
   }, [setSettings]);
 
+  useEffect(() => {
+    localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? "1" : "0");
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        setSidebarCollapsed((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="relative flex h-screen flex-col overflow-hidden bg-background text-foreground">
-        <ErrorBanner />
-        <ModelDownloadBanner />
-        <div className="absolute top-4 right-4 z-10 flex items-center gap-1">
-          <HistorySheet />
-          <SettingsSheet />
+      <div className="flex h-screen overflow-hidden bg-background text-foreground">
+        <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed((v) => !v)} />
+        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <ErrorBanner />
+          <ModelDownloadBanner />
+          <DictationSurface />
         </div>
-        <DictationSurface />
         <Toaster position="bottom-center" />
       </div>
     </TooltipProvider>
