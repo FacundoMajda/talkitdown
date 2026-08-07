@@ -59,11 +59,32 @@ _DICTATION_ACTIVATION_MODES = ("toggle", "push_to_talk")
 # read from.
 _ACTIVE_MODES = ("dictate", "transcribe")
 
-# The global toggle hotkey is always Ctrl+Shift+<key> -- only the trailing
-# key is configurable (see engine/dictation/shortcuts.py's _KEY_VKS), not a
-# full raw key-capture recorder. Keeping the modifiers fixed avoids picking
-# a combo that collides with something else system-wide.
-_TOGGLE_HOTKEY_KEYS = ("space", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12")
+# toggle_hotkey is a free-form "mod+mod+...+key" combo the user records in
+# Settings (see SettingsSheet.tsx's HotkeyRecorder) -- e.g. "ctrl+shift+space"
+# or "alt+f9". Validated here by name only (no win32 import in this module,
+# by design -- see engine/dictation/shortcuts.py's parse_hotkey() for the
+# VK-code side of this same vocabulary, kept in sync by hand since it's a
+# short, stable list).
+_HOTKEY_MODIFIERS = ("ctrl", "alt", "shift", "win")
+_HOTKEY_KEYS = (
+    tuple("abcdefghijklmnopqrstuvwxyz")
+    + tuple("0123456789")
+    + (
+        "space", "tab", "enter", "backspace", "delete", "insert",
+        "home", "end", "pageup", "pagedown", "up", "down", "left", "right",
+    )
+    + tuple(f"f{n}" for n in range(1, 13))
+)
+DEFAULT_TOGGLE_HOTKEY = "ctrl+shift+space"
+
+
+def _is_valid_hotkey(combo: str) -> bool:
+    parts = combo.lower().split("+")
+    if len(parts) < 2:
+        return False
+    *mods, key = parts
+    return bool(mods) and all(m in _HOTKEY_MODIFIERS for m in mods) and key in _HOTKEY_KEYS
+
 
 def _coerce_bool(value) -> bool:
     if isinstance(value, bool):
@@ -86,6 +107,14 @@ def _read_file() -> dict:
         return {}
 
 
+def _clamp(value, allowed, default):
+    """Fall back to `default` if `value` isn't one of `allowed`. set_settings()
+    only ever writes a validated value, but can't stop someone from hand-editing
+    settings.json with something stale or just wrong -- reads should be as
+    defensive about that as writes already are."""
+    return value if value in allowed else default
+
+
 def get_settings() -> dict:
     """Resolve llm_provider/model/base_url/api_key/timeout: file > env > defaults."""
     overrides = _read_file()
@@ -100,6 +129,7 @@ def get_settings() -> dict:
     # "llama3.2" is only a sensible default for the ollama provider — matches
     # today's enhancer.py, which never defaults a model for other providers.
     model_default = "llama3.2" if str(provider).lower() == "ollama" else None
+    toggle_hotkey = _resolve("toggle_hotkey", DEFAULT_TOGGLE_HOTKEY)
 
     return {
         "llm_provider": provider,
@@ -112,14 +142,16 @@ def get_settings() -> dict:
         "obsidian_enabled": _coerce_bool(_resolve("obsidian_enabled", False)),
         "obsidian_vault_path": _resolve("obsidian_vault_path", ""),
         "obsidian_output_folder": _resolve("obsidian_output_folder", "Inbox/talkitdown"),
-        "dictation_paste_mode": _resolve("dictation_paste_mode", "auto"),
+        "dictation_paste_mode": _clamp(_resolve("dictation_paste_mode", "auto"), _DICTATION_PASTE_MODES, "auto"),
         # Matches Handy's own default (audio feedback on) -- a short cue on
         # recording start/stop, since the app has no persistent visible
         # "recording" chrome once the surface shrinks to its compact pill.
         "dictation_audio_feedback": _coerce_bool(_resolve("dictation_audio_feedback", True)),
-        "dictation_activation_mode": _resolve("dictation_activation_mode", "toggle"),
-        "active_mode": _resolve("active_mode", "transcribe"),
-        "toggle_hotkey": _resolve("toggle_hotkey", "space"),
+        "dictation_activation_mode": _clamp(
+            _resolve("dictation_activation_mode", "toggle"), _DICTATION_ACTIVATION_MODES, "toggle"
+        ),
+        "active_mode": _clamp(_resolve("active_mode", "transcribe"), _ACTIVE_MODES, "transcribe"),
+        "toggle_hotkey": toggle_hotkey if _is_valid_hotkey(toggle_hotkey) else DEFAULT_TOGGLE_HOTKEY,
     }
 
 
@@ -143,9 +175,10 @@ def set_settings(**kwargs) -> dict:
         )
     if "active_mode" in kwargs and kwargs["active_mode"] not in _ACTIVE_MODES:
         raise ValueError(f"Invalid active_mode: {kwargs['active_mode']!r} (expected one of {_ACTIVE_MODES})")
-    if "toggle_hotkey" in kwargs and kwargs["toggle_hotkey"] not in _TOGGLE_HOTKEY_KEYS:
+    if "toggle_hotkey" in kwargs and not _is_valid_hotkey(kwargs["toggle_hotkey"]):
         raise ValueError(
-            f"Invalid toggle_hotkey: {kwargs['toggle_hotkey']!r} (expected one of {_TOGGLE_HOTKEY_KEYS})"
+            f"Invalid toggle_hotkey: {kwargs['toggle_hotkey']!r} "
+            f"(expected \"mod+mod+...+key\", e.g. \"ctrl+shift+space\")"
         )
 
     current = _read_file()

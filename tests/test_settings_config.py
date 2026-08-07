@@ -180,25 +180,68 @@ def test_active_mode_rejects_invalid_values(monkeypatch, tmp_path):
         assert "both" in str(exc)
 
 
-def test_toggle_hotkey_defaults_to_space(monkeypatch, tmp_path):
+def test_toggle_hotkey_defaults_to_ctrl_shift_space(monkeypatch, tmp_path):
     _isolate_settings_file(monkeypatch, tmp_path)
 
-    assert config.get_settings()["toggle_hotkey"] == "space"
+    assert config.get_settings()["toggle_hotkey"] == "ctrl+shift+space"
 
 
-def test_toggle_hotkey_can_be_set_to_a_function_key(monkeypatch, tmp_path):
+def test_toggle_hotkey_can_be_set_to_any_valid_combo(monkeypatch, tmp_path):
     _isolate_settings_file(monkeypatch, tmp_path)
 
-    config.set_settings(toggle_hotkey="f9")
+    config.set_settings(toggle_hotkey="alt+f9")
 
-    assert config.get_settings()["toggle_hotkey"] == "f9"
+    assert config.get_settings()["toggle_hotkey"] == "alt+f9"
 
 
-def test_toggle_hotkey_rejects_invalid_values(monkeypatch, tmp_path):
+def test_toggle_hotkey_rejects_a_combo_with_no_modifier(monkeypatch, tmp_path):
     _isolate_settings_file(monkeypatch, tmp_path)
 
     try:
-        config.set_settings(toggle_hotkey="ctrl")
+        config.set_settings(toggle_hotkey="space")
         assert False, "expected ValueError"
     except ValueError as exc:
-        assert "ctrl" in str(exc)
+        assert "space" in str(exc)
+
+
+def test_toggle_hotkey_rejects_an_unknown_key_name(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(toggle_hotkey="ctrl+banana")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "banana" in str(exc)
+
+
+# set_settings() only ever writes a validated value -- these cover a
+# settings.json hand-edited (or from an older build) with something that
+# predates or bypasses that validation. get_settings() must clamp back to
+# the default rather than pass the bad value through.
+
+def test_get_settings_clamps_an_invalid_dictation_paste_mode_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"dictation_paste_mode": "type_directly_always"}', encoding="utf-8")
+
+    assert config.get_settings()["dictation_paste_mode"] == "auto"
+
+
+def test_get_settings_clamps_an_invalid_dictation_activation_mode_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"dictation_activation_mode": "always_on"}', encoding="utf-8")
+
+    assert config.get_settings()["dictation_activation_mode"] == "toggle"
+
+
+def test_get_settings_clamps_an_invalid_active_mode_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"active_mode": "both"}', encoding="utf-8")
+
+    assert config.get_settings()["active_mode"] == "transcribe"
+
+
+def test_get_settings_clamps_an_invalid_toggle_hotkey_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"toggle_hotkey": "just-a-plain-string"}', encoding="utf-8")
+
+    assert config.get_settings()["toggle_hotkey"] == config.DEFAULT_TOGGLE_HOTKEY

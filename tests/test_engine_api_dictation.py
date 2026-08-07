@@ -136,7 +136,11 @@ def test_dictation_paste_mode_clipboard_only_skips_send_input_and_reports_no_err
     copied = []
     monkeypatch.setattr("engine.dictation.injector._copy_to_clipboard", lambda text: copied.append(text))
     errors = []
-    bus.subscribe(event_types.ERROR, lambda data: errors.append(data))
+
+    def on_error(data):
+        errors.append(data)
+
+    bus.subscribe(event_types.ERROR, on_error)
 
     api = EngineAPI()
     try:
@@ -151,3 +155,4 @@ def test_dictation_paste_mode_clipboard_only_skips_send_input_and_reports_no_err
         assert api.error is None
     finally:
         api.stop_dictation()
+        bus.unsubscribe(event_types.ERROR, on_error)

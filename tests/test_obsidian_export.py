@@ -98,14 +98,21 @@ def test_invalid_vault_fails_without_raising_and_local_session_stays_intact(monk
     _make_session_with_a_line(api)
 
     errors = []
-    bus.subscribe(event_types.ERROR, lambda data: errors.append(data))
 
-    md_path_str = api.export_session("transcribe_1")  # must not raise
+    def on_error(data):
+        errors.append(data)
 
-    assert Path(md_path_str).exists()
-    saved = api.session_store.db.get_session("transcribe_1")
-    assert saved is not None
-    assert errors and "Obsidian" in errors[0]["message"]
+    bus.subscribe(event_types.ERROR, on_error)
+
+    try:
+        md_path_str = api.export_session("transcribe_1")  # must not raise
+
+        assert Path(md_path_str).exists()
+        saved = api.session_store.db.get_session("transcribe_1")
+        assert saved is not None
+        assert errors and "Obsidian" in errors[0]["message"]
+    finally:
+        bus.unsubscribe(event_types.ERROR, on_error)
 
 
 def test_old_settings_without_obsidian_keys_load_with_defaults(monkeypatch, tmp_path):
