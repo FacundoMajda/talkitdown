@@ -2,11 +2,12 @@
 
 ## v0.5.1 (2026-08-07)
 
-First release built and published on the `gh-stack` workflow — every PR
-below landed as a layer in one or more stacks, squash-merged into `main`.
-Everything in this entry shipped after v0.4.0; the two mid-cycle names
-"v0.5.0" (the Dictation Mode redesign) and beta-tester feedback rounds were
-internal milestones, never tagged or released on their own.
+Everything in this entry shipped after v0.4.0 across 32 commits and 18 PRs
+(#9–#26) — individual PRs early on, then `gh-stack`-managed layers for the
+later rounds, all squash-merged into `main`. The mid-cycle name "v0.5.0"
+(the Dictation Mode redesign) and the beta-tester feedback round that
+followed it were internal milestones, never tagged or released on their
+own — this is the first tag since v0.4.0.
 
 ### Architecture — Dictate and Transcribe as two real features
 
@@ -63,17 +64,26 @@ truth, or does the code hardcode something that contradicts it?
 - **Real hotkey rebind** — the global toggle hotkey's actual key (not just
   which mode it starts) is now recorded live in Settings, any modifier +
   key combination, both on the Python side (`parse_hotkey`) and the
-  matching TS capture UI (`HotkeyRecorder`).
+  matching TS capture UI (`HotkeyRecorder`). Started as just a
+  configurable *target mode* per press, then a fixed dropdown of trailing
+  keys (Ctrl+Shift always), before landing here.
 - **Push-to-talk** — hold Right Ctrl to record, release to stop, via a
   narrowly-scoped `WH_KEYBOARD_LL` hook that only ever inspects one VK code
   and never blocks or swallows any other app's keystrokes.
-- **Overlay redesign** — a draggable, liquid-capsule-shaped status pill
-  (spring physics, no linear easing) with a persisted position, glass
-  material, idle/preparing/listening/error states, and click-to-switch-mode
-  / right-click-to-focus-main-window.
+- **Overlay redesign**, in stages: draggable with a persisted position
+  (clamped back onto the nearest display if a monitor is removed or its
+  resolution changes) and a glass look; a liquid-capsule shape with spring
+  physics (no linear easing) and idle/preparing/listening/error states;
+  click-while-idle to switch Dictate/Transcribe, click-while-active to
+  stop, right-click to show/focus the main window — all reading and
+  writing the same `active_mode` setting the global hotkey and
+  push-to-talk hold use, so switching it anywhere takes effect everywhere
+  else on the next press.
 - **Settings redesigned as a real Dialog + Sidebar** (shadcn's `sidebar-13`
   pattern) instead of a single flat Sheet — a category rail on the left,
   with hierarchy, tooltips, and badges added to every field afterward.
+  Settings changes live-sync across every open window (main + overlay)
+  instead of only taking effect on next launch.
 - **LLM provider selection grouped by real privacy category** (local /
   self-hosted / third-party) with an explicit confirmation dialog before
   saving a third-party provider — dictation and transcription are 100%
@@ -81,8 +91,28 @@ truth, or does the code hardcode something that contradicts it?
   and now says so before it does.
 - **Obsidian export** — optional copy of every exported session's Markdown
   into a configured vault folder.
-- Settings changes now live-sync across every open window (main + overlay)
-  instead of only taking effect on next launch.
+- **Dictation paste method as an explicit setting** — "auto" (try typing,
+  fall back to clipboard if Windows blocks it) or "clipboard_only" for
+  anyone dictating into elevated windows/terminals often enough that the
+  typing attempt is pure wasted latency every time.
+- **Audio feedback cue** on recording start/stop (two short Web Audio
+  tones, no asset file) — on by default, toggleable in Settings, since a
+  collapsed recording indicator has no other persistent "recording"
+  signal.
+- **Granola-style sidebar shell** with a real shadcn `sidebar.tsx` (fetched
+  via the CLI, replacing a hand-rolled version that truncated labels when
+  collapsed), a real light/dark theme toggle (`next-themes`, not a
+  hardcoded dark class), and proper empty states instead of blank panels.
+- **Session multi-select and bulk delete** in History — hover-reveal
+  checkboxes, select-all, and a confirmed bulk delete that doesn't let one
+  bad row block the rest of the batch.
+- **Update availability is now visible** — `update-available`,
+  `update-downloaded`, and `update-error` events reach the renderer as
+  toasts; previously they were only ever emitted internally with nothing
+  subscribed to show them.
+- The model now **prewarms in the background at launch** instead of on
+  the first Start click — that click dropped from ~5s to ~0.4s once the
+  ~5s ONNX Runtime session load happens during launch instead.
 
 ### Reliability fixes
 
@@ -94,9 +124,54 @@ truth, or does the code hardcode something that contradicts it?
   `crypto.randomUUID()` instead of a per-module counter.
 - **UTF-8 mojibake** on non-ASCII input, traced to Python's stdin/stdout
   defaulting to the Windows ANSI codepage instead of UTF-8.
-- Engine crash-loop protection (rapid-restart detection) and auto-respawn
-  if the child process dies unexpectedly instead of leaving the app dead
-  until a manual restart.
+- **Crash on rapid stop/restart** (access violation) — `load_model()` was
+  creating a brand-new ONNX Runtime session on every single
+  `start_transcription()` call; repeatedly creating/destroying one in
+  quick succession is a documented ONNX Runtime crash class on Windows.
+  Fixed by caching the loaded model per `(dir, quantization)` for the
+  process's lifetime, guarded with a lock so the prewarm thread and a real
+  start landing at the same instant can't both load concurrently.
+- **A blank white window with no error at all** — `preload.ts` importing
+  from `updater.ts` pulled in `node:fs` via `backup.ts`'s dependency chain;
+  Electron's sandboxed preload loader can't resolve the `node:` prefix, so
+  the whole preload script threw at load time and `window.talkitdown` was
+  never defined. Fixed by moving the shared constant it needed into a
+  zero-dependency file.
+- **Engine crash-loop protection and auto-respawn** — once the engine
+  process died for any reason, the app previously just stayed dead until a
+  manual restart. It now auto-respawns after an unexpected exit (1s
+  backoff) and gives up loudly after 3 rapid crashes in a row.
+- **8 UI/UX gaps surfaced by a shadcn-conventions audit**: silent failures
+  on recording-toggle/resume/summarize now show an error toast; the device
+  list had a loading skeleton and error toast instead of rendering nothing
+  while resolving; the launch-at-login switch got the same
+  flash-of-wrong-state fix the AI-summaries section already had; tooltips
+  on two icon-only action buttons; the global hotkey is now discoverable
+  in-app; a real heading for screen readers in the rename dialog; the
+  empty History state is centered instead of top-left.
+- **A batch of Copilot-review-driven hardening** across the first merged
+  PR stack: a failed engine spawn no longer gets permanently stuck
+  no-oping; a respawned child's stdout can't be corrupted by a crashed
+  one's incomplete trailing line; only WASAPI's known "-9996" device-info
+  flake is swallowed during device enumeration (any other `OSError`
+  re-raises); the stdin dispatch error handler no longer logs the raw
+  command line (it can carry a `set_settings` call's own `llm_api_key`);
+  a push-to-talk press no longer marks itself "active" (and later
+  incorrectly stops) a session that was actually started via the toggle
+  hotkey; Obsidian export rejects an output folder that resolves outside
+  the vault and copies byte-for-byte instead of through text mode (which
+  silently normalized `\r\n` → `\n` on Windows); a non-`OperationalError`
+  migration failure now rolls back its write lock instead of leaving it
+  held for the connection's lifetime; a saved overlay position is clamped
+  back onto the nearest display if a monitor is removed; a fixed
+  `ctypes` field type in the push-to-talk hook (`ULONG_PTR` is an
+  unsigned integer, not a pointer); `CRASH_DETECTED` now actually reaches
+  the renderer that was always meant to receive it.
+- Restored real tracebacks on stdio dispatch errors (the one place in the
+  codebase that was catching and publishing an exception without also
+  logging it — the costliest place to lose one, since every client
+  command crosses it), and logged two previously-silent `except`/`pass`
+  blocks in the device-name lookup.
 - Error banner now auto-dismisses instead of requiring a manual close, and
   a proactive "Ollama isn't reachable" check runs before Summarize instead
   of the UI silently waiting through the full retry budget.
