@@ -18,19 +18,19 @@ describe("useEngineStore", () => {
 
   it("appendFinal appends and clears the partial transcript", () => {
     const { setPartial, appendFinal } = useEngineStore.getState();
-    setPartial({ text: "in progress", start: 0, end: 1, level: 0.1 });
+    setPartial({ text: "in progress", start: 0, end: 1, level: 0.1, source: null });
 
-    appendFinal({ text: "done", start: 0, end: 1, level: 0.5 });
+    appendFinal({ text: "done", start: 0, end: 1, level: 0.5, source: null });
 
     const state = useEngineStore.getState();
-    expect(state.transcript).toEqual([{ text: "done", start: 0, end: 1, level: 0.5 }]);
+    expect(state.transcript).toEqual([{ text: "done", start: 0, end: 1, level: 0.5, source: null }]);
     expect(state.partialTranscript).toBeNull();
   });
 
   it("appendFinal accumulates across multiple calls", () => {
     const { appendFinal } = useEngineStore.getState();
-    appendFinal({ text: "one", start: 0, end: 1, level: 0.1 });
-    appendFinal({ text: "two", start: 1, end: 2, level: 0.2 });
+    appendFinal({ text: "one", start: 0, end: 1, level: 0.1, source: null });
+    appendFinal({ text: "two", start: 1, end: 2, level: 0.2, source: null });
 
     expect(useEngineStore.getState().transcript.map((s) => s.text)).toEqual(["one", "two"]);
   });

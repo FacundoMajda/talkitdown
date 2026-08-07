@@ -206,7 +206,10 @@ class EngineAPI:
             try:
                 self.session_store.db.append_lines(
                     session_id,
-                    [{"start": data.get("start"), "end": data.get("end"), "text": text, "type": "final"}],
+                    [{
+                        "start": data.get("start"), "end": data.get("end"), "text": text,
+                        "type": "final", "source": data.get("source"),
+                    }],
                 )
             except Exception:
                 logger.exception("ERROR_PERSIST_LINE session_id=%s — storage hiccup, recording continues", session_id)
@@ -432,7 +435,7 @@ class EngineAPI:
             raise ValueError(f"No such session: {session_id!r}")
 
         transcript = [
-            {"start": line.get("start_sec"), "text": line.get("text", "")}
+            {"start": line.get("start_sec"), "text": line.get("text", ""), "source": line.get("source")}
             for line in self.db.get_transcript(session_id)
         ]
         device_index = int(row.device) if row.device and row.device.isdigit() else None

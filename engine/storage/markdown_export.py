@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 class TranscriptEntry(TypedDict, total=False):
     start: float | None
     text: str
+    source: str | None
 
 
 @dataclass
@@ -313,7 +314,13 @@ class SessionStore:
             text = (entry.get("text") or "").strip()
             if not text:
                 continue
-            if out:
+            # Only compare adjacent entries from the SAME source -- each
+            # source's pipeline chain already dedupes its own sliding-window
+            # overlap independently (see pipeline.py's per-chain
+            # _strip_prefix). Comparing across sources would risk stripping
+            # words from one speaker just because the other said something
+            # with a similar trailing/leading phrase.
+            if out and out[-1].get("source") == entry.get("source"):
                 prev_text = out[-1].get("text", "")
                 prev_words = _norm_words(prev_text)
                 curr_words = _norm_words(text)
@@ -340,7 +347,10 @@ class SessionStore:
                         text = " ".join(orig_words[drop:]).strip()
             if not text:
                 continue
-            out.append({"start": entry.get("start"), "text": text})
+            # source must survive this rebuild -- both _transcript_section's
+            # mark_source check AND this same loop's own out[-1].get("source")
+            # comparison on the NEXT entry depend on it still being here.
+            out.append({"start": entry.get("start"), "text": text, "source": entry.get("source")})
         return out
 
     def _transcript_section(self, data: SessionData) -> str:
@@ -355,6 +365,12 @@ class SessionStore:
             f"_{self._format_duration(data.duration_sec)} · "
             f"{data.word_count} words · {len(entries)} segments_\n\n"
         )
+
+        # Only mark source when the session actually mixed both -- a
+        # single-source session's export stays exactly as before, no
+        # visual noise for the common case.
+        sources_present = {e.get("source") for e in entries if e.get("source")}
+        mark_source = len(sources_present) > 1
 
         bullets: list[str] = []
         last_ts: float | None = None
@@ -372,7 +388,8 @@ class SessionStore:
                 if ts is not None and ts - (last_ts or 0) >= 30:
                     show_ts = True
             prefix = f"[{self._format_timestamp(ts)}] " if show_ts else ""
-            bullets.append(f"- {prefix}{text}")
+            source_tag = "**[You]** " if mark_source and entry.get("source") == "microphone" else ""
+            bullets.append(f"- {prefix}{source_tag}{text}")
             last_ts = ts
 
         return header + summary + "\n".join(bullets) + "\n"

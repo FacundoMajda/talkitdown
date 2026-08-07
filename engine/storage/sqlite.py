@@ -317,6 +317,7 @@ class SessionDB:
                 ln.get("end"),
                 ln["text"],
                 ln.get("type", "final"),
+                ln.get("source"),
             )
             for ln in lines
             if ln.get("text")
@@ -327,8 +328,8 @@ class SessionDB:
             conn.executemany(
                 """
                 INSERT INTO transcript_lines
-                    (session_id, start_sec, end_sec, text, type)
-                VALUES (?, ?, ?, ?, ?)
+                    (session_id, start_sec, end_sec, text, type, source)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 rows,
             )
@@ -348,7 +349,7 @@ class SessionDB:
         conn = self._conn()
         rows = conn.execute(
             """
-            SELECT id, start_sec, end_sec, text, type
+            SELECT id, start_sec, end_sec, text, type, source
             FROM transcript_lines
             WHERE session_id = ?
             ORDER BY id ASC

@@ -114,6 +114,11 @@ MIGRATIONS: list[Migration] = [
         db.execute("ALTER TABLE sessions ADD COLUMN capture_active INTEGER NOT NULL DEFAULT 0"),
         db.execute("ALTER TABLE sessions ADD COLUMN is_auto_title INTEGER NOT NULL DEFAULT 1"),
     ),
+    # v2 -> v3: which audio source produced each transcript line. NULL on
+    # rows written before this migration (single-source sessions from
+    # before Transcribe+Mic existed) -- callers treat NULL as "unknown
+    # source", not as an error.
+    lambda db: db.execute("ALTER TABLE transcript_lines ADD COLUMN source TEXT"),
     # Future migrations go here, e.g.:
     # lambda db: db.execute("ALTER TABLE sessions ADD COLUMN language TEXT DEFAULT 'auto'"),
 ]
@@ -139,12 +144,23 @@ def _table_exists(db: sqlite3.Connection, table: str) -> bool:
 
 
 def _has_v2_columns(db: sqlite3.Connection) -> bool:
-    """The columns MIGRATIONS[0] adds — their presence means the DB is
+    """The columns MIGRATIONS[1] adds — their presence means the DB is
     already at the post-v2 shape and can be adopted without running
-    any migration. Kept here (not in sqlite.py) so MIGRATIONS[0] stays
+    any migration. Kept here (not in sqlite.py) so MIGRATIONS[1] stays
     the single source of truth for what v2 looks like."""
     cols = {row[1] for row in db.execute("PRAGMA table_info(sessions)").fetchall()}
     return {"notes", "enhanced", "elapsed_sec", "capture_active", "is_auto_title"} <= cols
+
+
+def _has_v3_columns(db: sqlite3.Connection) -> bool:
+    """The column MIGRATIONS[2] adds — same rationale as _has_v2_columns.
+    Every legacy-adoption check must verify EVERY migration up to
+    target_version, not just the last one this function was written for —
+    that's exactly the trap the comment at this check's call site warns
+    about, and adding MIGRATIONS[2] without extending this check would
+    have fallen right into it."""
+    cols = {row[1] for row in db.execute("PRAGMA table_info(transcript_lines)").fetchall()}
+    return "source" in cols
 
 
 def run_migrations(
@@ -214,15 +230,16 @@ def run_migrations(
     if (
         adopt_legacy
         and current == 0
-        # _has_v2_columns only checks today's v2 shape -- if a future
-        # MIGRATIONS[2] (v2->v3) exists but target_version isn't at that
-        # new head, a legacy DB adopted here would be wrongly stamped past
-        # a migration it never ran. Restricting adoption to exactly the
-        # current head keeps this fast path correct without needing to
-        # generalize _has_v2_columns ahead of there being a v3 to check.
+        # Restricting adoption to exactly the current head, and checking
+        # EVERY migration's columns up to that head (not just the latest
+        # one) -- a legacy DB that has v2's columns but not v3's must fall
+        # through to running migrations normally, or MIGRATIONS[2] would
+        # never run and it'd be wrongly stamped past a migration it never
+        # actually applied.
         and target_version == len(MIGRATIONS)
         and _table_exists(db, "sessions")
         and _has_v2_columns(db)
+        and _has_v3_columns(db)
     ):
         db.execute(f"PRAGMA user_version = {target_version}")
         return target_version

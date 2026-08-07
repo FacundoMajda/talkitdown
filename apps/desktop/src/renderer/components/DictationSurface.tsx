@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
-import { AudioLines, Mic } from "lucide-react";
+import { AudioLines, Mic, MicOff } from "lucide-react";
 import { RecordingButton } from "@/components/RecordingButton";
 import { ResumeSessionPill } from "@/components/ResumeSessionPill";
 import { SessionRow } from "@/components/SessionRow";
 import { SessionViewer } from "@/components/SessionViewer";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { TranscriptPanel } from "@/components/TranscriptPanel";
 import { refreshHistory } from "@/lib/history";
 import { groupByDay } from "@/lib/sessionDisplay";
@@ -54,61 +54,77 @@ export function DictationSurface() {
           isActive ? "pointer-events-none opacity-0" : "opacity-100",
         )}
       >
-        <ToggleGroup
-          type="single"
-          value={mode}
-          onValueChange={(value) => {
-            if (!value) return;
-            const next = value as DictationMode;
-            setMode(next);
-            // Persisted so the global hotkey, push-to-talk, and the overlay's
-            // own mode switch all agree on the same "what starts next" --
-            // fire-and-forget, this is a preference save, not a user action
-            // that needs a loading/error state.
-            void engineService.setSettings({ active_mode: next });
-          }}
-          spacing={0}
-          className="rounded-full border border-border/60 bg-muted/60 p-1 shadow-inner"
-        >
-          <ToggleGroupItem
-            value="dictate"
-            className="rounded-full! px-4 text-xs font-medium text-muted-foreground transition-all active:scale-95 hover:text-foreground! data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_3px_rgba(0,0,0,0.15)] data-[state=on]:ring-1 data-[state=on]:ring-border"
+        <div className="flex items-center gap-1.5">
+          <ToggleGroup
+            type="single"
+            value={mode}
+            onValueChange={(value) => {
+              if (!value) return;
+              const next = value as DictationMode;
+              setMode(next);
+              // Persisted so the global hotkey, push-to-talk, and the overlay's
+              // own mode switch all agree on the same "what starts next" --
+              // fire-and-forget, this is a preference save, not a user action
+              // that needs a loading/error state.
+              void engineService.setSettings({ active_mode: next });
+            }}
+            spacing={0}
+            className="rounded-full border border-border/60 bg-muted/60 p-1 shadow-inner"
           >
-            Dictate
-          </ToggleGroupItem>
-          <ToggleGroupItem
-            value="transcribe"
-            className="rounded-full! px-4 text-xs font-medium text-muted-foreground transition-all active:scale-95 hover:text-foreground! data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_3px_rgba(0,0,0,0.15)] data-[state=on]:ring-1 data-[state=on]:ring-border"
-          >
-            Transcribe
-          </ToggleGroupItem>
-        </ToggleGroup>
+            <ToggleGroupItem
+              value="dictate"
+              className="rounded-full! px-4 text-xs font-medium text-muted-foreground transition-all active:scale-95 hover:text-foreground! data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_3px_rgba(0,0,0,0.15)] data-[state=on]:ring-1 data-[state=on]:ring-border"
+            >
+              Dictate
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="transcribe"
+              className="rounded-full! px-4 text-xs font-medium text-muted-foreground transition-all active:scale-95 hover:text-foreground! data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-[0_1px_3px_rgba(0,0,0,0.15)] data-[state=on]:ring-1 data-[state=on]:ring-border"
+            >
+              Transcribe
+            </ToggleGroupItem>
+          </ToggleGroup>
 
-        <p className="mt-3 mb-1 text-xs text-muted-foreground/80">
+          {/* Icon-only, no label -- glued to the mode pill instead of its own
+           * row, so opting a mic into Transcribe costs zero extra vertical
+           * space. Tooltip carries the label that would otherwise need a
+           * visible row of text. */}
+          {mode === "transcribe" && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Toggle
+                  aria-label="Also capture my mic"
+                  pressed={transcribeIncludeMic}
+                  onPressedChange={setTranscribeIncludeMic}
+                  size="sm"
+                  className={cn(
+                    "h-8 w-8 rounded-full border border-border/60 bg-muted/60 p-0 text-muted-foreground shadow-inner",
+                    "transition-all duration-200 ease-out hover:scale-110 hover:border-foreground/30 active:scale-90",
+                    "data-[state=on]:scale-105 data-[state=on]:border-transparent data-[state=on]:bg-cyan-500",
+                    "data-[state=on]:text-white data-[state=on]:shadow-[0_0_0_4px_rgba(6,182,212,0.22)]",
+                  )}
+                >
+                  {transcribeIncludeMic ? (
+                    <Mic className="h-3.5 w-3.5 animate-[bounce_0.5s_ease-out_1]" />
+                  ) : (
+                    <MicOff className="h-3.5 w-3.5" />
+                  )}
+                </Toggle>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {transcribeIncludeMic ? "Also capturing your mic" : "Also capture my mic"}
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
+
+        <p className="mt-3 mb-5 text-xs text-muted-foreground/80">
           {mode === "dictate"
             ? "Speak — it's typed at your cursor, live."
             : transcribeIncludeMic
               ? "Captures your speakers and your mic, mixed into one transcript."
               : "Captures what your speakers play (a call, video) — not your mic."}
         </p>
-
-        {mode === "transcribe" && (
-          <label
-            htmlFor="transcribe_include_mic_toggle"
-            className="mb-5 flex items-center gap-2 rounded-full border border-border/60 bg-muted/40 px-3 py-1.5"
-          >
-            <Mic className="h-3.5 w-3.5 text-muted-foreground" />
-            <Label htmlFor="transcribe_include_mic_toggle" className="cursor-pointer text-xs font-normal">
-              Also capture my mic
-            </Label>
-            <Switch
-              id="transcribe_include_mic_toggle"
-              className="scale-90"
-              checked={transcribeIncludeMic}
-              onCheckedChange={setTranscribeIncludeMic}
-            />
-          </label>
-        )}
 
         <div className="mb-7">
           <ResumeSessionPill />
