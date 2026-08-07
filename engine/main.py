@@ -175,6 +175,29 @@ def _warm_up_transcription_imports() -> None:
     import engine.transcription.pipeline  # noqa: F401
 
 
+def _prewarm_model() -> None:
+    """Load the transcription model in the background, before the user's
+    first Start click, not in response to it.
+
+    parakeet.load_model() now caches its result for the process's lifetime
+    (see engine/transcription/providers/parakeet.py), so whichever call
+    happens first -- this one, or a real start_transcription() -- pays the
+    ~5s ONNX Runtime session load; every call after that is instant. Doing
+    it here means that cost lands during app launch (while the window is
+    still opening) instead of the first time someone actually wants to
+    talk. Best-effort only: any failure (offline on a first-run download,
+    a bad model dir) is left for the real start_transcription() call to
+    hit and report properly -- this thread's only job is to be a head
+    start when things go right.
+    """
+    from engine.transcription.providers.parakeet import load_model
+
+    try:
+        load_model()
+    except Exception:
+        logger.info("PREWARM_MODEL_FAILED — will retry on first real start_transcription() call")
+
+
 def _stdin_reader(line_queue: "queue.Queue[str | None]") -> None:
     """Reads stdin on its own thread and queues each line for the main thread.
 
@@ -216,6 +239,12 @@ def main() -> None:
         bus.subscribe(name, _make_emitter(name))
 
     commands = build_commands(api)
+
+    # Fire-and-forget: gets the ~5s ONNX Runtime session load out of the way
+    # while the app is still launching, so it's not the user's own first
+    # Start click that eats it. Daemon thread so it never blocks stdin
+    # dispatch or shutdown.
+    threading.Thread(target=_prewarm_model, daemon=True).start()
 
     # The engine must be usable standalone (no client attached) — the global
     # hotkey toggles transcription directly rather than relying on a client
