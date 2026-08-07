@@ -15,6 +15,16 @@ logger = logging.getLogger(__name__)
 DEFAULT_MODEL_DIR = model_dir()
 HF_REPO_ID = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 
+# Reused across every start_transcription() call for the life of the process
+# -- NOT just a speed optimization. onnx_asr.load_model() creates a real
+# ONNX Runtime InferenceSession, and repeatedly creating/destroying one is a
+# documented ONNX Runtime crash class on Windows (a stop immediately
+# followed by another start tears down and rebuilds the session within
+# milliseconds, and one reliably landed as an access-violation crash --
+# reproduced directly, matches microsoft/onnxruntime#24529). Caching means
+# the same session just gets reused; there's nothing left to race.
+_model_cache: dict[tuple[str, str], object] = {}
+
 
 def _ensure_downloaded(model_dir: str) -> None:
     """Download model from HuggingFace if not already cached.
@@ -63,6 +73,11 @@ def load_model(model_dir=None, quantization="int8"):
     First run downloads ~670 MB from HuggingFace to %APPDATA%/talkitdown.
     """
     resolved = model_dir or DEFAULT_MODEL_DIR
+    cache_key = (resolved, quantization)
+    cached = _model_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     logger.info("Loading model (local dir: %s)", resolved)
 
     try:
@@ -80,6 +95,7 @@ def load_model(model_dir=None, quantization="int8"):
             providers=["CPUExecutionProvider"],
         )
         logger.info("Model loaded successfully.")
+        _model_cache[cache_key] = model
         return model
     except Exception as exc:
         msg = f"Failed to load model: {exc}"

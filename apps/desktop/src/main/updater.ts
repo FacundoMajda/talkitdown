@@ -19,6 +19,7 @@ import {
 } from "electron";
 import type { EventEmitter } from "node:events";
 import { createLogger } from "../shared/logger";
+import { UPDATER_EVENTS } from "../shared/updaterEvents";
 import { backupUserData } from "./backup";
 import {
   isTransientUpdateError,
@@ -63,16 +64,6 @@ let resumeTimer: ReturnType<typeof setTimeout> | null = null;
 let retryCount = 0;
 let pinnedVersion: PinnedVersion | null = null;
 let pendingRendererWindow: BrowserWindow | null = null;
-
-// IPC event names — also imported by ipc.ts + preload.ts so the renderer
-// sees a typed channel surface.
-export const UPDATER_EVENTS = {
-  AVAILABLE: "updater:available",
-  DOWNLOADED: "updater:downloaded",
-  NOT_AVAILABLE: "updater:not-available",
-  ERROR: "updater:error",
-  CRASH_DETECTED: "updater:crash-detected",
-} as const;
 
 export interface UpdaterAvailableInfo {
   version: string;

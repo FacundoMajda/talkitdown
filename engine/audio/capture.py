@@ -29,7 +29,17 @@ def list_loopback_devices():
     try:
         out = []
         for i in range(p.get_device_count()):
-            info = p.get_device_info_by_index(i)
+            try:
+                info = p.get_device_info_by_index(i)
+            except OSError:
+                # WASAPI's device list can be transiently inconsistent right
+                # as an endpoint changes state -- "Invalid device info" (-9996)
+                # for one stale index shouldn't take down enumeration of every
+                # other, still-valid device (reproduced directly; a known,
+                # documented pyaudiowpatch/PortAudio WASAPI flake, not
+                # specific to this app).
+                logger.warning("skip device index %s: invalid device info", i)
+                continue
             if info.get("isLoopbackDevice", False):
                 out.append({
                     "index": i,

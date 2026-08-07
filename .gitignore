@@ -12,7 +12,7 @@ models/*
 sessions/*
 *.log
 node_modules/
-
+.claude/*
 # PyInstaller staging/auto-generated spec (scripts/package_engine.ps1's
 # --workpath, regenerated each run) -- ephemeral, not build/, which now holds
 # committed icon source assets (build/icon.ico, build/icon.png -- see

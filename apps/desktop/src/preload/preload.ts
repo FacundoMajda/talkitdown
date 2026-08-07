@@ -4,9 +4,9 @@
 // APIs directly, only this bridge.
 import { contextBridge, ipcRenderer } from "electron";
 import type { EngineCommandMessage, EngineOutboundMessage } from "../shared/protocol";
+import { UPDATER_EVENTS } from "../shared/updaterEvents";
 import type { PinnedVersion } from "../main/safeUpdate";
 import type { BackupSummary } from "../main/backup";
-import { UPDATER_EVENTS } from "../main/updater";
 
 const IPC_COMMAND_CHANNEL = "engine:command";
 const IPC_EVENT_CHANNEL = "engine:message";
