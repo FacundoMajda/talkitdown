@@ -1,12 +1,31 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, Settings } from "lucide-react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DeviceSelector } from "@/components/DeviceSelector";
 import { HotkeyRecorder } from "@/components/HotkeyRecorder";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -19,6 +38,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { SidebarMenuButton } from "@/components/ui/sidebar";
 import { Switch } from "@/components/ui/switch";
+import { LLM_PROVIDERS, PRIVACY_NOTES, providerCategory } from "@/lib/llmProviders";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
@@ -36,6 +56,7 @@ export function SettingsSheet() {
   const [saving, setSaving] = useState(false);
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [confirmThirdParty, setConfirmThirdParty] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -80,6 +101,19 @@ export function SettingsSheet() {
 
   async function handleSave() {
     if (!form) return;
+    // A third-party provider is the one way any data ever leaves this
+    // device -- dictation/transcription never do, regardless of this
+    // setting. Gate it behind an explicit confirmation rather than a save
+    // click quietly starting to send transcript text to the internet.
+    if (providerCategory(form.llm_provider) === "third-party") {
+      setConfirmThirdParty(true);
+      return;
+    }
+    await saveSettings();
+  }
+
+  async function saveSettings() {
+    if (!form) return;
     setSaving(true);
     try {
       const updated = await engineService.setSettings(form);
@@ -91,6 +125,7 @@ export function SettingsSheet() {
       toast.error("Couldn't save settings. Try again.");
     } finally {
       setSaving(false);
+      setConfirmThirdParty(false);
     }
   }
 
@@ -174,17 +209,48 @@ export function SettingsSheet() {
             <div className="flex flex-col gap-0.5">
               <Label className="text-xs text-muted-foreground">AI summaries</Label>
               <p className="text-xs text-muted-foreground/70">
-                Turns a transcript into notes and action items. Runs against the local or
-                self-hosted model configured below.
+                Turns a transcript into notes and action items. Dictation and transcription are
+                always 100% local -- this is the only feature that can send text anywhere else,
+                and only if you pick a third-party provider below.
               </p>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="llm_provider">Provider</Label>
-              <Input
-                id="llm_provider"
+              <Select
                 value={form.llm_provider}
-                onChange={(e) => setForm({ ...form, llm_provider: e.target.value })}
-              />
+                onValueChange={(value) => setForm({ ...form, llm_provider: value })}
+              >
+                <SelectTrigger id="llm_provider" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectLabel>Local</SelectLabel>
+                    {LLM_PROVIDERS.filter((p) => p.category === "local").map((p) => (
+                      <SelectItem key={p.value} value={p.value}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                  <SelectGroup>
+                    <SelectLabel>Self-hosted</SelectLabel>
+                    {LLM_PROVIDERS.filter((p) => p.category === "custom").map((p) => (
+                      <SelectItem key={p.value} value={p.value}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                  <SelectGroup>
+                    <SelectLabel>Third-party (data leaves your device)</SelectLabel>
+                    {LLM_PROVIDERS.filter((p) => p.category === "third-party").map((p) => (
+                      <SelectItem key={p.value} value={p.value}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground/70">{PRIVACY_NOTES[providerCategory(form.llm_provider)]}</p>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="llm_model">Model</Label>
@@ -341,6 +407,25 @@ export function SettingsSheet() {
           </Button>
         </SheetFooter>
       </SheetContent>
+
+      <AlertDialog open={confirmThirdParty} onOpenChange={setConfirmThirdParty}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>This sends transcript text over the internet</AlertDialogTitle>
+            <AlertDialogDescription>
+              Dictation and transcription always run 100% locally on this device -- that never
+              changes. Summarizing through {form && LLM_PROVIDERS.find((p) => p.value === form.llm_provider)?.label}{" "}
+              sends the transcript text you choose to summarize to their servers for processing.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void saveSettings()} disabled={saving}>
+              {saving ? "Saving" : "I understand, save"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sheet>
   );
 }
