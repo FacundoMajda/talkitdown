@@ -105,14 +105,41 @@ def test_fresh_db_path_lands_at_head_with_every_v2_column():
     assert EXPECTED_V2_COLUMNS <= cols
 
 
-def test_legacy_full_v2_db_is_adopted_without_running_migrations():
-    """A user who already had the v2 schema in place (most talkitdown
+def test_legacy_fully_migrated_db_is_adopted_without_running_migrations():
+    """A user who already had the current schema in place (most talkitdown
     0.4.0+ dev installs) gets a single user_version stamp, not a stream
     of ALTER TABLE no-ops. The runner detects the existing schema and
     adopts as fully-migrated."""
     conn = _fresh_conn()
-    # Simulate "DB was at v2 before versioning existed": all tables and
-    # v2 columns present, user_version at 0.
+    # Simulate "DB was at the current head before versioning existed":
+    # every table and column up to CURRENT_SCHEMA_VERSION present, user_version at 0.
+    for stmt in SCHEMA_BASELINE:
+        conn.execute(stmt)
+    for stmt in (
+        "ALTER TABLE sessions ADD COLUMN notes TEXT",
+        "ALTER TABLE sessions ADD COLUMN enhanced TEXT",
+        "ALTER TABLE sessions ADD COLUMN elapsed_sec REAL NOT NULL DEFAULT 0",
+        "ALTER TABLE sessions ADD COLUMN capture_active INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE sessions ADD COLUMN is_auto_title INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE transcript_lines ADD COLUMN source TEXT",
+    ):
+        conn.execute(stmt)
+
+    after = run_migrations(conn, CURRENT_SCHEMA_VERSION)
+
+    assert after == CURRENT_SCHEMA_VERSION
+    cols = _columns(conn, "sessions")
+    assert EXPECTED_V2_COLUMNS <= cols
+    assert "source" in _columns(conn, "transcript_lines")
+
+
+def test_legacy_v2_db_missing_the_v3_column_is_not_wrongly_adopted():
+    """Regression: a legacy DB with the v2 sessions columns but NOT yet
+    the v3 transcript_lines.source column must fall through to running
+    MIGRATIONS[2], not get fast-path-stamped past a migration it never
+    actually ran -- adoption has to check every migration up to the
+    head, not just the most recent one this check was written for."""
+    conn = _fresh_conn()
     for stmt in SCHEMA_BASELINE:
         conn.execute(stmt)
     for stmt in (
@@ -123,12 +150,12 @@ def test_legacy_full_v2_db_is_adopted_without_running_migrations():
         "ALTER TABLE sessions ADD COLUMN is_auto_title INTEGER NOT NULL DEFAULT 1",
     ):
         conn.execute(stmt)
+    assert "source" not in _columns(conn, "transcript_lines")
 
     after = run_migrations(conn, CURRENT_SCHEMA_VERSION)
 
     assert after == CURRENT_SCHEMA_VERSION
-    cols = _columns(conn, "sessions")
-    assert EXPECTED_V2_COLUMNS <= cols
+    assert "source" in _columns(conn, "transcript_lines")
 
 
 def test_legacy_partial_db_is_walked_through_migrations():

@@ -149,7 +149,7 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
 
   const segments: DisplaySegment[] = summary
     ? [{ text: summary, start: 0 }]
-    : (lines ?? []).map((line) => ({ text: line.text, start: line.start_sec }));
+    : (lines ?? []).map((line) => ({ text: line.text, start: line.start_sec, source: line.source }));
 
   return (
     <Dialog open={session !== null} onOpenChange={(open) => !open && onClose()}>

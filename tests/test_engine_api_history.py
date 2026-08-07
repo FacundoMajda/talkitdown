@@ -38,6 +38,36 @@ def test_get_transcript_for_unknown_session_is_empty_not_an_error(monkeypatch, t
     assert api.get_transcript("does-not-exist") == []
 
 
+def test_get_transcript_preserves_source_per_line(monkeypatch, tmp_path):
+    """Storage-layer proof of "no perder el origen" -- source travels
+    through append_lines -> SQLite -> get_transcript unchanged, per line,
+    even when a session mixes both."""
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+    api.db.create_session(session_id="s-mixed")
+    api.db.append_lines("s-mixed", [
+        {"start": 0.0, "text": "what I heard", "source": "system"},
+        {"start": 1.0, "text": "what I said", "source": "microphone"},
+    ])
+
+    lines = api.get_transcript("s-mixed")
+
+    assert [line["source"] for line in lines] == ["system", "microphone"]
+
+
+def test_get_transcript_source_is_none_for_legacy_lines_without_it(monkeypatch, tmp_path):
+    """Rows written before this column existed (or by a caller that never
+    set source) must not error or silently become an unrelated value."""
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+    api.db.create_session(session_id="s-legacy")
+    api.db.append_lines("s-legacy", [{"start": 0.0, "text": "no source given"}])
+
+    lines = api.get_transcript("s-legacy")
+
+    assert lines[0]["source"] is None
+
+
 def test_export_session_writes_markdown_and_returns_its_path(monkeypatch, tmp_path):
     _isolate_app_data(monkeypatch, tmp_path)
     api = EngineAPI()
@@ -50,6 +80,32 @@ def test_export_session_writes_markdown_and_returns_its_path(monkeypatch, tmp_pa
     path = Path(path_str)
     assert path.exists()
     assert "hello from export test" in path.read_text(encoding="utf-8")
+
+
+def test_export_session_marks_microphone_lines_only_when_sources_are_mixed(monkeypatch, tmp_path):
+    """A single-source export (pure Dictate/Transcribe) stays exactly as
+    before -- no source-marker noise. A mixed Transcribe+Mic session marks
+    which lines came from the mic, so the exported file preserves "did I
+    say this or did I hear it" too, not just the live UI."""
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+
+    api.db.create_session(session_id="s-single")
+    api.db.append_lines("s-single", [{"start": 0.0, "text": "just system audio", "source": "system"}])
+    api.db.end_session("s-single", duration_sec=1.0, word_count=3)
+    single_path = Path(api.export_session("s-single"))
+    assert "[You]" not in single_path.read_text(encoding="utf-8")
+
+    api.db.create_session(session_id="s-mixed")
+    api.db.append_lines("s-mixed", [
+        {"start": 0.0, "text": "what I heard", "source": "system"},
+        {"start": 5.0, "text": "what I said", "source": "microphone"},
+    ])
+    api.db.end_session("s-mixed", duration_sec=10.0, word_count=6)
+    mixed_text = Path(api.export_session("s-mixed")).read_text(encoding="utf-8")
+    assert "[You]" in mixed_text
+    assert "**[You]** what I said" in mixed_text
+    assert "what I heard" in mixed_text and "**[You]** what I heard" not in mixed_text
 
 
 def test_export_session_raises_for_unknown_session(monkeypatch, tmp_path):

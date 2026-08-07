@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EditableTitle } from "@/components/EditableTitle";
 import { formatSessionMoment, formatTimestamp } from "@/lib/sessionDisplay";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
+import type { TranscriptSource } from "../../shared/protocol";
 
 const log = createLogger("TranscriptPanel");
 
@@ -13,6 +15,7 @@ const log = createLogger("TranscriptPanel");
 export interface DisplaySegment {
   text: string;
   start: number;
+  source?: TranscriptSource;
 }
 
 interface TranscriptPanelProps {
@@ -47,6 +50,10 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
   }, [transcript, partial, readOnly]);
 
   const isEmpty = transcript.length === 0 && !(!readOnly && partial);
+  // Only a Transcribe+Mic session ever has both sources -- everything else
+  // (pure Dictate, pure Transcribe) keeps today's single-column look
+  // exactly as-is, no alignment/color noise for the common case.
+  const mixedSources = new Set(transcript.map((s) => s.source).filter(Boolean)).size > 1;
 
   async function commitTitle(title: string): Promise<void> {
     if (!currentSessionId) return;
@@ -104,19 +111,40 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
         </div>
       ) : (
         <div className="flex flex-col gap-5 px-2">
-          {transcript.map((segment, i) => (
-            <div
-              key={`${segment.start}-${i}`}
-              className="flex animate-in items-baseline gap-3 fade-in slide-in-from-bottom-1 duration-300"
-            >
-              <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
-                {formatTimestamp(segment.start)}
-              </span>
-              <p className="text-lg leading-relaxed">{segment.text}</p>
+          {mixedSources && (
+            <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground/60">
+              <span>◂ What you heard</span>
+              <span>What you said ▸</span>
             </div>
-          ))}
+          )}
+          {transcript.map((segment, i) => {
+            const isMic = mixedSources && segment.source === "microphone";
+            return (
+              <div
+                key={`${segment.start}-${i}`}
+                className={cn(
+                  "flex animate-in items-baseline gap-3 fade-in slide-in-from-bottom-1 duration-300",
+                  mixedSources && "max-w-[82%]",
+                  mixedSources && (isMic ? "flex-row-reverse self-end text-right" : "self-start"),
+                )}
+              >
+                <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
+                  {formatTimestamp(segment.start)}
+                </span>
+                <p className={cn("text-lg leading-relaxed", isMic && "text-cyan-600 dark:text-cyan-400")}>
+                  {segment.text}
+                </p>
+              </div>
+            );
+          })}
           {!readOnly && partial && (
-            <div className="flex items-baseline gap-3">
+            <div
+              className={cn(
+                "flex items-baseline gap-3",
+                mixedSources && "max-w-[82%]",
+                mixedSources && (partial.source === "microphone" ? "flex-row-reverse self-end text-right" : "self-start"),
+              )}
+            >
               <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
                 {formatTimestamp(partial.start)}
               </span>

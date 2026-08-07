@@ -73,12 +73,21 @@ export function isEngineEventMessage(msg: EngineOutboundMessage): msg is EngineE
   return "event" in msg;
 }
 
+/** Which audio source produced a transcript segment/line -- "system" (what
+ * plays through your speakers) vs "microphone" (your own voice). null on
+ * legacy rows written before this distinction existed. Matches
+ * engine/transcription/pipeline.py's per-source chains exactly: never
+ * blended, so a Transcribe+Mic session can always tell you and the other
+ * side apart, no speaker diarization involved. */
+export type TranscriptSource = "system" | "microphone" | null;
+
 /** `PartialTranscript`/`FinalTranscript` event `data` shape. */
 export interface TranscriptSegment {
   text: string;
   start: number;
   end: number;
   level: number;
+  source: TranscriptSource;
 }
 
 /** `engine/storage/sqlite.py`'s `SessionRow` dataclass -- one `sessions` table
@@ -205,6 +214,7 @@ export interface TranscriptLine {
   end_sec: number;
   text: string;
   type: string;
+  source: TranscriptSource;
 }
 
 /** `check_llm_provider()`'s reply shape -- a fast reachability probe (raw
