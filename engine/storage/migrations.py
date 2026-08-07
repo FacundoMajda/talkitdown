@@ -131,14 +131,6 @@ def current_schema_version() -> int:
     return len(MIGRATIONS)
 
 
-def _column_exists(db: sqlite3.Connection, table: str, column: str) -> bool:
-    """PRAGMA table_info is the canonical way to ask "does this column exist?"
-    on a SQLite table — survives renames better than sqlite_schema parsing."""
-    rows = db.execute(f"PRAGMA table_info({table})").fetchall()
-    # rows are tuples when row_factory is unset: (cid, name, type, notnull, dflt_value, pk)
-    return any(row[1] == column for row in rows)
-
-
 def _table_exists(db: sqlite3.Connection, table: str) -> bool:
     row = db.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
@@ -222,6 +214,13 @@ def run_migrations(
     if (
         adopt_legacy
         and current == 0
+        # _has_v2_columns only checks today's v2 shape -- if a future
+        # MIGRATIONS[2] (v2->v3) exists but target_version isn't at that
+        # new head, a legacy DB adopted here would be wrongly stamped past
+        # a migration it never ran. Restricting adoption to exactly the
+        # current head keeps this fast path correct without needing to
+        # generalize _has_v2_columns ahead of there being a v3 to check.
+        and target_version == len(MIGRATIONS)
         and _table_exists(db, "sessions")
         and _has_v2_columns(db)
     ):
@@ -253,6 +252,14 @@ def run_migrations(
             if "duplicate column" not in str(exc).lower():
                 db.execute("ROLLBACK")
                 raise
+        except Exception:
+            # Any other failure inside a migration (a bug in the lambda,
+            # not the known duplicate-column case above) must still roll
+            # back -- otherwise this BEGIN IMMEDIATE's write lock is left
+            # open for the rest of the connection's life, and every other
+            # write on this DB starts failing with "database is locked".
+            db.execute("ROLLBACK")
+            raise
         db.execute(f"PRAGMA user_version = {target}")
         db.execute("COMMIT")
 

@@ -37,7 +37,7 @@ function ThemeMenuButton() {
   );
 }
 
-/** Granola-style icon rail, built on shadcn's own Sidebar primitives
+/** A minimalist icon rail, built on shadcn's own Sidebar primitives
  * (SidebarProvider + SidebarInset live in App.tsx). "Home" isn't a real
  * route -- the dictation surface is the only screen there is -- it's a
  * static, always-"current" item so the rail still reads as complete nav,

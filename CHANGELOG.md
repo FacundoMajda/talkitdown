@@ -15,7 +15,7 @@
 
 - **Resumable sessions** — a "Resume" affordance appears after stopping (and on any past session from History) to keep appending to that same session instead of always starting a new one. The session's own `dictate_`/`transcribe_` id prefix is the source of truth for which mode a resume continues, not whatever the caller passes.
 - **Dictate/Transcribe separation** — the two modes get distinguishable session ids (`dictate_...` vs `transcribe_...`), a mode icon in history rows, and mode-specific UI copy. Every button press starts a genuinely new session; no more accidental cross-mode data sharing.
-- **Granola-style redesign** of `apps/desktop`'s renderer: a single continuous surface (no Home/History tabs), overlay-based History/Settings sheets, a transcript-dominant active view with per-line timestamps and incremental reveal.
+- **Renderer redesign** of `apps/desktop`: a single continuous surface (no Home/History tabs), overlay-based History/Settings sheets, a transcript-dominant active view with per-line timestamps and incremental reveal.
 - **Copy full transcript** as structured Markdown (title, day/time, `**m:ss**` timestamped lines) from both the live view and any past session.
 - Session actions (rename, export, delete, copy, resume) are available both in the History list and inside an opened session, not just one or the other.
 - A `ModelDownloading`/`ModelDownloaded` event pair around the first-run ~670MB model fetch — the UI now shows "Preparing your local speech engine" instead of a frozen-looking `Starting...`.

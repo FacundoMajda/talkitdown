@@ -28,7 +28,6 @@ if str(ROOT) not in sys.path:
 from engine.storage.migrations import (  # noqa: E402
     MIGRATIONS,
     SCHEMA_BASELINE,
-    current_schema_version,
     run_migrations,
 )
 from engine.storage.sqlite import CURRENT_SCHEMA_VERSION  # noqa: E402
@@ -207,6 +206,33 @@ def test_migration_failure_mid_flight_rolls_back_version():
         assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
     finally:
         # Restore the real MIGRATIONS list so other tests aren't poisoned.
+        MIGRATIONS.pop(0)
+        assert MIGRATIONS[0] is original
+
+
+def test_migration_failure_with_a_non_operational_error_still_rolls_back():
+    """A bug in a migration lambda (ValueError, TypeError, anything other
+    than the known duplicate-column OperationalError) must still roll back
+    the open BEGIN IMMEDIATE -- otherwise the write lock stays held and
+    every later write on this connection fails with "database is locked"."""
+    conn = _legacy_v1_conn()
+
+    original = MIGRATIONS[0]
+
+    def _raise(_db):
+        raise ValueError("simulated bug in a migration")
+
+    MIGRATIONS.insert(0, _raise)
+    try:
+        import pytest
+
+        with pytest.raises(ValueError, match="simulated"):
+            run_migrations(conn, CURRENT_SCHEMA_VERSION)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 0
+        # The write lock must be released -- a plain write proves it.
+        conn.execute("INSERT INTO prefs (key, value) VALUES ('x', 'y')")
+        conn.commit()
+    finally:
         MIGRATIONS.pop(0)
         assert MIGRATIONS[0] is original
 

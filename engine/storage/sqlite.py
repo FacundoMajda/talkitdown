@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
-from engine.storage.migrations import MIGRATIONS, current_schema_version, run_migrations
+from engine.storage.migrations import current_schema_version, run_migrations
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +158,6 @@ class SessionDB:
         # installs, legacy adoption, and forward migration in one
         # place. We don't pre-run SCHEMA here because doing so would
         # leave user_version at 0 and skip the rest of the bookkeeping.
-        from engine.storage.migrations import run_migrations
         run_migrations(conn, CURRENT_SCHEMA_VERSION)
 
     # Session lifecycle

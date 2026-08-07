@@ -48,14 +48,25 @@ def export_to_obsidian(md_path: Path, vault_path: str, output_folder: str) -> Pa
 
     Reuses the exact file talkitdown already generates -- no new format, no
     second serialization path. Raises on any failure (vault disconnected,
-    permission error, etc.); callers must treat this as a non-fatal, non-
-    blocking secondary step, never letting a failure here affect the local
-    session save that already happened.
+    permission error, an output_folder that resolves outside the vault,
+    etc.); callers must treat this as a non-fatal, non-blocking secondary
+    step, never letting a failure here affect the local session save that
+    already happened.
     """
-    dest_dir = Path(vault_path) / output_folder
+    vault_root = Path(vault_path).resolve()
+    dest_dir = (vault_root / output_folder).resolve()
+    # output_folder is a user Setting (SettingsSheet's free-text field, not
+    # a fixed value), so "../../elsewhere" has to be rejected here rather
+    # than trusted to write wherever it points.
+    if vault_root != dest_dir and vault_root not in dest_dir.parents:
+        raise ValueError(f"output_folder {output_folder!r} escapes the vault root")
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / md_path.name
-    dest.write_text(md_path.read_text(encoding="utf-8"), encoding="utf-8")
+    # read_bytes/write_bytes, not read_text/write_text -- text mode
+    # normalizes newlines (\r\n -> \n) on Windows, which would silently
+    # rewrite the file talkitdown already saved instead of copying it
+    # byte-for-byte.
+    dest.write_bytes(md_path.read_bytes())
     return dest
 
 

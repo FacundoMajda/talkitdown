@@ -46,11 +46,39 @@ function savePosition(x: number, y: number): void {
   }
 }
 
+/** Pure: fit a position inside a work area, given the window's own size --
+ * split out from clampToNearestDisplay so this math is testable without an
+ * Electron `screen` instance at all. */
+export function clampToArea(
+  x: number,
+  y: number,
+  area: { x: number; y: number; width: number; height: number },
+  size: { width: number; height: number },
+): { x: number; y: number } {
+  return {
+    x: Math.min(Math.max(x, area.x), area.x + area.width - size.width),
+    y: Math.min(Math.max(y, area.y), area.y + area.height - size.height),
+  };
+}
+
+/** Clamp a saved position to whichever display it's now nearest -- a
+ * monitor removed or a resolution change since the position was saved can
+ * otherwise leave the overlay off-screen and effectively unreachable
+ * (nothing else ever resets its position back on-screen). */
+function clampToNearestDisplay(x: number, y: number): { x: number; y: number } {
+  const display = screen.getDisplayNearestPoint({ x, y });
+  return clampToArea(x, y, display.workArea, { width: WIDTH, height: HEIGHT });
+}
+
 export function createOverlayWindow(): BrowserWindow {
   const { workArea } = screen.getPrimaryDisplay();
   const saved = readSavedPosition();
-  const x = saved?.x ?? Math.round(workArea.x + (workArea.width - WIDTH) / 2);
-  const y = saved?.y ?? workArea.y + workArea.height - HEIGHT - BOTTOM_MARGIN;
+  const { x, y } = saved
+    ? clampToNearestDisplay(saved.x, saved.y)
+    : {
+        x: Math.round(workArea.x + (workArea.width - WIDTH) / 2),
+        y: workArea.y + workArea.height - HEIGHT - BOTTOM_MARGIN,
+      };
 
   const win = new BrowserWindow({
     width: WIDTH,

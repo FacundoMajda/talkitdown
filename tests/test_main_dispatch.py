@@ -263,6 +263,21 @@ def test_ptt_press_does_not_restart_when_already_running(monkeypatch):
     assert api.calls == []
 
 
+def test_ptt_release_does_not_stop_a_session_ptt_never_started(monkeypatch):
+    """A session already running via another mechanism (the toggle hotkey)
+    when Right Ctrl is pressed must not get stopped by *this* press's
+    release -- this press didn't start it, so it shouldn't be able to end
+    it either."""
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk"))
+    api = _FakeApi(running=True)
+    press, release = make_ptt_callbacks(api)
+
+    press()
+    release()
+
+    assert api.calls == []
+
+
 def test_stdin_reader_keeps_reading_while_a_slow_command_is_still_dispatching(capsys):
     """Regression: the stdin-reading loop used to call dispatch_line inline,
     so a slow handler (e.g. stop_dictation's thread.join) blocked reading

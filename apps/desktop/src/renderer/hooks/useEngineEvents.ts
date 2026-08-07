@@ -62,6 +62,11 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
       const errMsg = typeof message.data.message === "string" ? message.data.message : "Unknown engine error";
       const errSessionId = message.data.session_id;
       actions.setError(errMsg, typeof errSessionId === "string" ? errSessionId : null);
+      // A model-download failure fires an Error while modelDownloading is
+      // still true (nothing else clears it) -- without this, the overlay's
+      // render precedence keeps showing "Preparing" forever and the real
+      // error never becomes visible in that always-on-top window.
+      actions.setModelDownloading(false);
       break;
     }
     case ENGINE_EVENTS.DICTATION_TOGGLE:
