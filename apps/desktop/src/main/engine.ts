@@ -46,6 +46,16 @@ function resolveEngineCommand(): EngineProcessCommand {
   return { command: resolvePythonPath(), args: ["-m", "engine"], cwd: REPO_ROOT };
 }
 
+// If the engine dies within this long after starting, count it as a rapid
+// crash rather than a stable run that merely ended -- e.g. an audio/model
+// native crash right at startup, not "ran fine for an hour then lost power".
+const RAPID_CRASH_WINDOW_MS = 5000;
+// After this many rapid crashes in a row, stop auto-restarting -- a process
+// that dies instantly every time isn't going to be fixed by trying again,
+// and looping forever would just spam new child processes.
+const MAX_RAPID_CRASHES = 3;
+const RESPAWN_DELAY_MS = 1000;
+
 export class EngineProcess {
   private child: ChildProcessWithoutNullStreams | null = null;
   private stdoutBuffer = "";
@@ -53,6 +63,9 @@ export class EngineProcess {
   // shutdown from the process dying/crashing on its own, so only the
   // latter surfaces as an Error event to the UI.
   private stopRequested = false;
+  private startedAt = 0;
+  private rapidCrashCount = 0;
+  private respawnTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly onMessage: (message: EngineOutboundMessage) => void,
@@ -69,6 +82,11 @@ export class EngineProcess {
   start(): void {
     if (this.child) return;
     this.stopRequested = false;
+    if (this.respawnTimer) {
+      clearTimeout(this.respawnTimer);
+      this.respawnTimer = null;
+    }
+    this.startedAt = Date.now();
 
     const { command, args, cwd } = this.commandOverride ?? resolveEngineCommand();
     log.info(`spawning engine: ${command} ${args.join(" ")} (cwd=${cwd})`);
@@ -101,11 +119,22 @@ export class EngineProcess {
     this.child.on("exit", (code, signal) => {
       log.info(`process exited (code=${code}, signal=${signal})`);
       this.child = null;
-      if (!this.stopRequested && code !== 0) {
+      if (this.stopRequested || code === 0) return;
+
+      const aliveMs = Date.now() - this.startedAt;
+      this.rapidCrashCount = aliveMs < RAPID_CRASH_WINDOW_MS ? this.rapidCrashCount + 1 : 0;
+
+      if (this.rapidCrashCount >= MAX_RAPID_CRASHES) {
+        log.error(`engine crashed ${this.rapidCrashCount} times in a row -- giving up on auto-restart`);
         this.emitError(
-          "The transcription engine stopped unexpectedly. Try restarting talkitdown.",
+          "The transcription engine keeps crashing. Try restarting talkitdown.",
         );
+        return;
       }
+
+      log.info(`engine crashed unexpectedly (alive ${aliveMs}ms) -- respawning in ${RESPAWN_DELAY_MS}ms`);
+      this.emitError("The transcription engine stopped unexpectedly. Restarting...");
+      this.respawnTimer = setTimeout(() => this.start(), RESPAWN_DELAY_MS);
     });
 
     this.child.on("error", (err) => {
@@ -126,6 +155,10 @@ export class EngineProcess {
 
   stop(): void {
     this.stopRequested = true;
+    if (this.respawnTimer) {
+      clearTimeout(this.respawnTimer);
+      this.respawnTimer = null;
+    }
     if (this.child && !this.child.killed) {
       this.child.kill();
     }

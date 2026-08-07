@@ -107,6 +107,18 @@ export interface SessionSummary {
   line_count: number;
 }
 
+/** "auto": try typing directly, fall back to clipboard if Windows blocks it
+ * (e.g. UIPI + an elevated window). "clipboard_only": skip the typing
+ * attempt entirely and always copy -- for anyone who dictates into
+ * elevated windows/terminals often enough that the auto attempt is pure
+ * wasted latency every time. */
+export type DictationPasteMode = "auto" | "clipboard_only";
+
+/** "toggle" (default): Ctrl+Shift+Space starts/stops. "push_to_talk": hold
+ * Right Ctrl to record, release to stop -- the toggle hotkey still works
+ * in either mode, this only adds a second way to start/stop. */
+export type DictationActivationMode = "toggle" | "push_to_talk";
+
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
   llm_provider: string;
@@ -114,6 +126,12 @@ export interface EngineSettings {
   llm_base_url: string;
   llm_api_key: string;
   llm_timeout: number;
+  obsidian_enabled: boolean;
+  obsidian_vault_path: string;
+  obsidian_output_folder: string;
+  dictation_paste_mode: DictationPasteMode;
+  dictation_audio_feedback: boolean;
+  dictation_activation_mode: DictationActivationMode;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

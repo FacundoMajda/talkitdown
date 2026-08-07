@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import queue
 import sys
 import threading
@@ -16,10 +17,20 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Pin the HuggingFace cache to user-data BEFORE anything that might import
+# huggingface_hub transitively (engine_api pulls in the parakeet provider,
+# which imports onnx_asr, which imports huggingface_hub at module load).
+# See engine.locations.setup_hf_env for the why.
+from engine.locations import setup_hf_env
+setup_hf_env()
+
 from engine.api.engine_api import EngineAPI
+from engine.dictation.push_to_talk import start_push_to_talk_listener
 from engine.dictation.shortcuts import start_hotkey_listener
 from engine.events import bus, event_types
 from engine.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
 
 
 def _make_emitter(name: str):
@@ -62,6 +73,41 @@ def make_hotkey_toggle(api: EngineAPI):
     return _toggle
 
 
+def make_ptt_callbacks(api: EngineAPI):
+    """Build the push-to-talk press/release callbacks: hold to record.
+
+    The dictation_activation_mode setting is read live on every press (not
+    just once at startup) so flipping it in Settings takes effect
+    immediately, matching how dictation_paste_mode/dictation_audio_feedback
+    already behave -- no engine restart needed. `active` remembers whether
+    *this* press is the one that started dictation, so a mid-hold settings
+    change can't leave a recording stuck on with release now silently
+    ignored.
+
+    Factored out for the same reason as make_hotkey_toggle: testable
+    against a fake EngineAPI without a real Win32 keyboard hook.
+    """
+    state = {"active": False}
+
+    def _press() -> None:
+        from engine.settings.config import get_settings
+
+        if get_settings().get("dictation_activation_mode") != "push_to_talk":
+            return
+        state["active"] = True
+        if not api.is_running:
+            api.start_dictation(mic=True)
+
+    def _release() -> None:
+        if not state["active"]:
+            return
+        state["active"] = False
+        if api.is_running:
+            api.stop_dictation()
+
+    return _press, _release
+
+
 def build_commands(api: EngineAPI) -> dict:
     """Map stdin `cmd` names to bound EngineAPI methods."""
     return {
@@ -102,6 +148,7 @@ def dispatch_line(line: str, commands: dict) -> None:
         if req_id is not None:
             print(json.dumps({"id": req_id, "result": to_jsonable(result)}), flush=True)
     except Exception as exc:
+        logger.exception("ERROR_DISPATCH line=%s", line)
         bus.publish(event_types.ERROR, {"message": str(exc)})
         req_id = msg.get("id") if isinstance(msg, dict) else None
         if req_id is not None:
@@ -126,6 +173,29 @@ def _warm_up_transcription_imports() -> None:
     later are then just a cheap already-imported lookup.
     """
     import engine.transcription.pipeline  # noqa: F401
+
+
+def _prewarm_model() -> None:
+    """Load the transcription model in the background, before the user's
+    first Start click, not in response to it.
+
+    parakeet.load_model() now caches its result for the process's lifetime
+    (see engine/transcription/providers/parakeet.py), so whichever call
+    happens first -- this one, or a real start_transcription() -- pays the
+    ~5s ONNX Runtime session load; every call after that is instant. Doing
+    it here means that cost lands during app launch (while the window is
+    still opening) instead of the first time someone actually wants to
+    talk. Best-effort only: any failure (offline on a first-run download,
+    a bad model dir) is left for the real start_transcription() call to
+    hit and report properly -- this thread's only job is to be a head
+    start when things go right.
+    """
+    from engine.transcription.providers.parakeet import load_model
+
+    try:
+        load_model()
+    except Exception:
+        logger.info("PREWARM_MODEL_FAILED — will retry on first real start_transcription() call")
 
 
 def _stdin_reader(line_queue: "queue.Queue[str | None]") -> None:
@@ -170,11 +240,24 @@ def main() -> None:
 
     commands = build_commands(api)
 
+    # Fire-and-forget: gets the ~5s ONNX Runtime session load out of the way
+    # while the app is still launching, so it's not the user's own first
+    # Start click that eats it. Daemon thread so it never blocks stdin
+    # dispatch or shutdown.
+    threading.Thread(target=_prewarm_model, daemon=True).start()
+
     # The engine must be usable standalone (no client attached) — the global
     # hotkey toggles transcription directly rather than relying on a client
     # to supply its own callback, as apps/tui does in-process.
     hotkey_shutdown = threading.Event()
     start_hotkey_listener(callback=make_hotkey_toggle(api), shutdown_event=hotkey_shutdown)
+
+    # Always installed (regardless of dictation_activation_mode) so toggling
+    # the setting takes effect without an engine restart -- make_ptt_callbacks
+    # itself checks the live setting before acting on a press.
+    ptt_shutdown = threading.Event()
+    ptt_press, ptt_release = make_ptt_callbacks(api)
+    start_push_to_talk_listener(on_press=ptt_press, on_release=ptt_release, shutdown_event=ptt_shutdown)
 
     line_queue: "queue.Queue[str | None]" = queue.Queue()
     reader = threading.Thread(target=_stdin_reader, args=(line_queue,), daemon=True)
@@ -187,6 +270,7 @@ def main() -> None:
         dispatch_line(line, commands)
 
     hotkey_shutdown.set()
+    ptt_shutdown.set()
     api.stop_transcription()
 
 

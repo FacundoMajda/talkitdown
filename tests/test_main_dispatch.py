@@ -21,8 +21,10 @@ from engine.main import (  # noqa: E402
     build_commands,
     dispatch_line,
     make_hotkey_toggle,
+    make_ptt_callbacks,
     to_jsonable,
 )
+from engine.settings import config as settings_config  # noqa: E402
 
 
 @dataclasses.dataclass
@@ -149,6 +151,76 @@ def test_hotkey_toggle_stops_when_running():
     toggle()
 
     assert api.calls == ["stop"]
+
+
+def _fake_get_settings(mode: str):
+    return lambda: {"dictation_activation_mode": mode}
+
+
+def test_ptt_press_starts_dictation_in_push_to_talk_mode(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk"))
+    api = _FakeApi(running=False)
+    press, _release = make_ptt_callbacks(api)
+
+    press()
+
+    assert api.calls == ["start"]
+
+
+def test_ptt_press_is_a_no_op_in_toggle_mode(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("toggle"))
+    api = _FakeApi(running=False)
+    press, _release = make_ptt_callbacks(api)
+
+    press()
+
+    assert api.calls == []
+
+
+def test_ptt_release_stops_what_its_own_press_started(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk"))
+    api = _FakeApi(running=False)
+    press, release = make_ptt_callbacks(api)
+
+    press()
+    release()
+
+    assert api.calls == ["start", "stop"]
+
+
+def test_ptt_release_without_a_prior_press_is_a_no_op(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk"))
+    api = _FakeApi(running=False)
+    _press, release = make_ptt_callbacks(api)
+
+    release()
+
+    assert api.calls == []
+
+
+def test_ptt_release_still_stops_after_mode_flips_mid_hold(monkeypatch):
+    """A press that started dictation must still be releasable even if the
+    user flips the setting back to "toggle" while still holding the key --
+    otherwise the recording is stuck on with nothing left to stop it."""
+    api = _FakeApi(running=False)
+    press, release = make_ptt_callbacks(api)
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk"))
+
+    press()
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("toggle"))
+    release()
+
+    assert api.calls == ["start", "stop"]
+
+
+def test_ptt_press_does_not_restart_when_already_running(monkeypatch):
+    monkeypatch.setattr(settings_config, "get_settings", _fake_get_settings("push_to_talk"))
+    api = _FakeApi(running=True)
+    press, _release = make_ptt_callbacks(api)
+
+    press()
+
+    assert api.calls == []
 
 
 def test_stdin_reader_keeps_reading_while_a_slow_command_is_still_dispatching(capsys):

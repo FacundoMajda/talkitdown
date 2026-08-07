@@ -92,3 +92,65 @@ def test_missing_settings_file_is_treated_as_empty_not_an_error(monkeypatch, tmp
 
     assert not target.exists()
     assert settings["llm_provider"] == "ollama"
+
+
+def test_dictation_paste_mode_defaults_to_auto(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["dictation_paste_mode"] == "auto"
+
+
+def test_dictation_paste_mode_can_be_set_to_clipboard_only(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(dictation_paste_mode="clipboard_only")
+
+    assert config.get_settings()["dictation_paste_mode"] == "clipboard_only"
+
+
+def test_dictation_paste_mode_rejects_invalid_values(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(dictation_paste_mode="type_directly_always")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "type_directly_always" in str(exc)
+
+
+def test_dictation_audio_feedback_defaults_to_true(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["dictation_audio_feedback"] is True
+
+
+def test_dictation_audio_feedback_can_be_disabled(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(dictation_audio_feedback=False)
+
+    assert config.get_settings()["dictation_audio_feedback"] is False
+
+
+def test_dictation_activation_mode_defaults_to_toggle(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["dictation_activation_mode"] == "toggle"
+
+
+def test_dictation_activation_mode_can_be_set_to_push_to_talk(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(dictation_activation_mode="push_to_talk")
+
+    assert config.get_settings()["dictation_activation_mode"] == "push_to_talk"
+
+
+def test_dictation_activation_mode_rejects_invalid_values(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(dictation_activation_mode="always_on")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "always_on" in str(exc)

@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EditableTitle } from "@/components/EditableTitle";
 import { TranscriptPanel, type DisplaySegment } from "@/components/TranscriptPanel";
 import { refreshHistory } from "@/lib/history";
@@ -75,6 +76,7 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
       setSummary(await engineService.summarize(transcriptText));
     } catch (err) {
       log.error("summarize failed", err);
+      toast.error("Couldn't summarize this transcript");
     } finally {
       setSummarizing(false);
     }
@@ -143,6 +145,10 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
         <DialogHeader className="gap-1">
           <DialogTitle asChild>
             <div>
+              {/* EditableTitle renders as a <button>, not a heading -- give
+               * screen readers a real heading to land on without touching
+               * the visible, click-to-rename control. */}
+              {session && <h2 className="sr-only">{sessionTitle(session)}</h2>}
               {session && (
                 <EditableTitle
                   value={sessionTitle(session)}
@@ -192,11 +198,16 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
             {summarizing ? "Summarizing" : summary ? "Re-summarize" : "Summarize"}
           </Button>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-xs" aria-label="Session actions">
-                <MoreHorizontal className="h-3.5 w-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-xs" aria-label="Session actions">
+                    <MoreHorizontal className="h-3.5 w-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Session actions</TooltipContent>
+            </Tooltip>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => void exportOpened()}>
                 <Download className="h-3.5 w-3.5" />

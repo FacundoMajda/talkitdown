@@ -89,3 +89,22 @@ def test_type_text_does_not_touch_clipboard_when_delivery_succeeds(monkeypatch):
     injector.type_text("ok")  # must not raise
 
     assert copied == []
+
+
+def test_type_text_clipboard_only_never_calls_send_input(monkeypatch):
+    """clipboard_only=True must skip the SendInput attempt entirely -- not
+    call it and then discard the result, but never call it at all, so
+    dictating into a known-elevated window isn't wasted latency."""
+    calls = []
+    monkeypatch.setattr(injector, "_send_input_batch", lambda inputs: calls.append(inputs) or 0)
+    copied = []
+    monkeypatch.setattr(injector, "_copy_to_clipboard", lambda text: copied.append(text))
+
+    try:
+        injector.type_text("always clipboard", clipboard_only=True)
+        assert False, "expected ClipboardFallbackUsed"
+    except injector.ClipboardFallbackUsed:
+        pass
+
+    assert calls == []
+    assert copied == ["always clipboard"]

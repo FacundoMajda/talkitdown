@@ -137,11 +137,16 @@ export function HistorySheet() {
                         onOpen={() => setOpenedSession(session)}
                         actions={
                           <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon-xs" aria-label="Session actions">
-                                <MoreHorizontal className="h-3.5 w-3.5" />
-                              </Button>
-                            </DropdownMenuTrigger>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon-xs" aria-label="Session actions">
+                                    <MoreHorizontal className="h-3.5 w-3.5" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                              </TooltipTrigger>
+                              <TooltipContent side="bottom">Session actions</TooltipContent>
+                            </Tooltip>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem
                                 onSelect={() => {
@@ -175,7 +180,11 @@ export function HistorySheet() {
                   </div>
                 </div>
               ))}
-              {groups.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet.</p>}
+              {groups.length === 0 && (
+                <div className="flex h-full min-h-[50vh] items-center justify-center">
+                  <p className="text-sm text-muted-foreground">Nothing yet.</p>
+                </div>
+              )}
             </div>
           </ScrollArea>
         </SheetContent>

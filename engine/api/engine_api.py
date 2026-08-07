@@ -432,7 +432,34 @@ class EngineAPI:
             enhanced=row.enhanced,
         )
         path = self.session_store.save(data, session_id=session_id)
+        self._maybe_export_to_obsidian(path)
         return str(path)
+
+    def _maybe_export_to_obsidian(self, md_path: Path) -> None:
+        """Best-effort copy of an already-written session export into the
+        user's configured Obsidian vault. Obsidian is a secondary,
+        optional destination -- a failure here (vault disconnected, bad
+        path, permission error) must never raise, never touch the local
+        session, and only ever surface as a non-blocking warning."""
+        from engine.events import bus, event_types
+        from engine.settings.config import get_settings
+        from engine.storage.markdown_export import export_to_obsidian
+
+        settings = get_settings()
+        if not settings.get("obsidian_enabled") or not settings.get("obsidian_vault_path"):
+            return
+        try:
+            export_to_obsidian(
+                md_path,
+                settings["obsidian_vault_path"],
+                settings.get("obsidian_output_folder", "Inbox/talkitdown"),
+            )
+        except Exception:
+            logger.exception("ERROR_OBSIDIAN_EXPORT md_path=%s", md_path)
+            bus.publish(
+                event_types.ERROR,
+                {"message": "Session saved locally, but couldn't export to Obsidian."},
+            )
 
     def summarize(self, transcript: str, notes: str = "") -> str:
         """Clean up a transcript through the configured LLM provider."""
@@ -494,6 +521,7 @@ class EngineAPI:
         """
         from engine.dictation import injector
         from engine.events import bus, event_types
+        from engine.settings.config import get_settings
 
         if self._inject_handler is not None:
             return True
@@ -502,15 +530,23 @@ class EngineAPI:
             text = (data or {}).get("text", "").strip()
             if not text:
                 return
+            clipboard_only = get_settings().get("dictation_paste_mode") == "clipboard_only"
             try:
-                injector.type_text(text + " ")
+                injector.type_text(text + " ", clipboard_only=clipboard_only)
             except injector.ClipboardFallbackUsed as exc:
-                # Not a dead end: the text is on the clipboard and the
-                # user's own Ctrl+V still works even though our SendInput
-                # call didn't (typically an elevated foreground window).
-                logger.warning("INJECT_FELL_BACK_TO_CLIPBOARD session_id=%s detail=%s", self._session_id, exc)
-                self._error = str(exc)
-                bus.publish(event_types.ERROR, {"message": self._error, "session_id": self._session_id})
+                if clipboard_only:
+                    # Deliberate, not a fallback -- the user chose "always
+                    # copy to clipboard" in Settings, so this isn't an
+                    # error condition worth interrupting them with on
+                    # every single transcribed line.
+                    logger.info("INJECT_CLIPBOARD_ONLY session_id=%s", self._session_id)
+                else:
+                    # Not a dead end: the text is on the clipboard and the
+                    # user's own Ctrl+V still works even though our SendInput
+                    # call didn't (typically an elevated foreground window).
+                    logger.warning("INJECT_FELL_BACK_TO_CLIPBOARD session_id=%s detail=%s", self._session_id, exc)
+                    self._error = str(exc)
+                    bus.publish(event_types.ERROR, {"message": self._error, "session_id": self._session_id})
             except Exception as exc:
                 logger.exception("ERROR_INJECT session_id=%s", self._session_id)
                 self._error = f"Text injection failed: {exc}"

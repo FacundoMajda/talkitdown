@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AudioLines, Loader2, Mic, Square } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
@@ -59,6 +60,7 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
       }
     } catch (err) {
       log.error("dictation toggle failed", err);
+      toast.error(isActive ? "Couldn't stop recording" : "Couldn't start recording");
       setStarting(false);
     } finally {
       setPending(false);
@@ -88,7 +90,12 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
           : "h-28 w-28 shadow-[0_20px_45px_-8px_rgba(0,0,0,0.45)] hover:-translate-y-1 hover:shadow-[0_26px_55px_-8px_rgba(0,0,0,0.5)]",
         isActive
           ? isRecording
-            ? "animate-pulse bg-red-500 text-white shadow-[0_20px_45px_-8px_rgba(239,68,68,0.55)]"
+            // Dictate = mic -> red; Transcribe = speakers -> cyan. Same
+            // pulse, different hue, so the user can tell at a glance which
+            // mode the recording is in without reading anything.
+            ? mode === "transcribe"
+              ? "animate-pulse bg-cyan-500 text-white shadow-[0_20px_45px_-8px_rgba(6,182,212,0.55)]"
+              : "animate-pulse bg-red-500 text-white shadow-[0_20px_45px_-8px_rgba(239,68,68,0.55)]"
             : "bg-foreground text-background"
           : "bg-[linear-gradient(155deg,var(--color-foreground)_0%,color-mix(in_oklch,var(--color-foreground)_78%,transparent)_100%)] text-background ring-1 ring-black/10 hover:brightness-110",
       )}

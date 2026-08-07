@@ -208,6 +208,20 @@ $env:TALKITDOWN_LLM_MODEL = "local-model"
 
 On failure (timeout, connection error, empty response) the app falls back to the original transcript without interrupting capture.
 
+## Obsidian Export (Optional)
+
+Under Settings → **Advanced** in the desktop client, you can point talkitdown at a folder inside an Obsidian vault. Every time a session is exported, the exact same Markdown file talkitdown already writes locally gets copied there too — no new format, no plugin, no vault API involved.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Export sessions to Obsidian | off | Master toggle |
+| Vault folder | — | Root of your Obsidian vault (pick via the native folder browser) |
+| Output folder | `Inbox/talkitdown` | Subfolder under the vault, created automatically if missing |
+
+This is a one-way, best-effort copy: SQLite stays the source of truth, and a failed export (vault moved, permission error) never touches the locally-saved session — it just shows a non-blocking warning.
+
+**What this does *not* guarantee:** dropping a file into a vault folder isn't the same as Obsidian *displaying* it instantly. Obsidian watches its vault folder for external changes and normally picks up a single new file without a restart on a local Windows drive, but this isn't airtight — Obsidian's own forum has reports of the Files pane missing external changes on Windows in some cases, and network-drive/synced vaults are documented as less reliable (community plugins like [Vault File Refresh](https://community.obsidian.md/plugins/vault-file-refresh) exist specifically because of this). If a session doesn't show up, check the configured output folder directly in Explorer — the file is there regardless of what Obsidian's UI has caught up to.
+
 ## Architecture
 
 talkitdown is split into a UI-agnostic **engine** and thin **client** apps over a stable public API + event bus (`shared/protocol/README.md`). See [docs/architecture.md](docs/architecture.md) for the full threading model.

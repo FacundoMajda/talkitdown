@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
 import { sessionKindFromId } from "@/lib/sessionDisplay";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
@@ -31,6 +32,7 @@ export function ResumeSessionPill() {
       await (mode === "dictate" ? engineService.startDictation(args) : engineService.startTranscription(args));
     } catch (err) {
       log.error("resume failed", err);
+      toast.error("Couldn't resume that session");
     } finally {
       setPending(false);
     }

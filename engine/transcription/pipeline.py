@@ -107,12 +107,12 @@ def run_pipeline(args, shutdown_event=None, model=None):
                     device_name = d["name"]
                     break
         except Exception:
-            pass
+            logger.debug("Could not resolve device name for index %s", device_id, exc_info=True)
     if device_name:
         try:
             args.device_name = device_name
         except Exception:
-            pass
+            logger.debug("Could not set device_name on args", exc_info=True)
 
     mic_enabled = getattr(args, "mic", False)
     extra_threads: list[threading.Thread] = []

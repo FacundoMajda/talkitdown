@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { ENGINE_EVENTS } from "../../shared/protocol";
-import type { EngineEventMessage } from "../../shared/protocol";
-import { applyEngineEvent, type EngineEventActions } from "./useEngineEvents";
+import type { EngineEventMessage, EngineSettings } from "../../shared/protocol";
+import { useEngineStore } from "../stores/useEngineStore";
+import { applyEngineEvent, audioFeedbackEnabled, type EngineEventActions } from "./useEngineEvents";
 
 function fakeActions(): EngineEventActions & { calls: string[] } {
   const calls: string[] = [];
@@ -14,14 +15,20 @@ function fakeActions(): EngineEventActions & { calls: string[] } {
     setCurrentSessionId: (id) => calls.push(`setCurrentSessionId(${id})`),
     setLastStoppedSessionId: (id) => calls.push(`setLastStoppedSessionId(${id})`),
     setModelDownloading: (downloading) => calls.push(`setModelDownloading(${downloading})`),
+    onRecordingStarted: () => calls.push("onRecordingStarted()"),
+    onRecordingStopped: () => calls.push("onRecordingStopped()"),
   };
 }
 
 describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () => {
-  it("AudioStarted -> Recording, with no session_id", () => {
+  it("AudioStarted -> Recording, with no session_id, triggers the started cue", () => {
     const actions = fakeActions();
     applyEngineEvent({ event: ENGINE_EVENTS.AUDIO_STARTED, data: {} }, actions);
-    expect(actions.calls).toEqual(["setStatus(Recording)", "setCurrentSessionId(null)"]);
+    expect(actions.calls).toEqual([
+      "setStatus(Recording)",
+      "setCurrentSessionId(null)",
+      "onRecordingStarted()",
+    ]);
   });
 
   it("AudioStarted carries the live session id through to the store", () => {
@@ -30,16 +37,21 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
       { event: ENGINE_EVENTS.AUDIO_STARTED, data: { session_id: "dictation_123" } },
       actions,
     );
-    expect(actions.calls).toEqual(["setStatus(Recording)", "setCurrentSessionId(dictation_123)"]);
+    expect(actions.calls).toEqual([
+      "setStatus(Recording)",
+      "setCurrentSessionId(dictation_123)",
+      "onRecordingStarted()",
+    ]);
   });
 
-  it("RecordingStopped -> Idle, clears the current session id, no last-stopped id without one", () => {
+  it("RecordingStopped -> Idle, clears the current session id, no last-stopped id without one, triggers the stopped cue", () => {
     const actions = fakeActions();
     applyEngineEvent({ event: ENGINE_EVENTS.RECORDING_STOPPED, data: {} }, actions);
     expect(actions.calls).toEqual([
       "setStatus(Idle)",
       "setCurrentSessionId(null)",
       "setLastStoppedSessionId(null)",
+      "onRecordingStopped()",
     ]);
   });
 
@@ -53,6 +65,7 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
       "setStatus(Idle)",
       "setCurrentSessionId(null)",
       "setLastStoppedSessionId(transcribe_123)",
+      "onRecordingStopped()",
     ]);
   });
 
@@ -112,5 +125,37 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
     applyEngineEvent({ event: ENGINE_EVENTS.MODEL_DOWNLOADING, data: {} }, actions);
     applyEngineEvent({ event: ENGINE_EVENTS.MODEL_DOWNLOADED, data: {} }, actions);
     expect(actions.calls).toEqual(["setModelDownloading(true)", "setModelDownloading(false)"]);
+  });
+});
+
+describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
+  afterEach(() => {
+    useEngineStore.setState({ settings: null });
+  });
+
+  it("defaults to true before settings have ever loaded", () => {
+    useEngineStore.setState({ settings: null });
+    expect(audioFeedbackEnabled()).toBe(true);
+  });
+
+  it("reflects dictation_audio_feedback once settings have loaded", () => {
+    const baseSettings: EngineSettings = {
+      llm_provider: "ollama",
+      llm_model: "llama3.2",
+      llm_base_url: "",
+      llm_api_key: "",
+      llm_timeout: 15,
+      obsidian_enabled: false,
+      obsidian_vault_path: "",
+      obsidian_output_folder: "Inbox/talkitdown",
+      dictation_paste_mode: "auto",
+      dictation_audio_feedback: false,
+      dictation_activation_mode: "toggle",
+    };
+    useEngineStore.setState({ settings: baseSettings });
+    expect(audioFeedbackEnabled()).toBe(false);
+
+    useEngineStore.setState({ settings: { ...baseSettings, dictation_audio_feedback: true } });
+    expect(audioFeedbackEnabled()).toBe(true);
   });
 });

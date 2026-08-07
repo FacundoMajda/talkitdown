@@ -4,6 +4,7 @@ Satisfies the TranscriptionProvider contract in base.py by convention
 (matching call shapes) — not yet wrapped in a class; see base.py.
 """
 import logging
+import threading
 from pathlib import Path
 
 import onnx_asr
@@ -14,6 +15,22 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_DIR = model_dir()
 HF_REPO_ID = "istupakov/parakeet-tdt-0.6b-v3-onnx"
+
+# Reused across every start_transcription() call for the life of the process
+# -- NOT just a speed optimization. onnx_asr.load_model() creates a real
+# ONNX Runtime InferenceSession, and repeatedly creating/destroying one is a
+# documented ONNX Runtime crash class on Windows (a stop immediately
+# followed by another start tears down and rebuilds the session within
+# milliseconds, and one reliably landed as an access-violation crash --
+# reproduced directly, matches microsoft/onnxruntime#24529). Caching means
+# the same session just gets reused; there's nothing left to race.
+_model_cache: dict[tuple[str, str], object] = {}
+# Guards the check-then-load-then-populate sequence below -- without this,
+# the background prewarm thread (engine/main.py) and a real
+# start_transcription() landing at the same moment could both see an empty
+# cache and both call onnx_asr.load_model() concurrently, which is exactly
+# the concurrent-session-creation crash this cache was added to eliminate.
+_load_lock = threading.Lock()
 
 
 def _ensure_downloaded(model_dir: str) -> None:
@@ -63,28 +80,41 @@ def load_model(model_dir=None, quantization="int8"):
     First run downloads ~670 MB from HuggingFace to %APPDATA%/talkitdown.
     """
     resolved = model_dir or DEFAULT_MODEL_DIR
-    logger.info("Loading model (local dir: %s)", resolved)
+    cache_key = (resolved, quantization)
+    cached = _model_cache.get(cache_key)
+    if cached is not None:
+        return cached
 
-    try:
-        _ensure_downloaded(resolved)
-    except Exception as exc:
-        msg = f"Failed to download model: {exc}"
-        logger.error(msg)
-        raise RuntimeError(msg) from exc
+    with _load_lock:
+        # Re-check: another thread may have finished loading while this one
+        # was waiting for the lock.
+        cached = _model_cache.get(cache_key)
+        if cached is not None:
+            return cached
 
-    try:
-        model = onnx_asr.load_model(
-            "nemo-parakeet-tdt-0.6b-v3",
-            resolved,
-            quantization=quantization,
-            providers=["CPUExecutionProvider"],
-        )
-        logger.info("Model loaded successfully.")
-        return model
-    except Exception as exc:
-        msg = f"Failed to load model: {exc}"
-        logger.error(msg)
-        raise RuntimeError(msg) from exc
+        logger.info("Loading model (local dir: %s)", resolved)
+
+        try:
+            _ensure_downloaded(resolved)
+        except Exception as exc:
+            msg = f"Failed to download model: {exc}"
+            logger.error(msg)
+            raise RuntimeError(msg) from exc
+
+        try:
+            model = onnx_asr.load_model(
+                "nemo-parakeet-tdt-0.6b-v3",
+                resolved,
+                quantization=quantization,
+                providers=["CPUExecutionProvider"],
+            )
+            logger.info("Model loaded successfully.")
+            _model_cache[cache_key] = model
+            return model
+        except Exception as exc:
+            msg = f"Failed to load model: {exc}"
+            logger.error(msg)
+            raise RuntimeError(msg) from exc
 
 
 def transcribe(model, samples, sample_rate=16000):

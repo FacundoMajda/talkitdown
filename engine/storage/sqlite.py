@@ -17,55 +17,15 @@ from datetime import datetime
 from pathlib import Path
 from typing import Iterable
 
+from engine.storage.migrations import MIGRATIONS, current_schema_version, run_migrations
+
 logger = logging.getLogger(__name__)
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS schema_version (
-    version INTEGER NOT NULL PRIMARY KEY
-);
-
-CREATE TABLE IF NOT EXISTS sessions (
-    id              TEXT PRIMARY KEY,
-    started_at      REAL NOT NULL,
-    ended_at        REAL,
-    model           TEXT,
-    device          TEXT,
-    word_count      INTEGER NOT NULL DEFAULT 0,
-    duration_sec    REAL NOT NULL DEFAULT 0,
-    title           TEXT,
-    md_path         TEXT,
-    notes           TEXT,
-    enhanced        TEXT,
-    elapsed_sec     REAL NOT NULL DEFAULT 0,
-    capture_active  INTEGER NOT NULL DEFAULT 0,
-    is_auto_title   INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC);
-CREATE INDEX IF NOT EXISTS idx_sessions_ended   ON sessions(ended_at DESC);
-
-CREATE TABLE IF NOT EXISTS transcript_lines (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    session_id  TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-    start_sec   REAL,
-    end_sec     REAL,
-    text        TEXT NOT NULL,
-    type        TEXT NOT NULL DEFAULT 'final',
-    created_at  REAL NOT NULL DEFAULT (julianday('now'))
-);
-CREATE INDEX IF NOT EXISTS idx_lines_session ON transcript_lines(session_id, id);
-
-CREATE VIRTUAL TABLE IF NOT EXISTS transcript_fts USING fts5(
-    text,
-    tokenize='unicode61 remove_diacritics 2'
-);
-
-CREATE TABLE IF NOT EXISTS prefs (
-    key   TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-);
-"""
-
-CURRENT_SCHEMA_VERSION = 3
+# Schema version tracked via `PRAGMA user_version` (32-bit integer in
+# the SQLite file header). Append a new entry to MIGRATIONS in
+# engine.storage.migrations and `current_schema_version()` returns the
+# bumped head — no second-place edit needed.
+CURRENT_SCHEMA_VERSION = current_schema_version()
 
 
 @dataclass
@@ -193,24 +153,13 @@ class SessionDB:
         ) from last_error
 
     def _init_schema(self, conn: sqlite3.Connection) -> None:
-        conn.executescript(SCHEMA)
-        row = conn.execute("SELECT version FROM schema_version").fetchone()
-        if row is None:
-            conn.execute(
-                "INSERT INTO schema_version(version) VALUES (?)",
-                (CURRENT_SCHEMA_VERSION,),
-            )
-            return
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
-        for col, ddl in (
-            ("notes", "ALTER TABLE sessions ADD COLUMN notes TEXT"),
-            ("enhanced", "ALTER TABLE sessions ADD COLUMN enhanced TEXT"),
-            ("elapsed_sec", "ALTER TABLE sessions ADD COLUMN elapsed_sec REAL NOT NULL DEFAULT 0"),
-            ("capture_active", "ALTER TABLE sessions ADD COLUMN capture_active INTEGER NOT NULL DEFAULT 0"),
-            ("is_auto_title", "ALTER TABLE sessions ADD COLUMN is_auto_title INTEGER NOT NULL DEFAULT 1"),
-        ):
-            if col not in cols:
-                conn.execute(ddl)
+        # The full schema lifecycle lives in engine.storage.migrations:
+        # SCHEMA is MIGRATIONS[0], and run_migrations handles fresh
+        # installs, legacy adoption, and forward migration in one
+        # place. We don't pre-run SCHEMA here because doing so would
+        # leave user_version at 0 and skip the rest of the bookkeeping.
+        from engine.storage.migrations import run_migrations
+        run_migrations(conn, CURRENT_SCHEMA_VERSION)
 
     # Session lifecycle
 

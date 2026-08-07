@@ -101,6 +101,32 @@ describe("EngineProcess (real child-process integration)", () => {
     });
   });
 
+  it("auto-respawns after a crash, then gives up after 3 rapid crashes in a row", async () => {
+    const messages: string[] = [];
+    const gaveUp = new Promise<void>((resolve) => {
+      proc = new EngineProcess(
+        (m) => {
+          if ("event" in m && m.event === "Error") {
+            const message = (m.data as { message: string }).message;
+            messages.push(message);
+            if (message.includes("keeps crashing")) resolve();
+          }
+        },
+        { command: process.execPath, args: ["-e", "process.exit(1)"], cwd: __dirname },
+      );
+      proc.start();
+    });
+
+    await gaveUp;
+
+    // 2 "stopped unexpectedly, restarting" errors (crashes 1 and 2 both
+    // retry) plus the final "keeps crashing, giving up" one on crash 3 --
+    // that 3rd crash hits MAX_RAPID_CRASHES and isn't retried at all.
+    expect(messages).toHaveLength(3);
+    expect(messages[0]).toContain("stopped unexpectedly");
+    expect(messages[2]).toContain("keeps crashing");
+  }, 10_000);
+
   it("does NOT surface an Error event when stop() causes the exit", async () => {
     let sawError = false;
     proc = new EngineProcess(
