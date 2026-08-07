@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Mic, Settings as SettingsIcon, Sparkles } from "lucide-react";
+import { BookOpen, Info, Keyboard, Mic, Settings as SettingsIcon, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -33,6 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
   SidebarContent,
@@ -45,7 +47,8 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { LLM_PROVIDERS, PRIVACY_NOTES, providerCategory } from "@/lib/llmProviders";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { LLM_PROVIDERS, PRIVACY_BADGES, PRIVACY_NOTES, providerCategory } from "@/lib/llmProviders";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
@@ -54,13 +57,53 @@ import type { EngineSettings } from "../../shared/protocol";
 const log = createLogger("SettingsDialog");
 
 const CATEGORIES = [
-  { name: "General", icon: SettingsIcon },
-  { name: "Recording", icon: Mic },
-  { name: "AI Summaries", icon: Sparkles },
-  { name: "Obsidian", icon: BookOpen },
+  { name: "General", icon: SettingsIcon, description: "App-wide preferences." },
+  { name: "Recording", icon: Mic, description: "Input device and how dictation starts and stops." },
+  { name: "AI Summaries", icon: Sparkles, description: "Turn a transcript into notes and action items." },
+  { name: "Obsidian", icon: BookOpen, description: "Copy exported sessions into a vault." },
 ] as const;
 
 type Category = (typeof CATEGORIES)[number]["name"];
+
+/** A small info icon + tooltip, for a field whose purpose isn't obvious
+ * from its label alone -- placeholder text alone doesn't scale to "why
+ * does this setting exist" explanations. */
+function FieldHint({ children }: { children: React.ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Info className="h-3.5 w-3.5 text-muted-foreground" />
+      </TooltipTrigger>
+      <TooltipContent side="right" className="max-w-64">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Eyebrow-style section heading, consistent across every category panel. */
+function SectionHeading({
+  icon: Icon,
+  title,
+  description,
+  badge,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description: string;
+  badge?: React.ReactNode;
+}) {
+  return (
+    <div className="mb-4 flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <Icon className="h-4 w-4 text-muted-foreground" />
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {badge}
+      </div>
+      <p className="text-xs text-muted-foreground/80">{description}</p>
+    </div>
+  );
+}
 
 /** The only way Settings ever appears -- a sidebar nav item opens this
  * Dialog over the current screen; there is no standalone Settings page.
@@ -203,6 +246,11 @@ export function SettingsDialog() {
                 <>
                   {category === "General" && (
                     <div className="flex flex-col gap-4">
+                      <SectionHeading
+                        icon={SettingsIcon}
+                        title="General"
+                        description="App-wide preferences -- these apply no matter which window has focus."
+                      />
                       {launchAtLogin === null ? (
                         <Skeleton className="h-5 w-full" />
                       ) : (
@@ -227,8 +275,15 @@ export function SettingsDialog() {
                           onCheckedChange={(checked) => setForm({ ...form, dictation_audio_feedback: checked })}
                         />
                       </div>
+
+                      <Separator />
+
                       <div className="flex items-center justify-between gap-4">
-                        <Label className="flex-1 font-normal">Global hotkey -- starts/stops from anywhere</Label>
+                        <div className="flex items-center gap-1.5">
+                          <Keyboard className="h-3.5 w-3.5 text-muted-foreground" />
+                          <Label className="font-normal">Global hotkey</Label>
+                          <FieldHint>Works from anywhere, even while talkitdown isn't focused.</FieldHint>
+                        </div>
                         <HotkeyRecorder
                           value={form.toggle_hotkey}
                           onChange={(combo) => setForm({ ...form, toggle_hotkey: combo })}
@@ -239,15 +294,33 @@ export function SettingsDialog() {
 
                   {category === "Recording" && (
                     <div className="flex flex-col gap-4">
+                      <SectionHeading
+                        icon={Mic}
+                        title="Recording"
+                        description="Which device to listen on, and how a recording starts and stops."
+                      />
                       <div className="flex flex-col gap-1.5">
-                        <Label className="text-xs text-muted-foreground">Input device</Label>
+                        <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+                          Input device
+                        </Label>
                         <DeviceSelector />
                       </div>
+
+                      <Separator />
+
+                      <Label className="text-xs text-muted-foreground uppercase tracking-wide">Activation</Label>
                       <div className="flex items-center justify-between gap-4">
                         <div className="flex flex-col gap-0.5">
-                          <Label htmlFor="dictation_push_to_talk" className="font-normal">
-                            Hold Right Ctrl to talk, instead of toggling
-                          </Label>
+                          <div className="flex items-center gap-1.5">
+                            <Label htmlFor="dictation_push_to_talk" className="font-normal">
+                              Hold Right Ctrl to talk, instead of toggling
+                            </Label>
+                            {form.dictation_activation_mode === "push_to_talk" && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                Active
+                              </Badge>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground/70">
                             Recording starts while held and stops on release. The global hotkey in
                             General still works either way.
@@ -284,12 +357,16 @@ export function SettingsDialog() {
 
                   {category === "AI Summaries" && (
                     <div className="flex flex-col gap-4">
-                      <p className="text-xs text-muted-foreground/70">
-                        Turns a transcript into notes and action items. Dictation and
-                        transcription are always 100% local -- this is the only feature that can
-                        send text anywhere else, and only if you pick a third-party provider
-                        below.
-                      </p>
+                      <SectionHeading
+                        icon={Sparkles}
+                        title="AI Summaries"
+                        description="Dictation and transcription are always 100% local -- this is the only feature that can send text anywhere else, and only if you pick a third-party provider below."
+                        badge={
+                          <Badge variant={PRIVACY_BADGES[providerCategory(form.llm_provider)].variant}>
+                            {PRIVACY_BADGES[providerCategory(form.llm_provider)].label}
+                          </Badge>
+                        }
+                      />
                       <div className="flex flex-col gap-1.5">
                         <Label htmlFor="llm_provider">Provider</Label>
                         <Select
@@ -330,8 +407,20 @@ export function SettingsDialog() {
                           {PRIVACY_NOTES[providerCategory(form.llm_provider)]}
                         </p>
                       </div>
+
+                      <Separator />
+
+                      <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+                        Connection
+                      </Label>
                       <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="llm_model">Model</Label>
+                        <div className="flex items-center gap-1.5">
+                          <Label htmlFor="llm_model">Model</Label>
+                          <FieldHint>
+                            The exact model name the provider expects, e.g. "llama3.2" for Ollama
+                            or "gpt-4o-mini" for OpenAI.
+                          </FieldHint>
+                        </div>
                         <Input
                           id="llm_model"
                           value={form.llm_model}
@@ -339,7 +428,13 @@ export function SettingsDialog() {
                         />
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="llm_base_url">Base URL</Label>
+                        <div className="flex items-center gap-1.5">
+                          <Label htmlFor="llm_base_url">Base URL</Label>
+                          <FieldHint>
+                            Leave blank to use the selected provider's default endpoint. Set this
+                            to point at a self-hosted or local server instead.
+                          </FieldHint>
+                        </div>
                         <Input
                           id="llm_base_url"
                           placeholder="http://localhost:11434"
@@ -348,7 +443,10 @@ export function SettingsDialog() {
                         />
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="llm_api_key">API key</Label>
+                        <div className="flex items-center gap-1.5">
+                          <Label htmlFor="llm_api_key">API key</Label>
+                          <FieldHint>Only needed for providers that require authentication.</FieldHint>
+                        </div>
                         <Input
                           id="llm_api_key"
                           type="password"
@@ -358,7 +456,13 @@ export function SettingsDialog() {
                         />
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="llm_timeout">Timeout (seconds)</Label>
+                        <div className="flex items-center gap-1.5">
+                          <Label htmlFor="llm_timeout">Timeout (seconds)</Label>
+                          <FieldHint>
+                            How long to wait for a response before giving up and returning the
+                            transcript unchanged.
+                          </FieldHint>
+                        </div>
                         <Input
                           id="llm_timeout"
                           type="number"
@@ -371,6 +475,16 @@ export function SettingsDialog() {
 
                   {category === "Obsidian" && (
                     <div className="flex flex-col gap-4">
+                      <SectionHeading
+                        icon={BookOpen}
+                        title="Obsidian"
+                        description="A secondary, best-effort copy alongside talkitdown's own session storage -- never the source of truth."
+                        badge={
+                          <Badge variant={form.obsidian_enabled ? "secondary" : "outline"} className="text-[10px]">
+                            {form.obsidian_enabled ? "Enabled" : "Disabled"}
+                          </Badge>
+                        }
+                      />
                       <div className="flex items-center justify-between gap-4">
                         <div className="flex flex-col gap-0.5">
                           <Label htmlFor="obsidian_enabled" className="font-normal">
@@ -387,6 +501,9 @@ export function SettingsDialog() {
                           onCheckedChange={(checked) => setForm({ ...form, obsidian_enabled: checked })}
                         />
                       </div>
+
+                      <Separator />
+
                       <div className="flex flex-col gap-1.5">
                         <Label htmlFor="obsidian_vault_path">Vault folder</Label>
                         <div className="flex gap-2">
