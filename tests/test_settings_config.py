@@ -245,3 +245,106 @@ def test_get_settings_clamps_an_invalid_toggle_hotkey_from_disk(monkeypatch, tmp
     target.write_text('{"toggle_hotkey": "just-a-plain-string"}', encoding="utf-8")
 
     assert config.get_settings()["toggle_hotkey"] == config.DEFAULT_TOGGLE_HOTKEY
+
+
+def test_push_to_talk_key_defaults_to_rctrl(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["push_to_talk_key"] == "rctrl"
+
+
+def test_push_to_talk_key_can_be_set_to_any_valid_key(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(push_to_talk_key="lshift")
+
+    assert config.get_settings()["push_to_talk_key"] == "lshift"
+
+
+def test_push_to_talk_key_rejects_invalid_values(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(push_to_talk_key="spacebar")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "spacebar" in str(exc)
+
+
+def test_get_settings_clamps_an_invalid_push_to_talk_key_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"push_to_talk_key": "spacebar"}', encoding="utf-8")
+
+    assert config.get_settings()["push_to_talk_key"] == "rctrl"
+
+
+def test_vad_energy_threshold_defaults_to_0_0005(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["vad_energy_threshold"] == 0.0005
+
+
+def test_vad_energy_threshold_can_be_set_within_bounds(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(vad_energy_threshold=0.0015)
+
+    assert config.get_settings()["vad_energy_threshold"] == 0.0015
+
+
+def test_vad_energy_threshold_rejects_a_value_outside_bounds(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(vad_energy_threshold=1.0)
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "1.0" in str(exc)
+
+
+def test_get_settings_clamps_an_invalid_vad_energy_threshold_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"vad_energy_threshold": "not-a-number"}', encoding="utf-8")
+
+    assert config.get_settings()["vad_energy_threshold"] == config.DEFAULT_VAD_ENERGY_THRESHOLD
+
+
+def test_transcribe_device_index_defaults_to_none(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["transcribe_device_index"] is None
+
+
+def test_transcribe_device_index_can_be_set_and_cleared(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(transcribe_device_index=3)
+    assert config.get_settings()["transcribe_device_index"] == 3
+
+    config.set_settings(transcribe_device_index=None)
+    assert config.get_settings()["transcribe_device_index"] is None
+
+
+def test_transcribe_device_index_rejects_a_negative_value(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(transcribe_device_index=-1)
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "-1" in str(exc)
+
+
+def test_get_settings_falls_back_to_none_for_a_non_integer_device_index_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"transcribe_device_index": "not-a-number"}', encoding="utf-8")
+
+    assert config.get_settings()["transcribe_device_index"] is None
+
+
+def test_default_ollama_model_constant_matches_the_resolved_default(monkeypatch, tmp_path):
+    """Regression for the llama3.2 dedup -- config.py and enhancer.py must
+    agree on one constant, not two independent literals."""
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["llm_model"] == config.DEFAULT_OLLAMA_MODEL

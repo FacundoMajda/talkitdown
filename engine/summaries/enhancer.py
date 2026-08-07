@@ -7,6 +7,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from engine.settings.config import DEFAULT_OLLAMA_MODEL
+
 logger = logging.getLogger(__name__)
 
 _DEFAULT_PROMPT_TEMPLATE = (
@@ -132,7 +134,7 @@ class OllamaProvider(LLMProvider):
 
     def __init__(
         self,
-        model: str = "llama3.2",
+        model: str = DEFAULT_OLLAMA_MODEL,
         base_url: str | None = None,
         timeout: float = 15.0,
     ):
@@ -221,7 +223,7 @@ def get_provider() -> LLMProvider:
     timeout = settings["llm_timeout"]
 
     if name == "ollama":
-        model = settings["llm_model"] or "llama3.2"
+        model = settings["llm_model"] or DEFAULT_OLLAMA_MODEL
         base_url = settings["llm_base_url"]
         return OllamaProvider(model=model, base_url=base_url, timeout=timeout)
 

@@ -84,6 +84,13 @@ def run_pipeline(args, shutdown_event=None, model=None):
     if shutdown_event is None:
         shutdown_event = threading.Event()
     from collections import deque
+
+    from engine.settings.config import DEFAULT_VAD_ENERGY_THRESHOLD, get_settings
+    # Resolved once per recording, not per VAD check (buffer_loop calls
+    # _has_speech() many times a second) -- same rationale as
+    # dictation_paste_mode being cached once per dictation session rather
+    # than re-read from settings.json on every segment.
+    vad_threshold = get_settings().get("vad_energy_threshold", DEFAULT_VAD_ENERGY_THRESHOLD)
     raw_deque = deque(maxlen=200)
     buffer_queue = queue.Queue(maxsize=2)
 
@@ -191,7 +198,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
                     continue
 
                 window = buffer_mgr.add(chunk.samples, chunk.timestamp)
-                if window is not None and _has_speech(window.samples):
+                if window is not None and _has_speech(window.samples, threshold=vad_threshold):
                     try:
                         buffer_queue.put(window, timeout=1.0)
                     except queue.Full:

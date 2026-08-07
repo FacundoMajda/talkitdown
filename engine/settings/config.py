@@ -26,7 +26,15 @@ _ENV_VARS = {
     "dictation_activation_mode": "TALKITDOWN_DICTATION_ACTIVATION_MODE",
     "active_mode": "TALKITDOWN_ACTIVE_MODE",
     "toggle_hotkey": "TALKITDOWN_TOGGLE_HOTKEY",
+    "push_to_talk_key": "TALKITDOWN_PUSH_TO_TALK_KEY",
+    "vad_energy_threshold": "TALKITDOWN_VAD_ENERGY_THRESHOLD",
+    "transcribe_device_index": "TALKITDOWN_TRANSCRIBE_DEVICE_INDEX",
 }
+
+# The one place "llama3.2" is defined -- enhancer.py's OllamaProvider default
+# and get_provider()'s own fallback both import this instead of repeating the
+# literal independently.
+DEFAULT_OLLAMA_MODEL = "llama3.2"
 
 # "auto" (default): try SendInput, fall back to clipboard if Windows reports
 # blocked delivery (typically UIPI + an elevated foreground window).
@@ -86,6 +94,30 @@ def _is_valid_hotkey(combo: str) -> bool:
     return bool(mods) and all(m in _HOTKEY_MODIFIERS for m in mods) and key in _HOTKEY_KEYS
 
 
+# push_to_talk_key is a single physical key to hold, not a modifier+key combo
+# like toggle_hotkey -- PTT's whole point is holding a modifier itself, and
+# the low-level keyboard hook it's read through (see
+# engine/dictation/push_to_talk.py) can tell left/right apart, unlike
+# RegisterHotKey. Small, deliberately physical-key-only vocabulary.
+_PUSH_TO_TALK_KEYS = ("rctrl", "lctrl", "ralt", "lalt", "rshift", "lshift", "capslock")
+DEFAULT_PUSH_TO_TALK_KEY = "rctrl"
+
+# RMS energy of raw float32 audio in [-1, 1] -- 0.0001 picks up near-silence
+# background noise/hum, 0.05 would require near-shouting. Bounds are a sanity
+# fence against a stray settings.json edit, not a precisely tuned range.
+_VAD_ENERGY_THRESHOLD_MIN = 0.0001
+_VAD_ENERGY_THRESHOLD_MAX = 0.05
+DEFAULT_VAD_ENERGY_THRESHOLD = 0.0005
+
+
+def _is_valid_vad_threshold(value) -> bool:
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return False
+    return _VAD_ENERGY_THRESHOLD_MIN <= value <= _VAD_ENERGY_THRESHOLD_MAX
+
+
 def _coerce_bool(value) -> bool:
     if isinstance(value, bool):
         return value
@@ -115,6 +147,18 @@ def _clamp(value, allowed, default):
     return value if value in allowed else default
 
 
+def _coerce_device_index(value) -> int | None:
+    """None (unset/auto-detect) stays None; anything that doesn't cleanly
+    parse as an int (a stray env var string, a hand-edited settings.json
+    value) also falls back to None rather than raising."""
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def get_settings() -> dict:
     """Resolve llm_provider/model/base_url/api_key/timeout: file > env > defaults."""
     overrides = _read_file()
@@ -126,10 +170,14 @@ def get_settings() -> dict:
         return env_val if env_val is not None else default
 
     provider = _resolve("llm_provider", "ollama")
-    # "llama3.2" is only a sensible default for the ollama provider — matches
-    # today's enhancer.py, which never defaults a model for other providers.
-    model_default = "llama3.2" if str(provider).lower() == "ollama" else None
+    # DEFAULT_OLLAMA_MODEL is only a sensible default for the ollama provider
+    # — matches today's enhancer.py, which never defaults a model for other
+    # providers.
+    model_default = DEFAULT_OLLAMA_MODEL if str(provider).lower() == "ollama" else None
     toggle_hotkey = _resolve("toggle_hotkey", DEFAULT_TOGGLE_HOTKEY)
+    push_to_talk_key = _resolve("push_to_talk_key", DEFAULT_PUSH_TO_TALK_KEY)
+    vad_threshold = _resolve("vad_energy_threshold", DEFAULT_VAD_ENERGY_THRESHOLD)
+    device_index = _resolve("transcribe_device_index", None)
 
     return {
         "llm_provider": provider,
@@ -152,6 +200,13 @@ def get_settings() -> dict:
         ),
         "active_mode": _clamp(_resolve("active_mode", "transcribe"), _ACTIVE_MODES, "transcribe"),
         "toggle_hotkey": toggle_hotkey if _is_valid_hotkey(toggle_hotkey) else DEFAULT_TOGGLE_HOTKEY,
+        "push_to_talk_key": _clamp(push_to_talk_key, _PUSH_TO_TALK_KEYS, DEFAULT_PUSH_TO_TALK_KEY),
+        "vad_energy_threshold": (
+            float(vad_threshold) if _is_valid_vad_threshold(vad_threshold) else DEFAULT_VAD_ENERGY_THRESHOLD
+        ),
+        # None = auto-detect (the engine's own default when no device is
+        # passed) -- also the fallback for a corrupt/non-integer override.
+        "transcribe_device_index": _coerce_device_index(device_index),
     }
 
 
@@ -180,6 +235,19 @@ def set_settings(**kwargs) -> dict:
             f"Invalid toggle_hotkey: {kwargs['toggle_hotkey']!r} "
             f"(expected \"mod+mod+...+key\", e.g. \"ctrl+shift+space\")"
         )
+    if "push_to_talk_key" in kwargs and kwargs["push_to_talk_key"] not in _PUSH_TO_TALK_KEYS:
+        raise ValueError(
+            f"Invalid push_to_talk_key: {kwargs['push_to_talk_key']!r} (expected one of {_PUSH_TO_TALK_KEYS})"
+        )
+    if "vad_energy_threshold" in kwargs and not _is_valid_vad_threshold(kwargs["vad_energy_threshold"]):
+        raise ValueError(
+            f"Invalid vad_energy_threshold: {kwargs['vad_energy_threshold']!r} "
+            f"(expected a number between {_VAD_ENERGY_THRESHOLD_MIN} and {_VAD_ENERGY_THRESHOLD_MAX})"
+        )
+    if "transcribe_device_index" in kwargs:
+        idx = kwargs["transcribe_device_index"]
+        if idx is not None and not (isinstance(idx, int) and not isinstance(idx, bool) and idx >= 0):
+            raise ValueError(f"Invalid transcribe_device_index: {idx!r} (expected a non-negative integer or null)")
 
     current = _read_file()
     current.update(kwargs)

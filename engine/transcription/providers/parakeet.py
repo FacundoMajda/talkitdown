@@ -10,6 +10,7 @@ from pathlib import Path
 
 import onnx_asr
 
+from engine.audio.buffer import TARGET_SR
 from engine.locations import model_dir
 
 logger = logging.getLogger(__name__)
@@ -132,6 +133,6 @@ def load_model(model_dir=None, quantization="int8"):
             raise RuntimeError(msg) from exc
 
 
-def transcribe(model, samples, sample_rate=16000):
+def transcribe(model, samples, sample_rate=TARGET_SR):
     """Run inference on float32 mono 16 kHz audio."""
     return model.recognize(samples, sample_rate=sample_rate)

@@ -176,6 +176,9 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       dictation_activation_mode: "toggle",
       active_mode: "transcribe",
       toggle_hotkey: "ctrl+shift+space",
+      push_to_talk_key: "rctrl",
+      vad_energy_threshold: 0.0005,
+      transcribe_device_index: null,
     };
     useEngineStore.setState({ settings: baseSettings });
     expect(audioFeedbackEnabled()).toBe(false);

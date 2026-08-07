@@ -4,11 +4,9 @@ import logging
 import numpy as np
 import pyaudiowpatch as pyaudio
 
-from engine.audio.buffer import _Chunk
+from engine.audio.buffer import TARGET_SR, _Chunk
 
 logger = logging.getLogger(__name__)
-
-TARGET_SR = 16000
 
 
 def _resample(samples, orig_rate):

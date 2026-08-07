@@ -38,7 +38,17 @@ export function DeviceSelector() {
   return (
     <Select
       value={selectedDeviceIndex === null ? AUTO_DETECT : String(selectedDeviceIndex)}
-      onValueChange={(value) => setSelectedDeviceIndex(value === AUTO_DETECT ? null : Number(value))}
+      onValueChange={(value) => {
+        const index = value === AUTO_DETECT ? null : Number(value);
+        setSelectedDeviceIndex(index);
+        // Persisted so the choice survives a restart -- previously this only
+        // ever lived in the in-memory store and silently reset to
+        // auto-detect on every launch. Fire-and-forget, same as every other
+        // Settings field's save.
+        engineService.setSettings({ transcribe_device_index: index }).catch((err: unknown) => {
+          log.error("failed to persist transcribe_device_index", err);
+        });
+      }}
     >
       <SelectTrigger className="w-full">
         <SelectValue placeholder="Select a device" />
