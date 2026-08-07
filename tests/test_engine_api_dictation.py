@@ -14,10 +14,15 @@ if str(ROOT) not in sys.path:
 import engine.locations as locations  # noqa: E402
 from engine.api.engine_api import EngineAPI  # noqa: E402
 from engine.events import bus, event_types  # noqa: E402
+from engine.settings import config as settings_config  # noqa: E402
 
 
 def _isolate_app_data(monkeypatch, tmp_path):
     monkeypatch.setattr(locations, "app_data_dir", lambda: tmp_path)
+    # config.py did `from engine.locations import app_data_dir` -- patching
+    # engine.locations.app_data_dir alone does not affect that already-bound
+    # reference, so settings reads/writes here must be redirected directly.
+    monkeypatch.setattr(settings_config, "_settings_file", lambda: tmp_path / "settings.json")
 
 
 def _stub_pipeline(monkeypatch):
@@ -36,7 +41,10 @@ def test_start_dictation_injects_and_persists_final_segments(monkeypatch, tmp_pa
     _isolate_app_data(monkeypatch, tmp_path)
     ready = _stub_pipeline(monkeypatch)
     injected = []
-    monkeypatch.setattr("engine.dictation.injector.type_text", lambda text: injected.append(text))
+    monkeypatch.setattr(
+        "engine.dictation.injector.type_text",
+        lambda text, clipboard_only=False: injected.append(text),
+    )
 
     api = EngineAPI()
     try:
@@ -59,7 +67,10 @@ def test_stop_dictation_unsubscribes_the_injector(monkeypatch, tmp_path):
     _isolate_app_data(monkeypatch, tmp_path)
     ready = _stub_pipeline(monkeypatch)
     injected = []
-    monkeypatch.setattr("engine.dictation.injector.type_text", lambda text: injected.append(text))
+    monkeypatch.setattr(
+        "engine.dictation.injector.type_text",
+        lambda text, clipboard_only=False: injected.append(text),
+    )
 
     api = EngineAPI()
     ok = api.start_dictation()
@@ -77,7 +88,7 @@ def test_stop_dictation_unsubscribes_the_injector(monkeypatch, tmp_path):
 def test_start_dictation_is_idempotent_while_already_running(monkeypatch, tmp_path):
     _isolate_app_data(monkeypatch, tmp_path)
     ready = _stub_pipeline(monkeypatch)
-    monkeypatch.setattr("engine.dictation.injector.type_text", lambda text: None)
+    monkeypatch.setattr("engine.dictation.injector.type_text", lambda text, clipboard_only=False: None)
 
     api = EngineAPI()
     try:
@@ -95,7 +106,10 @@ def test_empty_final_transcript_text_is_not_injected(monkeypatch, tmp_path):
     _isolate_app_data(monkeypatch, tmp_path)
     ready = _stub_pipeline(monkeypatch)
     injected = []
-    monkeypatch.setattr("engine.dictation.injector.type_text", lambda text: injected.append(text))
+    monkeypatch.setattr(
+        "engine.dictation.injector.type_text",
+        lambda text, clipboard_only=False: injected.append(text),
+    )
 
     api = EngineAPI()
     try:
@@ -105,5 +119,35 @@ def test_empty_final_transcript_text_is_not_injected(monkeypatch, tmp_path):
         bus.publish(event_types.FINAL_TRANSCRIPT, {"text": "   ", "start": 0.0, "end": 1.0})
 
         assert injected == []
+    finally:
+        api.stop_dictation()
+
+
+def test_dictation_paste_mode_clipboard_only_skips_send_input_and_reports_no_error(monkeypatch, tmp_path):
+    """When the user has chosen "always copy to clipboard" in Settings,
+    every finalized line should go straight to the clipboard without ever
+    attempting SendInput -- and, unlike a real UIPI fallback, this is
+    deliberate behavior, not an error worth surfacing on every line."""
+    _isolate_app_data(monkeypatch, tmp_path)
+    settings_config.set_settings(dictation_paste_mode="clipboard_only")
+    ready = _stub_pipeline(monkeypatch)
+    send_input_calls = []
+    monkeypatch.setattr("engine.dictation.injector._send_input_batch", lambda inputs: send_input_calls.append(inputs) or 0)
+    copied = []
+    monkeypatch.setattr("engine.dictation.injector._copy_to_clipboard", lambda text: copied.append(text))
+    errors = []
+    bus.subscribe(event_types.ERROR, lambda data: errors.append(data))
+
+    api = EngineAPI()
+    try:
+        api.start_dictation()
+        ready.wait(timeout=2.0)
+
+        bus.publish(event_types.FINAL_TRANSCRIPT, {"text": "hello clipboard", "start": 0.0, "end": 1.0})
+
+        assert send_input_calls == []
+        assert copied == ["hello clipboard "]
+        assert errors == []
+        assert api.error is None
     finally:
         api.stop_dictation()

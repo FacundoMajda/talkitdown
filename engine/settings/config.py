@@ -21,7 +21,17 @@ _ENV_VARS = {
     "obsidian_enabled": "TALKITDOWN_OBSIDIAN_ENABLED",
     "obsidian_vault_path": "TALKITDOWN_OBSIDIAN_VAULT_PATH",
     "obsidian_output_folder": "TALKITDOWN_OBSIDIAN_OUTPUT_FOLDER",
+    "dictation_paste_mode": "TALKITDOWN_DICTATION_PASTE_MODE",
 }
+
+# "auto" (default): try SendInput, fall back to clipboard if Windows reports
+# blocked delivery (typically UIPI + an elevated foreground window).
+# "clipboard_only": skip the SendInput attempt entirely and always copy --
+# for anyone who dictates into elevated windows/terminals often enough that
+# the auto attempt is pure wasted latency every single time. Modeled after
+# Handy's own choice to expose paste-method as an explicit setting rather
+# than only a silent automatic fallback (see docs/v0.5.0-dictation-mode-spec.md).
+_DICTATION_PASTE_MODES = ("auto", "clipboard_only")
 
 def _coerce_bool(value) -> bool:
     if isinstance(value, bool):
@@ -70,6 +80,7 @@ def get_settings() -> dict:
         "obsidian_enabled": _coerce_bool(_resolve("obsidian_enabled", False)),
         "obsidian_vault_path": _resolve("obsidian_vault_path", ""),
         "obsidian_output_folder": _resolve("obsidian_output_folder", "Inbox/talkitdown"),
+        "dictation_paste_mode": _resolve("dictation_paste_mode", "auto"),
     }
 
 
@@ -78,6 +89,11 @@ def set_settings(**kwargs) -> dict:
     unknown = set(kwargs) - set(_ENV_VARS)
     if unknown:
         raise ValueError(f"Unknown setting(s): {', '.join(sorted(unknown))}")
+    if "dictation_paste_mode" in kwargs and kwargs["dictation_paste_mode"] not in _DICTATION_PASTE_MODES:
+        raise ValueError(
+            f"Invalid dictation_paste_mode: {kwargs['dictation_paste_mode']!r} "
+            f"(expected one of {_DICTATION_PASTE_MODES})"
+        )
 
     current = _read_file()
     current.update(kwargs)

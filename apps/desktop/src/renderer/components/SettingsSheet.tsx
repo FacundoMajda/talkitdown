@@ -222,6 +222,27 @@ export function SettingsSheet() {
             <CollapsibleContent className="flex flex-col gap-3 pt-4">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex flex-col gap-0.5">
+                  <Label htmlFor="dictation_clipboard_only" className="font-normal">
+                    Always copy to clipboard instead of typing
+                  </Label>
+                  <p className="text-xs text-muted-foreground/70">
+                    Skips attempting to type directly. Useful if you dictate into elevated
+                    windows or terminals, where typing is usually blocked anyway.
+                  </p>
+                </div>
+                <Switch
+                  id="dictation_clipboard_only"
+                  checked={form.dictation_paste_mode === "clipboard_only"}
+                  onCheckedChange={(checked) =>
+                    setForm({ ...form, dictation_paste_mode: checked ? "clipboard_only" : "auto" })
+                  }
+                />
+              </div>
+
+              <Separator />
+
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex flex-col gap-0.5">
                   <Label htmlFor="obsidian_enabled" className="font-normal">
                     Export sessions to Obsidian
                   </Label>

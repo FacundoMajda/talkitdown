@@ -107,6 +107,13 @@ export interface SessionSummary {
   line_count: number;
 }
 
+/** "auto": try typing directly, fall back to clipboard if Windows blocks it
+ * (e.g. UIPI + an elevated window). "clipboard_only": skip the typing
+ * attempt entirely and always copy -- for anyone who dictates into
+ * elevated windows/terminals often enough that the auto attempt is pure
+ * wasted latency every time. */
+export type DictationPasteMode = "auto" | "clipboard_only";
+
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
   llm_provider: string;
@@ -117,6 +124,7 @@ export interface EngineSettings {
   obsidian_enabled: boolean;
   obsidian_vault_path: string;
   obsidian_output_folder: string;
+  dictation_paste_mode: DictationPasteMode;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

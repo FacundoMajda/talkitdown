@@ -115,16 +115,29 @@ def _copy_to_clipboard(text: str) -> None:
         win32clipboard.CloseClipboard()
 
 
-def type_text(text: str) -> None:
+def type_text(text: str, clipboard_only: bool = False) -> None:
     """Type ``text`` into whichever window currently has keyboard focus.
 
     Falls back to the clipboard (raising ClipboardFallbackUsed) if Windows
     reports fewer events delivered than sent -- typically UIPI blocking
     synthetic input into an elevated foreground window -- rather than
     silently pretending it worked, or leaving the user with nothing at all.
+
+    ``clipboard_only=True`` skips the SendInput attempt entirely (see
+    engine.settings.config's dictation_paste_mode) -- for anyone who
+    dictates into elevated windows/terminals often enough that the auto
+    attempt is pure wasted latency every time, mirroring Handy's choice to
+    expose paste method as an explicit setting rather than only ever an
+    automatic fallback.
     """
     if not text:
         return
+    if clipboard_only:
+        _copy_to_clipboard(text)
+        raise ClipboardFallbackUsed(
+            "Copied to clipboard — press Ctrl+V to paste it. "
+            "(\"Always copy to clipboard\" is on in Settings.)"
+        )
     inputs = build_inputs_for_text(text)
     sent = _send_input_batch(inputs)
     if sent != len(inputs):
