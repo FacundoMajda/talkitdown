@@ -15,6 +15,7 @@ const IPC_SET_LOGIN_ITEM = "app:setLoginItemSettings";
 const IPC_PICK_FOLDER = "app:pickFolder";
 const IPC_OPEN_FOLDER = "app:openFolder";
 const IPC_BACKUPS_LIST = "app:backups:list";
+const IPC_SHOW_MAIN_WINDOW = "app:showMainWindow";
 const IPC_UPDATER_GET_PIN = "updater:getPin";
 const IPC_UPDATER_SET_PIN = "updater:setPin";
 const IPC_UPDATER_CLEAR_PIN = "updater:clearPin";
@@ -35,6 +36,9 @@ export interface TalkitdownBridge {
   openFolder: (folderPath: string) => Promise<string>;
   /** List available user-data backups newest-first. */
   listBackups: () => Promise<BackupSummary[]>;
+  /** Bring the main window to front -- the overlay's own "back to the app"
+   * command, since it's the only thing visible while the window is hidden. */
+  showMainWindow: () => Promise<void>;
   /** Read the current version pin (auto-rollback primitive). */
   getUpdaterPin: () => Promise<PinnedVersion | null>;
   /** Set a version pin — auto-updates will refuse remote != pinned. */
@@ -67,6 +71,7 @@ const bridge: TalkitdownBridge = {
   pickFolder: () => ipcRenderer.invoke(IPC_PICK_FOLDER),
   openFolder: (folderPath) => ipcRenderer.invoke(IPC_OPEN_FOLDER, folderPath),
   listBackups: () => ipcRenderer.invoke(IPC_BACKUPS_LIST),
+  showMainWindow: () => ipcRenderer.invoke(IPC_SHOW_MAIN_WINDOW),
   getUpdaterPin: () => ipcRenderer.invoke(IPC_UPDATER_GET_PIN),
   setUpdaterPin: (version) => ipcRenderer.invoke(IPC_UPDATER_SET_PIN, version),
   clearUpdaterPin: () => ipcRenderer.invoke(IPC_UPDATER_CLEAR_PIN),

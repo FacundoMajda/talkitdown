@@ -5,7 +5,7 @@
 import { useEffect } from "react";
 import { playRecordingStartedCue, playRecordingStoppedCue } from "@/lib/audioFeedback";
 import { ENGINE_EVENTS, isEngineEventMessage } from "../../shared/protocol";
-import type { EngineEventMessage, TranscriptSegment } from "../../shared/protocol";
+import type { EngineEventMessage, EngineSettings, TranscriptSegment } from "../../shared/protocol";
 import { useEngineStore } from "../stores/useEngineStore";
 
 /** The subset of store actions applyEngineEvent needs -- kept as a plain
@@ -19,6 +19,8 @@ export interface EngineEventActions {
   setCurrentSessionId: (id: string | null) => void;
   setLastStoppedSessionId: (id: string | null) => void;
   setModelDownloading: (downloading: boolean) => void;
+  setSettings: (settings: EngineSettings) => void;
+  setMode: (mode: EngineSettings["active_mode"]) => void;
   /** Always invoked on AUDIO_STARTED/RECORDING_STOPPED -- whether a cue
    * actually plays (the dictation_audio_feedback setting) is decided inside
    * the real implementation, not here, so this stays a pure event->action
@@ -71,6 +73,16 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
     case ENGINE_EVENTS.MODEL_DOWNLOADED:
       actions.setModelDownloading(false);
       break;
+    case ENGINE_EVENTS.SETTINGS_CHANGED: {
+      // The payload IS the fresh get_settings() dict (see
+      // engine_api.py's set_settings) -- whichever window changed it,
+      // every other window's store (main + overlay each have their own)
+      // converges here instead of only ever reading it fresh on mount.
+      const settings = message.data as unknown as EngineSettings;
+      actions.setSettings(settings);
+      actions.setMode(settings.active_mode);
+      break;
+    }
     default:
       break;
   }

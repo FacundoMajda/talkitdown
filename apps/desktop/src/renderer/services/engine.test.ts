@@ -32,6 +32,7 @@ class FakeBridge implements TalkitdownBridge {
   // but the interface forces them to exist; a no-op stub keeps the test
   // honest without coupling it to updater behaviour.
   listBackups = (): Promise<never[]> => Promise.resolve([]);
+  showMainWindow = (): Promise<void> => Promise.resolve();
   getUpdaterPin = (): Promise<null> => Promise.resolve(null);
   setUpdaterPin = (): Promise<never> => Promise.resolve({} as never);
   clearUpdaterPin = (): Promise<never> => Promise.resolve({} as never);

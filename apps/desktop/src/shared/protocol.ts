@@ -38,6 +38,7 @@ export const ENGINE_EVENTS = {
   ERROR: "Error",
   MODEL_DOWNLOADING: "ModelDownloading",
   MODEL_DOWNLOADED: "ModelDownloaded",
+  SETTINGS_CHANGED: "SettingsChanged",
 } as const;
 
 export type EngineEventName = (typeof ENGINE_EVENTS)[keyof typeof ENGINE_EVENTS];
@@ -127,6 +128,24 @@ export type DictationActivationMode = "toggle" | "push_to_talk";
  * overlay's click-to-switch. */
 export type DictationMode = "dictate" | "transcribe";
 
+/** The global toggle hotkey is always Ctrl+Shift+<key> -- only the
+ * trailing key is configurable (see engine/dictation/shortcuts.py's
+ * _KEY_VKS), not a full raw key-capture recorder. */
+export type ToggleHotkeyKey =
+  | "space"
+  | "f1"
+  | "f2"
+  | "f3"
+  | "f4"
+  | "f5"
+  | "f6"
+  | "f7"
+  | "f8"
+  | "f9"
+  | "f10"
+  | "f11"
+  | "f12";
+
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
   llm_provider: string;
@@ -141,6 +160,7 @@ export interface EngineSettings {
   dictation_audio_feedback: boolean;
   dictation_activation_mode: DictationActivationMode;
   active_mode: DictationMode;
+  toggle_hotkey: ToggleHotkeyKey;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */

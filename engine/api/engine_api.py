@@ -475,9 +475,12 @@ class EngineAPI:
 
     def set_settings(self, **kwargs) -> dict:
         """Persist LLM setting overrides to settings.json."""
+        from engine.events import bus, event_types
         from engine.settings.config import set_settings
 
-        return set_settings(**kwargs)
+        settings = set_settings(**kwargs)
+        bus.publish(event_types.SETTINGS_CHANGED, settings)
+        return settings
 
     def list_devices(self) -> list[dict]:
         """List available WASAPI loopback devices (index/name/channels/sample_rate)."""

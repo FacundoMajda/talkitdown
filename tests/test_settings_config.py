@@ -178,3 +178,27 @@ def test_active_mode_rejects_invalid_values(monkeypatch, tmp_path):
         assert False, "expected ValueError"
     except ValueError as exc:
         assert "both" in str(exc)
+
+
+def test_toggle_hotkey_defaults_to_space(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["toggle_hotkey"] == "space"
+
+
+def test_toggle_hotkey_can_be_set_to_a_function_key(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(toggle_hotkey="f9")
+
+    assert config.get_settings()["toggle_hotkey"] == "f9"
+
+
+def test_toggle_hotkey_rejects_invalid_values(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(toggle_hotkey="ctrl")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "ctrl" in str(exc)

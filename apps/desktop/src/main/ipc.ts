@@ -16,14 +16,24 @@ const IPC_SET_LOGIN_ITEM = "app:setLoginItemSettings";
 const IPC_PICK_FOLDER = "app:pickFolder";
 const IPC_OPEN_FOLDER = "app:openFolder";
 const IPC_BACKUPS_LIST = "app:backups:list";
+const IPC_SHOW_MAIN_WINDOW = "app:showMainWindow";
 const IPC_UPDATER_GET_PIN = "updater:getPin";
 const IPC_UPDATER_SET_PIN = "updater:setPin";
 const IPC_UPDATER_CLEAR_PIN = "updater:clearPin";
 
 /** Wire renderer -> engine commands. Call once per app lifetime. */
-export function registerIpcHandlers(engine: EngineProcess): void {
+export function registerIpcHandlers(engine: EngineProcess, mainWindow: BrowserWindow): void {
   ipcMain.on(IPC_COMMAND_CHANNEL, (_event, message: EngineCommandMessage) => {
     engine.send(message);
+  });
+
+  // The overlay is the only thing visible once the main window is hidden --
+  // right-clicking its capsule needs some way back, same as the tray's own
+  // "Show" item (see tray.ts) and the second-instance handler in main.ts.
+  ipcMain.handle(IPC_SHOW_MAIN_WINDOW, () => {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
   });
 
   // "Launch talkitdown when Windows starts" -- a real OS-level setting, not
@@ -89,6 +99,7 @@ export const IPC_CHANNELS = {
   PICK_FOLDER: IPC_PICK_FOLDER,
   OPEN_FOLDER: IPC_OPEN_FOLDER,
   BACKUPS_LIST: IPC_BACKUPS_LIST,
+  SHOW_MAIN_WINDOW: IPC_SHOW_MAIN_WINDOW,
   UPDATER_GET_PIN: IPC_UPDATER_GET_PIN,
   UPDATER_SET_PIN: IPC_UPDATER_SET_PIN,
   UPDATER_CLEAR_PIN: IPC_UPDATER_CLEAR_PIN,
