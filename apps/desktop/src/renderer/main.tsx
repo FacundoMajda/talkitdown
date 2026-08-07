@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "next-themes";
 import { App } from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./assets/index.css";
 
 const container = document.getElementById("root");
@@ -18,7 +19,9 @@ createRoot(container).render(
      * time. Real toggle either way (see Sidebar's theme switch), just a
      * dark starting point -- not forced, not following the OS setting. */}
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey="talkitdown-theme">
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </ThemeProvider>
   </StrictMode>,
 );

@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ThemeProvider } from "next-themes";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { OverlayApp } from "./overlay/OverlayApp";
 import "./assets/index.css";
 
@@ -16,7 +17,9 @@ createRoot(container).render(
      * theme choice; the overlay just follows whatever the main window's
      * toggle last set, no toggle of its own on this tiny window. */}
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} storageKey="talkitdown-theme">
-      <OverlayApp />
+      <ErrorBoundary>
+        <OverlayApp />
+      </ErrorBoundary>
     </ThemeProvider>
   </StrictMode>,
 );
