@@ -35,7 +35,7 @@ La vertiente 3 (GPU) fue validada en hardware AMD (DirectML activo).
   CPU ≈ 962 ms/transcribe (realtime 10.4x), DirectML ≈ 1123 ms/transcribe
   (realtime 8.9x). **Nota honesta:** en esta iGPU integrada débil el CPU es algo
   más rápido que DirectML (overhead de transferencia CPU↔GPU + bajo ancho de
-  banda); en una GPU dedicada (RX 560, 2-4 GB) DirectML debería ganar. El diseño
+  banda); en una GPU dedicada, DirectML debería ganar. El diseño
   "usa GPU solo si está disponible" se mantiene; el backend real se loguea al
   cargar. Ver `engine/scripts/benchmark_gpu.py`.
 

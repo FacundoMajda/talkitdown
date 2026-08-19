@@ -36,18 +36,23 @@ _load_lock = threading.Lock()
 
 
 def _select_providers():
-    """Pick the ONNX Runtime execution providers to request.
+    """Pick the ONNX Runtime execution providers to request, generically.
 
-    Returns ``(providers_list, using_dml_bool)``.
+    Returns ``(providers_list, using_gpu_bool)``.
 
-    GPU is OPT-IN and automatic: onnxruntime (CPU) stays the base dependency,
-    so talkitdown keeps running on every machine with zero setup and a small
-    footprint. If the user additionally installs ``onnxruntime-directml``,
-    DirectML surfaces in ``get_available_providers()`` and we prefer it;
-    otherwise we stay purely on CPU. We never import onnxruntime-directml by
-    name -- the two packages are mutually exclusive, so depending on it would
-    break every CPU-only install. Detecting via get_available_providers()
-    keeps the engine portable and lets "use GPU only if available" Just Work.
+    GPU is OPT-IN and automatic: onnxruntime (CPU) stays the base dependency, so
+    talkitdown keeps running on every machine with zero setup and a small
+    footprint. We never depend on onnxruntime-directml / onnxruntime-gpu by name
+    -- those packages are mutually exclusive with onnxruntime (CPU), so
+    hard-requiring one would break every CPU-only install. Instead we detect
+    whatever execution providers the installed onnxruntime build exposes and
+    prefer ANY local GPU provider (DmlExecutionProvider on Windows, CUDA /
+    TensorRT / CoreML / OpenVINO elsewhere) over CPU, always keeping CPU as the
+    guaranteed fallback. This makes "use GPU only if available" work for ANY GPU
+    without naming a specific one.
+
+    AzureExecutionProvider is excluded: it is a cloud-offload stub, not local
+    hardware acceleration, so it must not displace CPU.
     """
     try:
         import onnxruntime
@@ -56,10 +61,18 @@ def _select_providers():
     except Exception:
         return ["CPUExecutionProvider"], False
 
-    if "DmlExecutionProvider" in available:
-        # List DML first; ONNX Runtime falls through to CPU if a given model
-        # can't run on DML.
-        return ["DmlExecutionProvider", "CPUExecutionProvider"], True
+    # Local GPU providers, excluding CPU and the Azure cloud stub.
+    gpu_eps = [
+        p
+        for p in available
+        if p not in ("CPUExecutionProvider", "AzureExecutionProvider")
+    ]
+    if gpu_eps:
+        # DML first among GPU EPs: it is the cross-vendor Windows default and the
+        # one talkitdown is built/tested against. Other order is best-effort;
+        # ORT falls through to the next EP (and finally CPU) on load failure.
+        gpu_eps.sort(key=lambda p: (p != "DmlExecutionProvider", p))
+        return gpu_eps + ["CPUExecutionProvider"], True
     return ["CPUExecutionProvider"], False
 
 
@@ -107,23 +120,17 @@ def _ensure_downloaded(model_dir: str) -> None:
 def _find_ort_session(model):
     """Best-effort locate the underlying ONNX Runtime InferenceSession so we can
     report the REAL execution provider (session.get_providers()), not just what
-    we requested. onnx_asr's wrapper shape has shifted across versions -- the
-    session has lived at `model.session`, `model.asr`, and `model.asr._encoder`
-    -- so walk the obvious spots and return the first object exposing
-    get_providers(). Returns None if nothing matches; the caller then logs the
-    requested provider, which is still correct on a DML machine.
+    we requested. onnx_asr's wrapper shape varies across versions, so check the
+    public-ish spots and return the first object exposing get_providers().
+    Returns None if nothing matches; the caller then logs the requested
+    provider, which is still correct on a GPU machine.
     """
-    candidates = [model, getattr(model, "asr", None)]
-    for obj in candidates:
+    for obj in (model, getattr(model, "asr", None)):
         if obj is None:
             continue
-        direct = getattr(obj, "session", None) or getattr(obj, "ort_session", None)
-        if direct is not None and hasattr(direct, "get_providers"):
-            return direct
-        for attr in ("_encoder", "_decoder_joint", "_session"):
-            inner = getattr(obj, attr, None)
-            if inner is not None and hasattr(inner, "get_providers"):
-                return inner
+        sess = getattr(obj, "session", None) or getattr(obj, "ort_session", None)
+        if sess is not None and hasattr(sess, "get_providers"):
+            return sess
     return None
 
 
@@ -168,16 +175,18 @@ def load_model(model_dir=None, quantization="int8"):
             sess_options = onnxruntime.SessionOptions()
             sess_options.intra_op_num_threads = max(2, min(8, os.cpu_count() or 4))
 
-            # GPU acceleration is OPT-IN and automatic: prefer DirectML when the
-            # install exposes it, otherwise CPU. See _select_providers().
-            providers, using_dml = _select_providers()
-            if using_dml:
+            # GPU acceleration is OPT-IN and automatic: prefer whatever local GPU
+            # execution provider the installed onnxruntime exposes (DirectML on
+            # Windows, CUDA/TensorRT/CoreML/OpenVINO elsewhere), otherwise CPU.
+            # See _select_providers() -- it detects ANY GPU, it does not name one.
+            providers, using_gpu = _select_providers()
+            if using_gpu:
                 # DirectML disallows memory-pattern reuse and parallel execution;
-                # the defaults are already safe (mem_pattern off, SEQUENTIAL), but
-                # pin them explicitly so a future ORT default change can't regress.
+                # pin these explicitly so a future ORT default change can't
+                # regress. Harmless for other GPU EPs (just slightly less optimal).
                 sess_options.enable_mem_pattern = False
                 sess_options.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
-                logger.info("DirectML GPU provider detected -- attempting GPU path.")
+                logger.info("GPU execution provider detected -- attempting GPU path.")
 
             try:
                 model = onnx_asr.load_model(
@@ -188,15 +197,15 @@ def load_model(model_dir=None, quantization="int8"):
                     sess_options=sess_options,
                 )
             except Exception as exc:
-                # get_available_providers() can advertise DML even when the
+                # get_available_providers() can advertise a GPU EP even when the
                 # actual session creation then crashes on this machine
                 # (onnxruntime#27177 / #13276). Don't trust the pre-check alone:
                 # if the GPU path failed, retry exactly once on CPU only. That is
                 # the safety net that keeps "use GPU only if available" from
-                # becoming a hard crash on a box with half-broken DML.
-                if using_dml:
+                # becoming a hard crash on a box with half-broken GPU support.
+                if using_gpu:
                     logger.warning(
-                        "DirectML load failed (%s) -- falling back to CPU.", exc
+                        "GPU load failed (%s) -- falling back to CPU.", exc
                     )
                     model = onnx_asr.load_model(
                         "nemo-parakeet-tdt-0.6b-v3",
@@ -212,7 +221,7 @@ def load_model(model_dir=None, quantization="int8"):
             # reports the real registered providers (first entry = the one in
             # use), unlike get_available_providers() which only lists what was
             # compiled in. Log it so a GPU-less box is self-explanatory.
-            backend = "CPUExecutionProvider" if not using_dml else "DmlExecutionProvider"
+            backend = "CPUExecutionProvider" if not using_gpu else "GPUExecutionProvider"
             session = _find_ort_session(model)
             if session is not None:
                 try:
