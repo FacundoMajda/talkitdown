@@ -21,9 +21,19 @@ const IPC_UPDATER_GET_PIN = "updater:getPin";
 const IPC_UPDATER_SET_PIN = "updater:setPin";
 const IPC_UPDATER_CLEAR_PIN = "updater:clearPin";
 
-/** Wire renderer -> engine commands. Call once per app lifetime. */
-export function registerIpcHandlers(engine: EngineProcess, mainWindow: BrowserWindow): void {
+/** Wire renderer -> engine commands. Call once per app lifetime.
+ *
+ * `onCommand`, if given, observes every renderer -> engine command before
+ * it's sent -- used by dictationPause.ts to learn which mic_device the
+ * current Dictate session started with, without a second source of truth
+ * for that renderer-owned state. */
+export function registerIpcHandlers(
+  engine: EngineProcess,
+  mainWindow: BrowserWindow,
+  onCommand?: (message: EngineCommandMessage) => void,
+): void {
   ipcMain.on(IPC_COMMAND_CHANNEL, (_event, message: EngineCommandMessage) => {
+    onCommand?.(message);
     engine.send(message);
   });
 

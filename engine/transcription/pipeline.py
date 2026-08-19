@@ -19,6 +19,7 @@ import pyaudiowpatch as pyaudio
 
 from engine.audio.buffer import _BufferManager, _has_speech, _strip_prefix
 from engine.audio.capture import capture_thread
+from engine.transcription.number_normalizer import normalize_numbers
 from engine.transcription.providers.parakeet import load_model, transcribe
 from engine.events import bus, event_types
 
@@ -53,13 +54,19 @@ class _SourceChain:
         self.time_base: float | None = None
 
 
-def _infer_and_publish(chain: _SourceChain, window, model, session_id) -> None:
+def _infer_and_publish(chain: _SourceChain, window, model, session_id, language: str | None = None) -> None:
     """Run inference on one buffered window and publish partial/final
     events tagged with the chain's source. Never raises -- one bad window
     must not end the recording (see ERROR_INFERENCE_WINDOW below), whether
-    it happens live or during the end-of-recording flush."""
+    it happens live or during the end-of-recording flush.
+
+    The number normalizer only runs on the "final" text, not the partial --
+    partials are an ephemeral live preview, never persisted or injected, so
+    normalizing them would be pure wasted work (see
+    engine/transcription/number_normalizer.py).
+    """
     try:
-        text = transcribe(model, window.samples)
+        text = transcribe(model, window.samples, language=language)
         if not text or not text.strip():
             chain.buffer_mgr.last_text = ""
             return
@@ -81,7 +88,7 @@ def _infer_and_publish(chain: _SourceChain, window, model, session_id) -> None:
         )
         if deduped.strip():
             _publish_transcript_event(
-                "final", deduped,
+                "final", normalize_numbers(deduped, language=language or "es"),
                 window.start_time - chain.time_base, window.end_time - chain.time_base,
                 chain.source, level=level,
             )
@@ -102,12 +109,22 @@ def run_pipeline(args, shutdown_event=None, model=None):
     if shutdown_event is None:
         shutdown_event = threading.Event()
 
-    from engine.settings.config import DEFAULT_VAD_ENERGY_THRESHOLD, get_settings
+    from engine.settings.config import (
+        DEFAULT_LANGUAGE,
+        DEFAULT_VAD_ENERGY_THRESHOLD,
+        get_settings,
+        resolve_effective_language,
+    )
     # Resolved once per recording, not per VAD check (each chain's buffer
     # loop calls _has_speech() many times a second) -- same rationale as
     # dictation_paste_mode being cached once per dictation session rather
-    # than re-read from settings.json on every segment.
-    vad_threshold = get_settings().get("vad_energy_threshold", DEFAULT_VAD_ENERGY_THRESHOLD)
+    # than re-read from settings.json on every segment. Same for `language`:
+    # a mid-session change in Settings takes effect on the NEXT recording,
+    # not this one -- no engine restart needed either way (see
+    # engine/settings/config.py's language setting docstring).
+    settings = get_settings()
+    vad_threshold = settings.get("vad_energy_threshold", DEFAULT_VAD_ENERGY_THRESHOLD)
+    language = resolve_effective_language(settings.get("language", DEFAULT_LANGUAGE))
 
     if model is None:
         model = load_model(getattr(args, "model_dir", None))
@@ -212,7 +229,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
                         window = chain.buffer_queue.get(timeout=0.5)
                     except queue.Empty:
                         continue
-                    _infer_and_publish(chain, window, model, session_id)
+                    _infer_and_publish(chain, window, model, session_id, language)
             except Exception:
                 logger.exception("ERROR_INFERENCE_THREAD source=%s session_id=%s", chain.source, session_id)
                 shutdown_event.set()
@@ -241,7 +258,7 @@ def run_pipeline(args, shutdown_event=None, model=None):
         try:
             while True:
                 window = chain.buffer_queue.get_nowait()
-                _infer_and_publish(chain, window, model, session_id)
+                _infer_and_publish(chain, window, model, session_id, language)
         except queue.Empty:
             pass
 

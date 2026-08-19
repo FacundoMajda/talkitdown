@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from engine.api.engine_state import EngineState
 from engine.locations import sessions_dir
 from engine.storage.markdown_export import SessionData, SessionStore
+from engine.storage.srt_export import generate_srt, sanitize_filename
 
 logger = logging.getLogger(__name__)
 
@@ -455,6 +456,29 @@ class EngineAPI:
         path = self.session_store.save(data, session_id=session_id)
         self._maybe_export_to_obsidian(path)
         return str(path)
+
+    def export_session_srt(self, session_id: str) -> str:
+        """Write an SRT subtitle file for an existing session, returning the
+        file path as a string. The file is written into the sessions dir,
+        named after the session's title (sanitized, falling back to the
+        session id when untitled).
+
+        Raises ValueError if the session doesn't exist or contains no timed
+        transcript segments -- SRT without timestamps is useless to an editor.
+        """
+        row = self.db.get_session(session_id)
+        if row is None:
+            raise ValueError(f"No such session: {session_id!r}")
+
+        transcript = self.db.get_transcript(session_id)
+        content = generate_srt(transcript)
+
+        title = (row.title or "").strip()
+        base = sanitize_filename(title) if title else sanitize_filename(row.id)
+        srt_path = self.session_store.session_dir / f"{base}.srt"
+        srt_path.write_text(content, encoding="utf-8")
+        logger.info("SRT_EXPORTED session_id=%s path=%s", session_id, srt_path)
+        return str(srt_path)
 
     def _maybe_export_to_obsidian(self, md_path: Path) -> None:
         """Best-effort copy of an already-written session export into the

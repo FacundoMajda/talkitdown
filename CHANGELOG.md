@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.5.2 (2026-08-19)
+
+SRT subtitle export, a leaner/more reliable history + sessions experience, and
+automatic GPU acceleration when a compatible provider is present.
+
+### Features
+- **SRT export** — transcriptions and sessions can now be exported to `.srt`
+  subtitles (engine `srt_export.py` + renderer wiring + tests).
+- **GPU acceleration, opt-in & automatic** — Parakeet now prefers DirectML
+  (`DmlExecutionProvider`) when `onnxruntime-directml` is installed, and falls
+  back to CPU on any load failure. `onnxruntime` (CPU) stays the base
+  dependency, so the app keeps running on every machine with minimal footprint.
+  The actual backend used is logged on load.
+- **Language + VAD** — transcription honors the `language` setting (with an
+  `auto` mode) and enables Silero VAD for cleaner segmentation.
+- **Dictation auto-pause on app blur** — dictation pauses when the window loses
+  focus and resumes on return.
+- **Numeric normalizer** — spoken numbers are normalized to digits in output
+  text.
+
+### UI / UX
+- **History reworked as a real Dialog + sidebar** (matching the Settings dialog
+  pattern) instead of a Sheet — better padding, hierarchy, and multi-select
+  delete/rename.
+- **Overlay word-wrap** — live transcription overlay wraps long lines instead
+  of clipping.
+
+### Fixes / reliability
+- Sessions list refreshes reliably on stop (race-free history refresh).
+- Renderer test suite hardened: explicit `cleanup()` + correct Radix menu
+  interactions; legacy sessions with null segment timestamps no longer crash
+  the transcript view.
+- ruff/tsc/eslint clean; 140 renderer tests + 230 engine tests green.
+
 ## v0.5.1 (2026-08-07)
 
 Everything in this entry shipped after v0.4.0 across 32 commits and 18 PRs

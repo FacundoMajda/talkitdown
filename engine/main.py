@@ -37,14 +37,14 @@ if str(ROOT) not in sys.path:
 # huggingface_hub transitively (engine_api pulls in the parakeet provider,
 # which imports onnx_asr, which imports huggingface_hub at module load).
 # See engine.locations.setup_hf_env for the why.
-from engine.locations import setup_hf_env
+from engine.locations import setup_hf_env  # noqa: E402
 setup_hf_env()
 
-from engine.api.engine_api import EngineAPI
-from engine.dictation.push_to_talk import start_push_to_talk_listener
-from engine.dictation.shortcuts import start_hotkey_listener
-from engine.events import bus, event_types
-from engine.logging_config import configure_logging
+from engine.api.engine_api import EngineAPI  # noqa: E402
+from engine.dictation.push_to_talk import start_push_to_talk_listener  # noqa: E402
+from engine.dictation.shortcuts import start_hotkey_listener  # noqa: E402
+from engine.events import bus, event_types  # noqa: E402
+from engine.logging_config import configure_logging  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -160,6 +160,7 @@ def build_commands(api: EngineAPI) -> dict:
         "search": api.search,
         "get_transcript": api.get_transcript,
         "export_session": api.export_session,
+        "export_session_srt": api.export_session_srt,
         "delete_session": api.delete_session,
         "rename_session": api.rename_session,
         "list_devices": api.list_devices,

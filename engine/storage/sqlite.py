@@ -5,14 +5,13 @@ WAL mode, per-thread connections, retry with jitter on lock contention.
 """
 from __future__ import annotations
 
-import json
 import logging
 import random
 import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable

@@ -91,4 +91,17 @@ describe("services/engine.ts call() id correlation", () => {
     await expect(first).resolves.toEqual([{ session_id: "s1" }]);
     await expect(second).resolves.toEqual([{ session_id: "s2" }]);
   });
+
+  it("maps exportSessionSrt to the export_session_srt command with the session id", async () => {
+    const { exportSessionSrt } = await import("./engine");
+
+    const promise = exportSessionSrt("transcribe_123");
+    const sent = bridge.sent[0]!;
+    expect(sent.cmd).toBe("export_session_srt");
+    expect(sent.args).toEqual({ session_id: "transcribe_123" });
+
+    bridge.reply({ id: sent.id!, result: "/fake/sessions/out.srt" });
+
+    await expect(promise).resolves.toBe("/fake/sessions/out.srt");
+  });
 });

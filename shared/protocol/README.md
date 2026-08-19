@@ -31,6 +31,7 @@ An in-process client (same Python interpreter, e.g. `apps/tui`) may skip the std
 | `search` | `query: str, limit=50` | `list[SessionSummary]` | Full-text (FTS5) search across session history. Empty query returns everything (list-all), same as `SessionDB.search`'s own behavior. |
 | `get_transcript` | `session_id: str` | `list[dict]` (`id`, `start_sec`, `end_sec`, `text`, `type`) | Full transcript lines for one session — what "open" a history entry needs, since `search`/`list_sessions` only return short previews. |
 | `export_session` | `session_id: str` | `str` (file path) | (Re-)writes the Markdown export for an existing session. Raises if the session doesn't exist. |
+| `export_session_srt` | `session_id: str` | `str` (file path) | (Re-)writes an SRT subtitle file (UTF-8, `HH:MM:SS,mmm` timing, sequentially numbered cues) for an existing session, named after the session title. Raises `ValueError` if the session doesn't exist or has no timed transcript segments. |
 | `delete_session` | `session_id: str` | `None` | Permanently deletes a session's transcript lines, FTS index entries, and Markdown file. |
 | `rename_session` | `session_id: str, title: str` | `None` | Sets a session's display title. |
 | `summarize` | `transcript: str, notes=""` | `str` | Runs the configured LLM provider; never raises — falls back to the original transcript on failure. |

@@ -125,7 +125,7 @@ def test_transcribe_with_mic_tags_each_final_transcript_by_its_real_source(monke
         fill = 0.1 if loopback else 0.2
         raw_deque.append(_Chunk(np.full(int(5.0 * TARGET_SR), fill, dtype=np.float32), 0.0))
 
-    def fake_transcribe(model, samples, sample_rate=TARGET_SR):
+    def fake_transcribe(model, samples, sample_rate=TARGET_SR, language=None):
         return "heard from speakers" if float(np.mean(samples)) < 0.15 else "said by me"
 
     monkeypatch.setattr(pipeline, "capture_thread", fake_capture_thread)

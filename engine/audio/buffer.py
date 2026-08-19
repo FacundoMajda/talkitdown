@@ -28,8 +28,12 @@ class _Window:
     end_time: float
 
 
-# Tuned for 16 kHz float32 — low enough to catch quiet USB/Bluetooth playback.
-_ENERGY_THRESHOLD = 0.0005
+# Tuned for 16 kHz float32. Only used as this function's own default when a
+# caller doesn't pass `threshold` explicitly -- the real runtime path
+# (transcription/pipeline.py) always resolves it from the vad_energy_threshold
+# setting instead (see engine/settings/config.py's DEFAULT_VAD_ENERGY_THRESHOLD
+# for why this was raised from 0.0005).
+_ENERGY_THRESHOLD = 0.0015
 
 
 def _has_speech(samples_float32, threshold=_ENERGY_THRESHOLD):

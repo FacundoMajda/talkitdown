@@ -4,6 +4,7 @@
 // callers correlate those directly.
 import { useEffect } from "react";
 import { playRecordingStartedCue, playRecordingStoppedCue } from "@/lib/audioFeedback";
+import { refreshHistory } from "@/lib/history";
 import { ENGINE_EVENTS, isEngineEventMessage } from "../../shared/protocol";
 import type { EngineEventMessage, EngineSettings, TranscriptSegment } from "../../shared/protocol";
 import { useEngineStore } from "../stores/useEngineStore";
@@ -21,6 +22,12 @@ export interface EngineEventActions {
   setModelDownloading: (downloading: boolean) => void;
   setSettings: (settings: EngineSettings) => void;
   setMode: (mode: EngineSettings["active_mode"]) => void;
+  /** B5 fix: the just-stopped session is persisted on the engine side and
+   * doesn't appear in the renderer's session list until something fetches.
+   * HistorySheet refetches when the user opens the Sheet, but Home's
+   * recent teaser (DictationSurface) does too, and the user expected the
+   * new row to land without opening History first. */
+  refreshHistory: () => Promise<void>;
   /** Always invoked on AUDIO_STARTED/RECORDING_STOPPED -- whether a cue
    * actually plays (the dictation_audio_feedback setting) is decided inside
    * the real implementation, not here, so this stays a pure event->action
@@ -47,6 +54,10 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
       actions.setCurrentSessionId(null);
       const stoppedId = message.data.session_id;
       actions.setLastStoppedSessionId(typeof stoppedId === "string" ? stoppedId : null);
+      // B5: the just-persisted session needs to land in `history` so Home's
+      // recent teaser and the next HistorySheet open both see it without a
+      // manual reload.
+      void actions.refreshHistory();
       actions.onRecordingStopped();
       break;
     }
@@ -108,6 +119,7 @@ export function useEngineEvents(): void {
       if (!isEngineEventMessage(message)) return;
       applyEngineEvent(message, {
         ...useEngineStore.getState(),
+        refreshHistory,
         onRecordingStarted: () => {
           if (audioFeedbackEnabled()) playRecordingStartedCue();
         },

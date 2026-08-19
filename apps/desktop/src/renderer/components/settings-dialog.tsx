@@ -76,9 +76,22 @@ const PUSH_TO_TALK_KEY_LABELS: { value: EngineSettings["push_to_talk_key"]; labe
   { value: "capslock", label: "Caps Lock" },
 ];
 
+// Matches engine/settings/config.py's _LANGUAGES exactly. "Auto" resolves to
+// Spanish internally (see TranscriptionLanguage in shared/protocol.ts) --
+// labeled plainly rather than "Auto (Spanish)" since the model itself has no
+// language switch to flip; what this really picks is the number formatting
+// convention applied to the transcript afterward.
+const LANGUAGE_LABELS: { value: EngineSettings["language"]; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "es", label: "Spanish" },
+  { value: "en", label: "English" },
+];
+
 // A raw RMS threshold means nothing to most people -- these presets expose
 // the same setting as three plain-language choices instead of a bare
-// number input. 0.0005 (Normal) is engine/settings/config.py's own default.
+// number input. 0.0015 (Less sensitive) is engine/settings/config.py's own
+// default as of v0.5.2 -- raised from 0.0005 after beta reports of English
+// hallucinations ("I mean no.", "All right.") transcribed from near-silence.
 const VAD_SENSITIVITY_PRESETS = [
   { value: 0.0002, label: "Sensitive -- picks up quieter speech" },
   { value: 0.0005, label: "Normal" },
@@ -449,6 +462,31 @@ export function SettingsDialog() {
                       </div>
 
                       <Separator />
+
+                      <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center gap-1.5">
+                          <Label className="text-xs text-muted-foreground uppercase tracking-wide">Language</Label>
+                          <FieldHint>
+                            Controls how numbers are formatted in the transcript (e.g. "1.234.270" for Spanish).
+                            Takes effect on the next recording -- no restart needed.
+                          </FieldHint>
+                        </div>
+                        <Select
+                          value={form.language}
+                          onValueChange={(value) => setForm({ ...form, language: value as EngineSettings["language"] })}
+                        >
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {LANGUAGE_LABELS.map(({ value, label }) => (
+                              <SelectItem key={value} value={value}>
+                                {label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
 
                       <div className="flex flex-col gap-1.5">
                         <div className="flex items-center gap-1.5">

@@ -17,6 +17,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuPortal,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,19 +31,24 @@ import { refreshHistory } from "@/lib/history";
 import { sessionDayGroup, sessionKind, sessionTimeLabel, sessionTitle, transcriptToMarkdown } from "@/lib/sessionDisplay";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
+import { useViewerStore } from "@/stores/useViewerStore";
 import { createLogger } from "../../shared/logger";
 import type { SessionSummary, TranscriptLine } from "../../shared/protocol";
 
 const log = createLogger("SessionViewer");
 
-interface SessionViewerProps {
-  session: SessionSummary | null;
-  onClose: () => void;
-}
-
 /** Read-only transcript view for a past session -- the one "open a session"
- * experience shared by Home's recent teaser and the full History list. */
-export function SessionViewer({ session, onClose }: SessionViewerProps) {
+ * experience shared by Home's recent teaser and the full History list. The
+ * session being viewed lives in useViewerStore (single instance, one source
+ * of truth), so opening from Home and then History doesn't open two
+ * viewers side by side -- the same dialog re-targets to the new id. */
+export function SessionViewer() {
+  const openedSessionId = useViewerStore((s) => s.openedSessionId);
+  const closeViewer = useViewerStore((s) => s.setOpenedSessionId);
+  const history = useEngineStore((s) => s.history);
+  const session: SessionSummary | null = openedSessionId
+    ? (history.find((s) => s.row.id === openedSessionId) ?? null)
+    : null;
   const [lines, setLines] = useState<TranscriptLine[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
@@ -50,23 +59,38 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
   const setMode = useEngineStore((s) => s.setMode);
   const engineIdle = engineStatus === "Idle" || engineStatus === "Error";
 
-  function loadTranscript() {
-    if (!session) return;
+  // B1 fix: a stale response from session A must NOT clobber session B when
+  // the user switches fast. The `cancelled` flag closes over the specific
+  // load attempt; the effect cleanup flips it when `openedSessionId` changes.
+  // B4 fix: dep is the id (string), not the session object -- a rename
+  // refreshes `history` with a new object reference but the id stays the
+  // same, so the effect doesn't re-fire and reload the whole transcript.
+  useEffect(() => {
+    if (!openedSessionId) {
+      setLines(null);
+      setLoadError(false);
+      setSummary(null);
+      return;
+    }
+    let cancelled = false;
     setLines(null);
     setLoadError(false);
-    void engineService
-      .getTranscript(session.row.id)
-      .then(setLines)
+    setSummary(null);
+    engineService
+      .getTranscript(openedSessionId)
+      .then((next) => {
+        if (cancelled) return;
+        setLines(next);
+      })
       .catch((err: unknown) => {
+        if (cancelled) return;
         log.error("open session failed", err);
         setLoadError(true);
       });
-  }
-
-  useEffect(() => {
-    setSummary(null);
-    loadTranscript();
-  }, [session]);
+    return () => {
+      cancelled = true;
+    };
+  }, [openedSessionId]);
 
   async function summarizeOpened() {
     if (!lines) return;
@@ -116,6 +140,19 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
     }
   }
 
+  async function exportSrtOpened() {
+    if (!session) return;
+    try {
+      const path = await engineService.exportSessionSrt(session.row.id);
+      toast.success("Exported as SRT", { description: path });
+    } catch (err) {
+      log.error("srt export failed", err);
+      toast.error("SRT export failed", {
+        description: err instanceof Error ? err.message : "This session has no timestamps",
+      });
+    }
+  }
+
   async function resumeOpened() {
     if (!session) return;
     const kind = sessionKind(session);
@@ -125,7 +162,7 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
       setMode(kind);
       const args = { mic: kind === "dictate", resume_session_id: session.row.id };
       await (kind === "dictate" ? engineService.startDictation(args) : engineService.startTranscription(args));
-      onClose();
+      closeViewer(null);
     } catch (err) {
       log.error("resume failed", err);
       toast.error("Couldn't resume this session");
@@ -139,7 +176,7 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
     try {
       await engineService.deleteSession(session.row.id);
       setConfirmDelete(false);
-      onClose();
+      closeViewer(null);
       await refreshHistory();
     } catch (err) {
       log.error("delete failed", err);
@@ -151,8 +188,13 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
     ? [{ text: summary, start: 0 }]
     : (lines ?? []).map((line) => ({ text: line.text, start: line.start_sec, source: line.source }));
 
+  // SRT needs real per-segment start timestamps -- a loaded session whose lines
+  // came back without any (legacy rows, or a dictation session) can't be turned
+  // into subtitles. Disabling here is a courtesy; the engine still validates.
+  const canExportSrt = !!lines && lines.some((line) => line.start_sec != null);
+
   return (
-    <Dialog open={session !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={openedSessionId !== null} onOpenChange={(open) => !open && closeViewer(null)}>
       <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col gap-1 overflow-hidden">
         <DialogHeader className="gap-1">
           <DialogTitle asChild>
@@ -180,63 +222,82 @@ export function SessionViewer({ session, onClose }: SessionViewerProps) {
           )}
         </DialogHeader>
         <div className="flex items-center justify-end gap-1">
-          {session && sessionKind(session) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void resumeOpened()}
-              disabled={!engineIdle || resuming}
-              title={!engineIdle ? "Stop the current recording first" : undefined}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {resuming ? "Resuming" : "Resume"}
-            </Button>
-          )}
+        {session && sessionKind(session) && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => void copyTranscript()}
-            disabled={!lines || lines.length === 0}
+            onClick={() => void resumeOpened()}
+            disabled={!engineIdle || resuming}
+            title={!engineIdle ? "Stop the current recording first" : undefined}
           >
-            <Copy className="h-3.5 w-3.5" />
-            Copy
+            <RotateCcw className="h-3.5 w-3.5" />
+            {resuming ? "Resuming" : "Resume"}
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void summarizeOpened()}
-            disabled={!lines || summarizing}
-          >
-            {summarizing ? "Summarizing" : summary ? "Re-summarize" : "Summarize"}
-          </Button>
-          <DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-xs" aria-label="Session actions">
-                    <MoreHorizontal className="h-3.5 w-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Session actions</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => void exportOpened()}>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => void copyTranscript()}
+          disabled={!lines || lines.length === 0}
+        >
+          <Copy className="h-3.5 w-3.5" />
+          Copy
+        </Button>
+        {/* B2 fix: once summarized, there was no way to see the raw transcript
+         * again without closing and reopening. Now the Summarize button
+         * becomes a "Show original" toggle when a summary is active. */}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => (summary ? setSummary(null) : void summarizeOpened())}
+          disabled={!lines || summarizing}
+        >
+          {summarizing ? "Summarizing" : summary ? "Show original" : "Summarize"}
+        </Button>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-xs" aria-label="Session actions">
+                  <MoreHorizontal className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Session actions</TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
                 <Download className="h-3.5 w-3.5" />
                 Export
-              </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-                <Trash2 className="h-3.5 w-3.5" />
-                Delete
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuSubContent align="end">
+                  <DropdownMenuItem onSelect={() => void exportOpened()}>
+                    Markdown (.md)
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => void exportSrtOpened()}
+                    disabled={!canExportSrt}
+                    title={canExportSrt ? undefined : "This session has no timestamps"}
+                  >
+                    SRT subtitles (.srt)
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
+            <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         </div>
         <div className="h-[60vh] min-h-0">
           {loadError ? (
             <div className="flex h-full flex-col items-center justify-center gap-3">
               <p className="text-sm text-muted-foreground">Couldn't load this transcript.</p>
-              <Button variant="outline" size="sm" onClick={loadTranscript}>
+              <Button variant="outline" size="sm" onClick={() => openedSessionId && void engineService.getTranscript(openedSessionId).then(setLines).catch(() => setLoadError(true))}>
                 Try again
               </Button>
             </div>

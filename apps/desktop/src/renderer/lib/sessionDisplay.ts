@@ -82,10 +82,12 @@ export function formatTimestamp(seconds: number): string {
  * `**m:ss** text` lines. */
 export function transcriptToMarkdown(
   session: SessionSummary,
-  lines: { start_sec: number; text: string }[],
+  lines: { start_sec: number | null; text: string }[],
 ): string {
   const header = `# ${sessionTitle(session)}\n\n${sessionDayGroup(session)} · ${sessionTimeLabel(session)}\n`;
-  const body = lines.map((line) => `**${formatTimestamp(line.start_sec)}** ${line.text}`).join("\n\n");
+  const body = lines
+    .map((line) => `**${formatTimestamp(line.start_sec ?? 0)}** ${line.text}`)
+    .join("\n\n");
   return `${header}\n${body}\n`;
 }
 

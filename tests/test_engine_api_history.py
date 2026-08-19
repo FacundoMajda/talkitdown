@@ -151,3 +151,80 @@ def test_list_devices_delegates_to_audio_capture(monkeypatch, tmp_path):
     api = EngineAPI()
 
     assert api.list_devices() == fake_devices
+
+
+def test_export_session_srt_writes_file_and_returns_its_path(monkeypatch, tmp_path):
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+    api.db.create_session(session_id="srt-1")
+    api.db.append_lines(
+        "srt-1",
+        [
+            {"start": 0.0, "end": 3.2, "text": "hello srt"},
+            {"start": 3.5, "end": 7.1, "text": "second line"},
+        ],
+    )
+    api.db.end_session("srt-1", duration_sec=10.0, word_count=5)
+
+    path_str = api.export_session_srt("srt-1")
+
+    path = Path(path_str)
+    assert path.exists()
+    assert path.suffix == ".srt"
+    text = path.read_text(encoding="utf-8")
+    assert "1\n00:00:00,000 --> 00:00:03,200\nhello srt" in text
+    assert "2\n00:00:03,500 --> 00:00:07,100\nsecond line" in text
+
+
+def test_export_session_srt_names_file_after_session_title(monkeypatch, tmp_path):
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+    api.db.create_session(session_id="srt-2")
+    api.db.append_lines("srt-2", [{"start": 0.0, "end": 1.0, "text": "hi"}])
+    api.db.end_session("srt-2", duration_sec=1.0, word_count=1)
+    api.db.update_session_meta("srt-2", title="My Talk")
+
+    path_str = api.export_session_srt("srt-2")
+
+    assert Path(path_str).name == "My Talk.srt"
+    assert Path(path_str).exists()
+
+
+def test_export_session_srt_falls_back_to_session_id_when_untitled(monkeypatch, tmp_path):
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+    api.db.create_session(session_id="srt-3")
+    api.db.append_lines("srt-3", [{"start": 0.0, "end": 1.0, "text": "hi"}])
+
+    path_str = api.export_session_srt("srt-3")
+
+    assert Path(path_str).name == "srt-3.srt"
+
+
+def test_export_session_srt_raises_for_unknown_session(monkeypatch, tmp_path):
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+
+    try:
+        api.export_session_srt("nope")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "nope" in str(exc)
+
+
+def test_export_session_srt_raises_when_no_timestamps(monkeypatch, tmp_path):
+    """A session whose lines have no start_sec can't become subtitles -- the
+    engine must refuse loudly so the UI can show a clear 'no timestamps'
+    message instead of writing a useless 00:00:00 cue."""
+    _isolate_app_data(monkeypatch, tmp_path)
+    api = EngineAPI()
+    api.db.create_session(session_id="srt-4")
+    api.db.append_lines("srt-4", [{"text": "no timings here"}])
+    api.db.end_session("srt-4", duration_sec=5.0, word_count=3)
+
+    try:
+        api.export_session_srt("srt-4")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "timed" in str(exc).lower()
+

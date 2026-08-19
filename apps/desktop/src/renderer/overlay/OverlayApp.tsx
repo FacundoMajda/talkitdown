@@ -30,16 +30,34 @@ const log = createLogger("OverlayApp");
 type Phase = "idle" | "preparing" | "listening" | "error";
 
 const WIDTH: Record<Exclude<Phase, "error">, number> = { idle: 20, preparing: 130, listening: 320 };
-const HEIGHT: Record<Phase, number> = { idle: 20, preparing: 56, listening: 56, error: 56 };
+const HEIGHT: Record<Exclude<Phase, "error">, number> = { idle: 20, preparing: 56, listening: 56 };
 const OPENNESS: Record<Phase, number> = { idle: 0, preparing: 0.4, listening: 1, error: 0.55 };
 const ORGANIC_RADIUS = "46% 54% 58% 42% / 52% 44% 56% 48%";
 const PILL_RADIUS = "9999px";
+
+const ERROR_BASE_HEIGHT = 56; // one line -- same footprint as `listening`/`preparing`.
+const ERROR_LINE_HEIGHT = 20;
+const ERROR_CHARS_PER_PX = 7; // matches errorWidth's own per-char estimate below.
 
 // ponytail: character-count heuristic, not a real text measurement -- good
 // enough for a single-line status message. Upgrade to measuring a hidden
 // span's getBoundingClientRect() if this ever visibly mis-sizes.
 function errorWidth(text: string): number {
-  return Math.min(360, Math.max(160, text.length * 7 + 56));
+  return Math.min(360, Math.max(160, text.length * ERROR_CHARS_PER_PX + 56));
+}
+
+// Once errorWidth above hits its 360px cap, a longer message no longer has
+// room to grow sideways -- it needs to wrap onto more lines instead, and the
+// capsule needs to grow taller to fit them (see the `break-words
+// wrap-anywhere` text below, which replaces the old single-line `truncate`).
+// Same heuristic spirit as errorWidth: estimate how many lines the capped
+// width leaves room for, not a real measurement.
+function errorHeight(text: string): number {
+  const width = errorWidth(text);
+  if (width < 360) return ERROR_BASE_HEIGHT; // still fits on one line
+  const charsPerLine = Math.floor((360 - 56) / ERROR_CHARS_PER_PX);
+  const lines = Math.ceil(text.length / charsPerLine);
+  return ERROR_BASE_HEIGHT + (lines - 1) * ERROR_LINE_HEIGHT;
 }
 
 // Springs, never linear easing -- the brief compares this directly to the
@@ -145,7 +163,9 @@ export function OverlayApp() {
     return () => clearTimeout(t);
   }, [partialTranscript, phase]);
 
-  const targetWidth = phase === "error" ? errorWidth(errorMessage ?? "Something went wrong") : WIDTH[phase];
+  const displayedErrorMessage = errorMessage ?? "Something went wrong";
+  const targetWidth = phase === "error" ? errorWidth(displayedErrorMessage) : WIDTH[phase];
+  const targetHeight = phase === "error" ? errorHeight(displayedErrorMessage) : HEIGHT[phase];
   const prevWidthRef = useRef(targetWidth);
   const growing = targetWidth > prevWidthRef.current;
 
@@ -186,7 +206,7 @@ export function OverlayApp() {
         layout
         initial={false}
         transition={{ layout: growing ? GROW_SPRING : SHRINK_SPRING }}
-        style={{ width: targetWidth, height: HEIGHT[phase] }}
+        style={{ width: targetWidth, height: targetHeight }}
         className={cn("no-drag relative", phase !== "error" && "cursor-pointer")}
         onClick={phase === "error" ? undefined : () => void handleCapsuleClick()}
         onContextMenu={handleCapsuleContextMenu}
@@ -261,9 +281,9 @@ export function OverlayApp() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={CONTENT_FADE}
-              className="w-full truncate px-5 text-center text-sm text-amber-200/90"
+              className="w-full break-words wrap-anywhere px-5 py-2 text-center text-sm text-amber-200/90"
             >
-              {errorMessage ?? "Something went wrong"}
+              {displayedErrorMessage}
             </motion.div>
           )}
         </div>

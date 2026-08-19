@@ -278,10 +278,14 @@ def test_get_settings_clamps_an_invalid_push_to_talk_key_from_disk(monkeypatch, 
     assert config.get_settings()["push_to_talk_key"] == "rctrl"
 
 
-def test_vad_energy_threshold_defaults_to_0_0005(monkeypatch, tmp_path):
+def test_vad_energy_threshold_defaults_to_0_0015(monkeypatch, tmp_path):
+    """Raised from 0.0005 in v0.5.2 after beta reports of English
+    hallucinations transcribed from near-silence -- see
+    DEFAULT_VAD_ENERGY_THRESHOLD's own comment."""
     _isolate_settings_file(monkeypatch, tmp_path)
 
-    assert config.get_settings()["vad_energy_threshold"] == 0.0005
+    assert config.get_settings()["vad_energy_threshold"] == 0.0015
+    assert config.get_settings()["vad_energy_threshold"] == config.DEFAULT_VAD_ENERGY_THRESHOLD
 
 
 def test_vad_energy_threshold_can_be_set_within_bounds(monkeypatch, tmp_path):
@@ -402,6 +406,43 @@ def test_transcribe_include_microphone_coerces_a_string_env_style_value(monkeypa
     target.write_text('{"transcribe_include_microphone": "true"}', encoding="utf-8")
 
     assert config.get_settings()["transcribe_include_microphone"] is True
+
+
+def test_language_defaults_to_auto(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    assert config.get_settings()["language"] == "auto"
+
+
+def test_language_can_be_set_to_a_specific_value(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    config.set_settings(language="en")
+
+    assert config.get_settings()["language"] == "en"
+
+
+def test_language_rejects_invalid_values(monkeypatch, tmp_path):
+    _isolate_settings_file(monkeypatch, tmp_path)
+
+    try:
+        config.set_settings(language="fr")
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "fr" in str(exc)
+
+
+def test_get_settings_clamps_an_invalid_language_from_disk(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"language": "fr"}', encoding="utf-8")
+
+    assert config.get_settings()["language"] == "auto"
+
+
+def test_resolve_effective_language_maps_auto_to_spanish():
+    assert config.resolve_effective_language("auto") == "es"
+    assert config.resolve_effective_language("en") == "en"
+    assert config.resolve_effective_language("es") == "es"
 
 
 def test_default_ollama_model_constant_matches_the_resolved_default(monkeypatch, tmp_path):

@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { AudioLines, Mic, MicOff } from "lucide-react";
 import { RecordingButton } from "@/components/RecordingButton";
 import { ResumeSessionPill } from "@/components/ResumeSessionPill";
 import { SessionRow } from "@/components/SessionRow";
-import { SessionViewer } from "@/components/SessionViewer";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
@@ -15,7 +14,7 @@ import { groupByDay } from "@/lib/sessionDisplay";
 import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
 import { useEngineStore, type DictationMode } from "@/stores/useEngineStore";
-import type { SessionSummary } from "../../shared/protocol";
+import { useViewerStore } from "@/stores/useViewerStore";
 
 /** The one screen. Idle: a quiet record control with real recent sessions
  * sitting right below it, not an empty canvas with a single floating
@@ -31,7 +30,7 @@ export function DictationSurface() {
   const transcribeIncludeMic = useEngineStore((s) => s.transcribeIncludeMic);
   const setTranscribeIncludeMic = useEngineStore((s) => s.setTranscribeIncludeMic);
   const isActive = status === "Recording" || status === "Listening" || status === "Processing";
-  const [openedSession, setOpenedSession] = useState<SessionSummary | null>(null);
+  const openSession = useViewerStore((s) => s.setOpenedSessionId);
 
   useEffect(() => {
     void refreshHistory();
@@ -159,7 +158,7 @@ export function DictationSurface() {
                       <SessionRow
                         key={session.row.id}
                         session={session}
-                        onOpen={() => setOpenedSession(session)}
+                        onOpen={() => openSession(session.row.id)}
                       />
                     ))}
                   </div>
@@ -189,8 +188,6 @@ export function DictationSurface() {
       >
         <RecordingButton compact={isActive} />
       </div>
-
-      <SessionViewer session={openedSession} onClose={() => setOpenedSession(null)} />
     </div>
   );
 }

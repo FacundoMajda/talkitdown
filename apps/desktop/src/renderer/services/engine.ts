@@ -85,6 +85,10 @@ export function exportSession(sessionId: string): Promise<string> {
   return call(ENGINE_COMMANDS.EXPORT_SESSION, { session_id: sessionId });
 }
 
+export function exportSessionSrt(sessionId: string): Promise<string> {
+  return call(ENGINE_COMMANDS.EXPORT_SESSION_SRT, { session_id: sessionId });
+}
+
 export function deleteSession(sessionId: string): Promise<void> {
   return call(ENGINE_COMMANDS.DELETE_SESSION, { session_id: sessionId });
 }

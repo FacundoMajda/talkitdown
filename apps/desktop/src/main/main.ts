@@ -1,6 +1,7 @@
 // Entrypoint: wires window + overlay + engine + ipc + tray together.
 import { app, BrowserWindow } from "electron";
 import started from "electron-squirrel-startup";
+import { createDictationPauseController } from "./dictationPause";
 import { EngineProcess } from "./engine";
 import { forwardEngineMessage, registerIpcHandlers } from "./ipc";
 import { createOverlayWindow } from "./overlay";
@@ -36,13 +37,26 @@ let tray: ReturnType<typeof createTray> | null = null;
 // just closing the window, which should hide it into the tray instead.
 let isQuitting = false;
 
+// `dictationPauseRef` breaks the circular dependency between `engine` (whose
+// message callback needs to notify the pause controller) and `dictationPause`
+// (which needs `engine` to send commands) -- the callback only ever fires
+// later, once the app is running, well after `.current` is set below.
+const dictationPauseRef: { current?: ReturnType<typeof createDictationPauseController> } = {};
+
 // One engine child process for the whole app; broadcast its stdout to every
 // window (main + overlay) rather than spawning a second engine per window.
 const engine = new EngineProcess((message) => {
+  dictationPauseRef.current?.onEngineMessage(message);
   for (const win of BrowserWindow.getAllWindows()) {
     forwardEngineMessage(win, message);
   }
 });
+
+// See dictationPause.ts -- pauses Dictate's mic capture while the main
+// window is hidden/minimized, resumes the same session when it's shown
+// again. Scoped to Dictate only; Transcribe keeps running in the background.
+const dictationPause = createDictationPauseController(engine);
+dictationPauseRef.current = dictationPause;
 
 app.on("ready", () => {
   // Crash sentinel: must be written BEFORE any async work (window
@@ -55,7 +69,7 @@ app.on("ready", () => {
   mainWindow = createMainWindow();
   overlayWindow = createOverlayWindow(); // hidden by default; shown whenever the main window isn't
   tray = createTray(mainWindow, overlayWindow);
-  registerIpcHandlers(engine, mainWindow);
+  registerIpcHandlers(engine, mainWindow, (message) => dictationPause.onCommand(message));
   engine.start();
 
   if (bootState.previousSessionCrashed && mainWindow) {
@@ -87,10 +101,22 @@ app.on("ready", () => {
   // toggle for what should just follow the window automatically. The tray
   // menu's own manual toggle still works on top of this for whoever wants
   // the overlay pinned regardless.
-  mainWindow.on("hide", () => overlayWindow?.show());
-  mainWindow.on("minimize", () => overlayWindow?.show());
-  mainWindow.on("show", () => overlayWindow?.hide());
-  mainWindow.on("restore", () => overlayWindow?.hide());
+  mainWindow.on("hide", () => {
+    overlayWindow?.show();
+    dictationPause.pause();
+  });
+  mainWindow.on("minimize", () => {
+    overlayWindow?.show();
+    dictationPause.pause();
+  });
+  mainWindow.on("show", () => {
+    overlayWindow?.hide();
+    dictationPause.resume();
+  });
+  mainWindow.on("restore", () => {
+    overlayWindow?.hide();
+    dictationPause.resume();
+  });
 });
 
 // The second (rejected) launch's argv/cwd arrive here -- respond by

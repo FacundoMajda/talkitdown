@@ -24,6 +24,7 @@ export const ENGINE_COMMANDS = {
   TRANSCRIBE_FILE: "transcribe_file",
   GET_TRANSCRIPT: "get_transcript",
   EXPORT_SESSION: "export_session",
+  EXPORT_SESSION_SRT: "export_session_srt",
   DELETE_SESSION: "delete_session",
   RENAME_SESSION: "rename_session",
 } as const;
@@ -140,6 +141,14 @@ export type DictationActivationMode = "toggle" | "push_to_talk";
  * overlay's click-to-switch. */
 export type DictationMode = "dictate" | "transcribe";
 
+/** "auto" (default, resolves to "es" -- see engine/settings/config.py's
+ * resolve_effective_language): parakeet-tdt-0.6b-v3 is a multilingual model
+ * with no language-conditioning input, so this can't literally steer what
+ * the model transcribes -- what it DOES control is which convention
+ * engine/transcription/number_normalizer.py applies to the transcript
+ * afterward (Spanish digit grouping vs. left untouched for "en"). */
+export type TranscriptionLanguage = "auto" | "es" | "en";
+
 /** A recorded global hotkey combo: "mod+mod+...+key", lowercase,
  * `+`-joined, e.g. "ctrl+shift+space" or "alt+f9" -- see
  * engine/dictation/shortcuts.py's parse_hotkey() for the matching parser
@@ -183,6 +192,9 @@ export interface EngineSettings {
    * off unless the user explicitly turns it on, globally here or per
    * session via the Transcribe screen's own toggle (see DictationSurface). */
   transcribe_include_microphone: boolean;
+  /** See TranscriptionLanguage -- read fresh at the start of every
+   * recording (no engine restart needed), same as every other setting here. */
+  language: TranscriptionLanguage;
 }
 
 /** `list_devices()` entry shape — pass `index` as `device` to start_transcription/start_dictation. */
@@ -210,8 +222,8 @@ export interface ModelInfo {
 /** `get_transcript()`'s per-line shape. */
 export interface TranscriptLine {
   id: number;
-  start_sec: number;
-  end_sec: number;
+  start_sec: number | null;
+  end_sec: number | null;
   text: string;
   type: string;
   source: TranscriptSource;

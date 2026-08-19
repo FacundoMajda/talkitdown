@@ -35,6 +35,7 @@ _ENV_VARS = {
     # same preference depending on which feature happens to be asking.
     "mic_device_index": "TALKITDOWN_MIC_DEVICE_INDEX",
     "transcribe_include_microphone": "TALKITDOWN_TRANSCRIBE_INCLUDE_MICROPHONE",
+    "language": "TALKITDOWN_LANGUAGE",
 }
 
 # The one place "llama3.2" is defined -- enhancer.py's OllamaProvider default
@@ -113,7 +114,13 @@ DEFAULT_PUSH_TO_TALK_KEY = "rctrl"
 # fence against a stray settings.json edit, not a precisely tuned range.
 _VAD_ENERGY_THRESHOLD_MIN = 0.0001
 _VAD_ENERGY_THRESHOLD_MAX = 0.05
-DEFAULT_VAD_ENERGY_THRESHOLD = 0.0005
+# Raised from 0.0005 (v0.5.1) after beta feedback: that threshold let quiet
+# room tone/hum through to the model, which -- having no explicit "silence"
+# class -- would occasionally decode it as English filler phrases ("I mean
+# no.", "All right.", "Next we go."). 0.0015 matches the existing "Less
+# sensitive" preset in SettingsSheet.tsx (already a vetted, exposed value,
+# not a new untested number) and keeps real quiet speech well above it.
+DEFAULT_VAD_ENERGY_THRESHOLD = 0.0015
 
 
 def _is_valid_vad_threshold(value) -> bool:
@@ -122,6 +129,28 @@ def _is_valid_vad_threshold(value) -> bool:
     except (TypeError, ValueError):
         return False
     return _VAD_ENERGY_THRESHOLD_MIN <= value <= _VAD_ENERGY_THRESHOLD_MAX
+
+
+# "auto" (default): engine/transcription/providers/parakeet.py's model
+# (parakeet-tdt-0.6b-v3, a NeMo TDT transducer) is multilingual but has NO
+# language-conditioning input at all -- unlike Whisper/Canary's prompt-token
+# models, its ONNX decode loop takes no language kwarg (verified directly
+# against the installed onnx_asr package: NemoConformerTdt's _decoding never
+# reads one). So this setting cannot literally steer what language the model
+# hears -- "language" is still threaded through to transcribe() for forward
+# compatibility (a future model/library upgrade may add real conditioning),
+# but today its only real effect is which convention
+# engine/transcription/number_normalizer.py applies to the transcript
+# afterward. See resolve_effective_language() below.
+_LANGUAGES = ("auto", "es", "en")
+DEFAULT_LANGUAGE = "auto"
+
+
+def resolve_effective_language(language: str) -> str:
+    """"auto" resolves to "es" -- this app's actual default audience (see
+    v0.5.2 beta feedback), not a neutral/undefined choice. Anything else
+    (an explicit "en") passes through unchanged."""
+    return "es" if language == "auto" else language
 
 
 def _coerce_bool(value) -> bool:
@@ -224,6 +253,7 @@ def get_settings() -> dict:
         # mic stream at all -- False here (not a hardcoded `mic=False` deep
         # in some call site) is what makes "off by default" actually true.
         "transcribe_include_microphone": _coerce_bool(_resolve("transcribe_include_microphone", False)),
+        "language": _clamp(_resolve("language", DEFAULT_LANGUAGE), _LANGUAGES, DEFAULT_LANGUAGE),
     }
 
 
@@ -247,6 +277,8 @@ def set_settings(**kwargs) -> dict:
         )
     if "active_mode" in kwargs and kwargs["active_mode"] not in _ACTIVE_MODES:
         raise ValueError(f"Invalid active_mode: {kwargs['active_mode']!r} (expected one of {_ACTIVE_MODES})")
+    if "language" in kwargs and kwargs["language"] not in _LANGUAGES:
+        raise ValueError(f"Invalid language: {kwargs['language']!r} (expected one of {_LANGUAGES})")
     if "toggle_hotkey" in kwargs and not _is_valid_hotkey(kwargs["toggle_hotkey"]):
         raise ValueError(
             f"Invalid toggle_hotkey: {kwargs['toggle_hotkey']!r} "

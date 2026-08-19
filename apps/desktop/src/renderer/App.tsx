@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { DictationSurface } from "@/components/DictationSurface";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ModelDownloadBanner } from "@/components/ModelDownloadBanner";
+import { SessionViewer } from "@/components/SessionViewer";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Toaster } from "@/components/ui/sonner";
@@ -98,6 +99,7 @@ export function App() {
           <ModelDownloadBanner />
           <DictationSurface />
         </SidebarInset>
+        <SessionViewer />
         <Toaster position="bottom-center" />
       </SidebarProvider>
     </TooltipProvider>

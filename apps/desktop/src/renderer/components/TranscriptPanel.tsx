@@ -14,7 +14,7 @@ const log = createLogger("TranscriptPanel");
 /** Minimal shape both live TranscriptSegment and loaded TranscriptLine rows satisfy. */
 export interface DisplaySegment {
   text: string;
-  start: number;
+  start: number | null;
   source?: TranscriptSource;
 }
 
@@ -121,7 +121,7 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
             const isMic = mixedSources && segment.source === "microphone";
             return (
               <div
-                key={`${segment.start}-${i}`}
+                key={`${segment.start ?? 0}-${i}`}
                 className={cn(
                   "flex animate-in items-baseline gap-3 fade-in slide-in-from-bottom-1 duration-300",
                   mixedSources && "max-w-[82%]",
@@ -129,7 +129,7 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
                 )}
               >
                 <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
-                  {formatTimestamp(segment.start)}
+                  {formatTimestamp(segment.start ?? 0)}
                 </span>
                 <p className={cn("text-lg leading-relaxed", isMic && "text-cyan-600 dark:text-cyan-400")}>
                   {segment.text}
@@ -146,7 +146,7 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
               )}
             >
               <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
-                {formatTimestamp(partial.start)}
+                {formatTimestamp(partial.start ?? 0)}
               </span>
               <p className="text-lg leading-relaxed italic text-muted-foreground">{partial.text}</p>
             </div>

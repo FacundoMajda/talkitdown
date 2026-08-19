@@ -17,6 +17,10 @@ function fakeActions(): EngineEventActions & { calls: string[] } {
     setModelDownloading: (downloading) => calls.push(`setModelDownloading(${downloading})`),
     setSettings: (settings) => calls.push(`setSettings(${JSON.stringify(settings)})`),
     setMode: (mode) => calls.push(`setMode(${mode})`),
+    refreshHistory: () => {
+      calls.push("refreshHistory()");
+      return Promise.resolve();
+    },
     onRecordingStarted: () => calls.push("onRecordingStarted()"),
     onRecordingStopped: () => calls.push("onRecordingStopped()"),
   };
@@ -53,6 +57,7 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
       "setStatus(Idle)",
       "setCurrentSessionId(null)",
       "setLastStoppedSessionId(null)",
+      "refreshHistory()",
       "onRecordingStopped()",
     ]);
   });
@@ -67,8 +72,15 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
       "setStatus(Idle)",
       "setCurrentSessionId(null)",
       "setLastStoppedSessionId(transcribe_123)",
+      "refreshHistory()",
       "onRecordingStopped()",
     ]);
+  });
+
+  it("B5: RecordingStopped triggers refreshHistory so the new session lands in Home without opening History", () => {
+    const actions = fakeActions();
+    applyEngineEvent({ event: ENGINE_EVENTS.RECORDING_STOPPED, data: {} }, actions);
+    expect(actions.calls).toContain("refreshHistory()");
   });
 
   it("PartialTranscript updates the partial segment and stays Recording", () => {
@@ -181,6 +193,7 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       transcribe_device_index: null,
       mic_device_index: null,
       transcribe_include_microphone: false,
+      language: "auto",
     };
     useEngineStore.setState({ settings: baseSettings });
     expect(audioFeedbackEnabled()).toBe(false);

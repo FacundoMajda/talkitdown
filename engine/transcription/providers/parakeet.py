@@ -35,6 +35,34 @@ _model_cache: dict[tuple[str, str], object] = {}
 _load_lock = threading.Lock()
 
 
+def _select_providers():
+    """Pick the ONNX Runtime execution providers to request.
+
+    Returns ``(providers_list, using_dml_bool)``.
+
+    GPU is OPT-IN and automatic: onnxruntime (CPU) stays the base dependency,
+    so talkitdown keeps running on every machine with zero setup and a small
+    footprint. If the user additionally installs ``onnxruntime-directml``,
+    DirectML surfaces in ``get_available_providers()`` and we prefer it;
+    otherwise we stay purely on CPU. We never import onnxruntime-directml by
+    name -- the two packages are mutually exclusive, so depending on it would
+    break every CPU-only install. Detecting via get_available_providers()
+    keeps the engine portable and lets "use GPU only if available" Just Work.
+    """
+    try:
+        import onnxruntime
+
+        available = onnxruntime.get_available_providers()
+    except Exception:
+        return ["CPUExecutionProvider"], False
+
+    if "DmlExecutionProvider" in available:
+        # List DML first; ONNX Runtime falls through to CPU if a given model
+        # can't run on DML.
+        return ["DmlExecutionProvider", "CPUExecutionProvider"], True
+    return ["CPUExecutionProvider"], False
+
+
 def _ensure_downloaded(model_dir: str) -> None:
     """Download model from HuggingFace if not already cached.
 
@@ -117,14 +145,60 @@ def load_model(model_dir=None, quantization="int8"):
             sess_options = onnxruntime.SessionOptions()
             sess_options.intra_op_num_threads = max(2, min(8, os.cpu_count() or 4))
 
-            model = onnx_asr.load_model(
-                "nemo-parakeet-tdt-0.6b-v3",
-                resolved,
-                quantization=quantization,
-                providers=["CPUExecutionProvider"],
-                sess_options=sess_options,
-            )
-            logger.info("Model loaded successfully.")
+            # GPU acceleration is OPT-IN and automatic: prefer DirectML when the
+            # install exposes it, otherwise CPU. See _select_providers().
+            providers, using_dml = _select_providers()
+            if using_dml:
+                # DirectML disallows memory-pattern reuse and parallel execution;
+                # the defaults are already safe (mem_pattern off, SEQUENTIAL), but
+                # pin them explicitly so a future ORT default change can't regress.
+                sess_options.enable_mem_pattern = False
+                sess_options.execution_mode = onnxruntime.ExecutionMode.ORT_SEQUENTIAL
+                logger.info("DirectML GPU provider detected -- attempting GPU path.")
+
+            try:
+                model = onnx_asr.load_model(
+                    "nemo-parakeet-tdt-0.6b-v3",
+                    resolved,
+                    quantization=quantization,
+                    providers=providers,
+                    sess_options=sess_options,
+                )
+            except Exception as exc:
+                # get_available_providers() can advertise DML even when the
+                # actual session creation then crashes on this machine
+                # (onnxruntime#27177 / #13276). Don't trust the pre-check alone:
+                # if the GPU path failed, retry exactly once on CPU only. That is
+                # the safety net that keeps "use GPU only if available" from
+                # becoming a hard crash on a box with half-broken DML.
+                if using_dml:
+                    logger.warning(
+                        "DirectML load failed (%s) -- falling back to CPU.", exc
+                    )
+                    model = onnx_asr.load_model(
+                        "nemo-parakeet-tdt-0.6b-v3",
+                        resolved,
+                        quantization=quantization,
+                        providers=["CPUExecutionProvider"],
+                        sess_options=sess_options,
+                    )
+                else:
+                    raise
+
+            # Verify which backend ACTUALLY took effect. session.get_providers()
+            # reports the real registered providers (first entry = the one in
+            # use), unlike get_available_providers() which only lists what was
+            # compiled in. Log it so a GPU-less box is self-explanatory.
+            backend = "CPUExecutionProvider" if not using_dml else "DmlExecutionProvider"
+            session = getattr(model, "session", None)
+            if session is not None and hasattr(session, "get_providers"):
+                try:
+                    actual = session.get_providers()
+                    if actual:
+                        backend = actual[0]
+                except Exception:
+                    pass
+            logger.info("Model loaded successfully (backend: %s).", backend)
             _model_cache[cache_key] = model
             return model
         except Exception as exc:
@@ -133,6 +207,17 @@ def load_model(model_dir=None, quantization="int8"):
             raise RuntimeError(msg) from exc
 
 
-def transcribe(model, samples, sample_rate=TARGET_SR):
-    """Run inference on float32 mono 16 kHz audio."""
-    return model.recognize(samples, sample_rate=sample_rate)
+def transcribe(model, samples, sample_rate=TARGET_SR, language=None):
+    """Run inference on float32 mono 16 kHz audio.
+
+    `language`, if given, is forwarded to onnx_asr's recognize() as a hint.
+    NOTE: parakeet-tdt-0.6b-v3 is a NeMo TDT transducer (see onnx_asr's
+    NemoConformerTdt) with no language-conditioning input at all -- unlike
+    Whisper/Canary's prompt-token models, its decode loop never reads this
+    kwarg (verified against the installed onnx_asr package), so it has no
+    effect on what the model actually transcribes today. Threaded through
+    anyway so a future model/library upgrade that DOES support steering
+    doesn't need a second wiring pass.
+    """
+    kwargs = {"language": language} if language else {}
+    return model.recognize(samples, sample_rate=sample_rate, **kwargs)
