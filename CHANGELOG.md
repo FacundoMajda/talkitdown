@@ -1,5 +1,58 @@
 # Changelog
 
+## v0.5.3 (2026-08-19) — UX enhancements
+
+Capa de pulido sobre las tres vertientes de 0.5.2. Nada de motor nuevo: todo es
+renderer, IPC y un par de `command` que el engine ya soportaba. Idea: que la
+0.5.2 **se sienta** terminada, no solo que funcione. 142 tests de renderer
+verdes, `tsc --noEmit` limpio.
+
+### Búsqueda de verdad (no más filtrado client-side de previews)
+- El input del History ahora dispara `engineService.search()` (FTS5 de SQLite
+  sobre el transcript completo, sanitizado: cada termino envuelto en quotes,
+  `OR` entre ellos). Ya no dependemos del `preview` (primeros 8 palabras) para
+  decidir si matcheó.
+- Por cada hit se carga el transcript y se construye un **snippet de 2 líneas**
+  centrado en el primer match (línea anterior + match + línea siguiente),
+  con los términos resaltados en `<mark>`. El ojo va directo a la palabra que
+  disparó el hit.
+- Badge por fila: **"Title match"** si la query cayó en el título, **"Content
+  match"** si cayó en el cuerpo. Decisión tomada client-side.
+- Debounce 200ms + cancelation por request id, para que tipear rápido no
+  apile round-trips. Spinner en el header mientras corre.
+
+### Subtítulos accesibles desde la sesión en vivo
+- Botón "Export subtitles (SRT)" en el header de la transcripción activa
+  (icono `Subtitles`, tooltip explicativo). Antes había que abrir la sesión
+  en History para llegar al SRT; ahora se exporta lo que se lleva grabado sin
+  cambiar de pantalla. El engine valida timestamps igual que en el menú
+  existente de SessionViewer.
+
+### Delay post-stop: arreglado de verdad
+- `AUDIO_STARTED` ahora también dispara `refreshHistory()`. La sesión se
+  inserta en la DB al arrancar, así que el refresh al `start` la trae
+  inmediatamente. Cuando hacés stop, la fila ya está en la lista — no hay
+  el "tarda en aparecer" de antes. El refresh de `RECORDING_STOPPED` se
+  mantiene para actualizar el `preview`/`word_count` finalizados.
+
+### Settings → Storage (con cariño)
+- Nueva categoría **Storage** (icono `HardDrive`) con un panel de filas para
+  cada ubicación física que toca talkitdown: **App data**, **Sessions**
+  (transcripts + exports Markdown), **Models** (Parakeet ~670 MB), **Logs**
+  (`engine.log`, crash reports), **Config** (`config.yaml`).
+- Cada fila: label, descripción corta, la ruta en monospace, y botón
+  **Open** que la revela en Explorer (vía `shell.openPath`, que abre
+  carpetas y resalta archivos). Click en la ruta → copy al portapapeles.
+- Rutas computadas en el main process con `app.getPath('userData')` +
+  `path.join`, nunca hardcodeadas en el renderer. Nuevo IPC
+  `app:getPaths` (`StoragePaths` en `shared/protocol.ts`).
+
+### Settings footer — attribution
+- Footer del dialog ahora dice **"Developed by Facundo Majda"** como link
+  a `https://github.com/facundomajda` (target blank + rel noopener). A la
+  izquierda del botón **Save** que ya estaba. Sin estridencias, tipografía
+  del mismo tamaño que el resto del footer.
+
 ## v0.5.2 (2026-08-19)
 
 Tres vertientes: **(1)** exportar subtítulos SRT, **(2)** rework del historial y

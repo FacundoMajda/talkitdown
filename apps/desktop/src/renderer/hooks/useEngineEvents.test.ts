@@ -21,23 +21,28 @@ function fakeActions(): EngineEventActions & { calls: string[] } {
       calls.push("refreshHistory()");
       return Promise.resolve();
     },
+    loadSessionTranscript: (id) => {
+      calls.push(`loadSessionTranscript(${id})`);
+      return Promise.resolve();
+    },
     onRecordingStarted: () => calls.push("onRecordingStarted()"),
     onRecordingStopped: () => calls.push("onRecordingStopped()"),
   };
 }
 
 describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () => {
-  it("AudioStarted -> Recording, with no session_id, triggers the started cue", () => {
+  it("AudioStarted -> Recording, with no session_id, triggers the started cue and refreshes history", () => {
     const actions = fakeActions();
     applyEngineEvent({ event: ENGINE_EVENTS.AUDIO_STARTED, data: {} }, actions);
     expect(actions.calls).toEqual([
       "setStatus(Recording)",
       "setCurrentSessionId(null)",
+      "refreshHistory()",
       "onRecordingStarted()",
     ]);
   });
 
-  it("AudioStarted carries the live session id through to the store", () => {
+  it("AudioStarted carries the live session id through to the store, loads its transcript, and refreshes history", () => {
     const actions = fakeActions();
     applyEngineEvent(
       { event: ENGINE_EVENTS.AUDIO_STARTED, data: { session_id: "dictation_123" } },
@@ -46,8 +51,25 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
     expect(actions.calls).toEqual([
       "setStatus(Recording)",
       "setCurrentSessionId(dictation_123)",
+      "loadSessionTranscript(dictation_123)",
+      "refreshHistory()",
       "onRecordingStarted()",
     ]);
+  });
+
+  it("AudioStarted without a session_id does NOT try to load a transcript", () => {
+    const actions = fakeActions();
+    applyEngineEvent({ event: ENGINE_EVENTS.AUDIO_STARTED, data: {} }, actions);
+    expect(actions.calls).not.toContainEqual(expect.stringContaining("loadSessionTranscript"));
+  });
+
+  it("AudioStarted for a resumed session loads its persisted transcript so the UI continues, not resets", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      { event: ENGINE_EVENTS.AUDIO_STARTED, data: { session_id: "transcribe_abc" } },
+      actions,
+    );
+    expect(actions.calls).toContain("loadSessionTranscript(transcribe_abc)");
   });
 
   it("RecordingStopped -> Idle, clears the current session id, no last-stopped id without one, triggers the stopped cue", () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Download, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { Copy, Download, FolderOpen, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -133,7 +133,15 @@ export function SessionViewer() {
     if (!session) return;
     try {
       const path = await engineService.exportSession(session.row.id);
-      toast.success("Exported", { description: path });
+      toast.success("Exported", {
+        description: path,
+        action: {
+          label: "Open folder",
+          onClick: () => {
+            void engineService.revealInFolder(path);
+          },
+        },
+      });
     } catch (err) {
       log.error("export failed", err);
       toast.error("Export failed");
@@ -144,12 +152,30 @@ export function SessionViewer() {
     if (!session) return;
     try {
       const path = await engineService.exportSessionSrt(session.row.id);
-      toast.success("Exported as SRT", { description: path });
+      toast.success("Exported as SRT", {
+        description: path,
+        action: {
+          label: "Open folder",
+          onClick: () => {
+            void engineService.revealInFolder(path);
+          },
+        },
+      });
     } catch (err) {
       log.error("srt export failed", err);
       toast.error("SRT export failed", {
         description: err instanceof Error ? err.message : "This session has no timestamps",
       });
+    }
+  }
+
+  async function openSessionsFolder() {
+    try {
+      const paths = await engineService.getPaths();
+      await engineService.openFolder(paths.sessionsDir);
+    } catch (err) {
+      log.error("open sessions folder failed", err);
+      toast.error("Couldn't open the sessions folder");
     }
   }
 
@@ -286,6 +312,10 @@ export function SessionViewer() {
                 </DropdownMenuSubContent>
               </DropdownMenuPortal>
             </DropdownMenuSub>
+            <DropdownMenuItem onSelect={() => void openSessionsFolder()}>
+              <FolderOpen className="h-3.5 w-3.5" />
+              Open sessions folder
+            </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
               <Trash2 className="h-3.5 w-3.5" />
               Delete

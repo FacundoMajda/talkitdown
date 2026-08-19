@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Info, Keyboard, Mic, Settings as SettingsIcon, Sparkles } from "lucide-react";
+import { BookOpen, Copy, ExternalLink, Folder, HardDrive, Info, Keyboard, Mic, Settings as SettingsIcon, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -52,7 +52,7 @@ import { LLM_PROVIDERS, PRIVACY_BADGES, PRIVACY_NOTES, providerCategory } from "
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
-import type { EngineSettings } from "../../shared/protocol";
+import type { EngineSettings, StoragePaths } from "../../shared/protocol";
 
 const log = createLogger("SettingsDialog");
 
@@ -61,6 +61,7 @@ const CATEGORIES = [
   { name: "Recording", icon: Mic, description: "Input device and how dictation starts and stops." },
   { name: "AI Summaries", icon: Sparkles, description: "Turn a transcript into notes and action items." },
   { name: "Obsidian", icon: BookOpen, description: "Copy exported sessions into a vault." },
+  { name: "Storage", icon: HardDrive, description: "Where talkitdown keeps your transcripts, models, and logs." },
 ] as const;
 
 type Category = (typeof CATEGORIES)[number]["name"];
@@ -151,6 +152,7 @@ export function SettingsDialog() {
   const [saving, setSaving] = useState(false);
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
   const [confirmThirdParty, setConfirmThirdParty] = useState(false);
+  const [paths, setPaths] = useState<StoragePaths | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -159,6 +161,9 @@ export function SettingsDialog() {
       setForm(s);
     });
     void window.talkitdown.getLaunchAtLogin().then(setLaunchAtLogin);
+    void engineService.getPaths().then(setPaths).catch((err: unknown) => {
+      log.error("getPaths failed", err);
+    });
   }, [open, setSettings]);
 
   async function handleLaunchAtLoginChange(enabled: boolean) {
@@ -190,6 +195,28 @@ export function SettingsDialog() {
     } catch (err) {
       log.error("open vault folder failed", err);
       toast.error("Couldn't open that folder");
+    }
+  }
+
+  async function handleOpenPath(target: string, isFile: boolean) {
+    try {
+      // shell.openPath on a file reveals it in its parent folder; on a
+      // folder it opens the folder itself. Same IPC either way.
+      const error = await engineService.openFolder(target);
+      if (error) toast.error(`Couldn't open that ${isFile ? "file" : "folder"}`);
+    } catch (err) {
+      log.error("open path failed", err, target);
+      toast.error(`Couldn't open that ${isFile ? "file" : "folder"}`);
+    }
+  }
+
+  async function handleCopyPath(target: string) {
+    try {
+      await navigator.clipboard.writeText(target);
+      toast.success("Path copied");
+    } catch (err) {
+      log.error("copy path failed", err);
+      toast.error("Couldn't copy that path");
     }
   }
 
@@ -701,11 +728,111 @@ export function SettingsDialog() {
                       </Button>
                     </div>
                   )}
+
+                  {category === "Storage" && (
+                    <div className="flex flex-col gap-4">
+                      <SectionHeading
+                        icon={HardDrive}
+                        title="Storage"
+                        description="Where talkitdown keeps your transcripts, models, config, and logs. Sessions is where the action is -- everything else lives under it."
+                      />
+                      {paths === null ? (
+                        <div className="flex flex-col gap-2">
+                          <Skeleton className="h-20 w-full" />
+                          <Skeleton className="h-16 w-full" />
+                        </div>
+                      ) : (
+                        <>
+                          {/* Primary: sessions folder. One card, one action.
+                           * The path is the centerpiece (monospace, full),
+                           * the description one line, and the only button is
+                           * the one 90% of users came here to click. */}
+                          <div className="rounded-lg border border-border/60 bg-card p-4">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <Folder className="h-4 w-4 text-muted-foreground" />
+                                  <span className="text-sm font-semibold">Sessions</span>
+                                </div>
+                                <p className="mt-1 text-xs text-muted-foreground/80">
+                                  Transcripts, the search index, and the Markdown / SRT exports.
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyPath(paths.sessionsDir)}
+                                  className="mt-2 block w-full truncate rounded-sm px-1.5 py-1 text-left font-mono text-[11px] text-muted-foreground/90 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                                  aria-label={`Copy sessions path: ${paths.sessionsDir}`}
+                                >
+                                  {paths.sessionsDir}
+                                </button>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => void handleOpenPath(paths.sessionsDir, false)}
+                                className="shrink-0"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                Open
+                              </Button>
+                            </div>
+                          </div>
+
+                          {/* Secondary: everything else, compact. No buttons
+                           * per row -- each path is itself a clickable link
+                           * that opens the location, and clicking again
+                           * (or hover-then-click) copies. Keeps the panel
+                           * short and lets the primary card breathe. */}
+                          <div>
+                            <p className="mb-2 text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
+                              Other locations
+                            </p>
+                            <ul className="flex flex-col gap-0.5">
+                              <StorageLink
+                                label="App data"
+                                path={paths.appDataDir}
+                                onOpen={() => void handleOpenPath(paths.appDataDir, false)}
+                                onCopy={() => void handleCopyPath(paths.appDataDir)}
+                              />
+                              <StorageLink
+                                label="Models"
+                                path={paths.modelsDir}
+                                onOpen={() => void handleOpenPath(paths.modelsDir, false)}
+                                onCopy={() => void handleCopyPath(paths.modelsDir)}
+                              />
+                              <StorageLink
+                                label="Logs"
+                                path={paths.logsDir}
+                                onOpen={() => void handleOpenPath(paths.logsDir, false)}
+                                onCopy={() => void handleCopyPath(paths.logsDir)}
+                              />
+                              <StorageLink
+                                label="Config"
+                                path={paths.configFile}
+                                onOpen={() => void engineService.revealInFolder(paths.configFile)}
+                                onCopy={() => void handleCopyPath(paths.configFile)}
+                              />
+                            </ul>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
 
-            <div className="flex justify-end border-t p-4">
+            <div className="flex items-center justify-between border-t p-4">
+              <a
+                href="https://github.com/facundomajda"
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-sm"
+                aria-label="Developed by Facundo Majda -- open GitHub profile"
+              >
+                <span>Developed by Facundo Majda</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
               <Button onClick={() => void handleSave()} disabled={!form || saving}>
                 {saving ? "Saving" : "Save"}
               </Button>
@@ -733,5 +860,57 @@ export function SettingsDialog() {
         </AlertDialogContent>
       </AlertDialog>
     </Dialog>
+  );
+}
+
+/** Compact secondary-storage row: one line per location, label on the left,
+ * monospace path on the right (click to open in Explorer), tiny copy
+ * button on the far right. No card chrome, no per-row "Open" button -- the
+ * path itself is the affordance. */
+function StorageLink({
+  label,
+  path,
+  onOpen,
+  onCopy,
+}: {
+  label: string;
+  path: string;
+  onOpen: () => void;
+  onCopy: () => void;
+}) {
+  return (
+    <li className="group flex items-center gap-2 rounded-sm px-1.5 py-1 transition-colors hover:bg-muted/40">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="shrink-0 text-xs font-medium text-foreground/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded-sm"
+        aria-label={`Open ${label} in Explorer`}
+      >
+        {label}
+      </button>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="min-w-0 flex-1 truncate rounded-sm px-1 py-0.5 text-left font-mono text-[11px] text-muted-foreground/80 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        aria-label={`Open ${label} in Explorer: ${path}`}
+      >
+        {path}
+      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={onCopy}
+            aria-label={`Copy ${label} path`}
+            className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+          >
+            <Copy className="h-3 w-3" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top">Copy path</TooltipContent>
+      </Tooltip>
+    </li>
   );
 }

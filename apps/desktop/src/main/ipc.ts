@@ -1,6 +1,7 @@
 // ipcMain handlers relaying engine child-process stdio <-> renderer IPC.
 import { app, dialog, ipcMain, shell, type BrowserWindow } from "electron";
-import type { EngineCommandMessage } from "../shared/protocol";
+import path from "node:path";
+import type { EngineCommandMessage, StoragePaths } from "../shared/protocol";
 import { listBackups } from "./backup";
 import type { EngineProcess } from "./engine";
 import {
@@ -15,6 +16,8 @@ const IPC_GET_LOGIN_ITEM = "app:getLoginItemSettings";
 const IPC_SET_LOGIN_ITEM = "app:setLoginItemSettings";
 const IPC_PICK_FOLDER = "app:pickFolder";
 const IPC_OPEN_FOLDER = "app:openFolder";
+const IPC_REVEAL_IN_FOLDER = "app:revealInFolder";
+const IPC_GET_PATHS = "app:getPaths";
 const IPC_BACKUPS_LIST = "app:backups:list";
 const IPC_SHOW_MAIN_WINDOW = "app:showMainWindow";
 const IPC_UPDATER_GET_PIN = "updater:getPin";
@@ -68,6 +71,29 @@ export function registerIpcHandlers(
   // is installed or knowing its executable path).
   ipcMain.handle(IPC_OPEN_FOLDER, (_event, folderPath: string) => shell.openPath(folderPath));
 
+  // Selects a file in its parent folder (Explorer/Finder highlight) -- the
+  // right call for "I just exported this, show me where it landed" toasts,
+  // since openPath on a file only opens the parent without highlighting.
+  ipcMain.handle(IPC_REVEAL_IN_FOLDER, (_event, filePath: string) => {
+    shell.showItemInFolder(filePath);
+    return "";
+  });
+
+  // Storage locations for Settings' "Storage" section. Computed in the main
+  // process (app.getPath('userData') + a few well-known subdirs) so the
+  // renderer never has to resolve platform-specific paths itself and the
+  // Settings buttons always match where the engine actually reads/writes.
+  ipcMain.handle(IPC_GET_PATHS, (): StoragePaths => {
+    const appDataDir = app.getPath("userData");
+    return {
+      appDataDir,
+      sessionsDir: path.join(appDataDir, "sessions"),
+      modelsDir: path.join(appDataDir, "models", "parakeet-v3"),
+      configFile: path.join(appDataDir, "config.yaml"),
+      logsDir: path.join(appDataDir, "logs"),
+    };
+  });
+
   // Backup metadata for the renderer's restore UI. The actual file copy
   // is a higher-stakes op that needs an explicit confirm dialog in the
   // main process; for now we expose the list only.
@@ -108,6 +134,8 @@ export const IPC_CHANNELS = {
   SET_LOGIN_ITEM: IPC_SET_LOGIN_ITEM,
   PICK_FOLDER: IPC_PICK_FOLDER,
   OPEN_FOLDER: IPC_OPEN_FOLDER,
+  REVEAL_IN_FOLDER: IPC_REVEAL_IN_FOLDER,
+  GET_PATHS: IPC_GET_PATHS,
   BACKUPS_LIST: IPC_BACKUPS_LIST,
   SHOW_MAIN_WINDOW: IPC_SHOW_MAIN_WINDOW,
   UPDATER_GET_PIN: IPC_UPDATER_GET_PIN,

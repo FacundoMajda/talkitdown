@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from "react";
+import { FolderOpen, MoreHorizontal, Subtitles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EditableTitle } from "@/components/EditableTitle";
 import { formatSessionMoment, formatTimestamp } from "@/lib/sessionDisplay";
 import { cn } from "@/lib/utils";
@@ -66,6 +75,37 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
     }
   }
 
+  async function exportLiveSrt(): Promise<void> {
+    if (!currentSessionId) return;
+    try {
+      const path = await engineService.exportSessionSrt(currentSessionId);
+      toast.success("Subtitles exported", {
+        description: path,
+        action: {
+          label: "Open folder",
+          onClick: () => {
+            void engineService.revealInFolder(path);
+          },
+        },
+      });
+    } catch (err) {
+      log.error("live srt export failed", err);
+      toast.error("Couldn't export subtitles", {
+        description: err instanceof Error ? err.message : "This session has no timestamps yet",
+      });
+    }
+  }
+
+  async function openExportsFolder(): Promise<void> {
+    try {
+      const paths = await engineService.getPaths();
+      await engineService.openFolder(paths.sessionsDir);
+    } catch (err) {
+      log.error("open exports folder failed", err);
+      toast.error("Couldn't open the sessions folder");
+    }
+  }
+
   return (
     <ScrollArea className="h-full">
       {isLive && currentSessionId && (
@@ -78,11 +118,60 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
         // live dot gets color/motion, since status is
         // the one thing that's actually changing right now.
         <div className="mb-8 flex flex-col gap-2 border-b border-border/40 pb-4">
-          <div className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
-            <span className="text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
-              Recording
-            </span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500" aria-hidden="true" />
+              <span className="text-[11px] font-medium tracking-wider text-muted-foreground/70 uppercase">
+                Recording
+              </span>
+            </div>
+            {/* Primary action: export subtitles from the live view. Labeled
+             * (not icon-only) because the next-to-it "..." menu is icon-only
+             * -- visual asymmetry = clear hierarchy. Secondary actions
+             * (open the sessions folder, etc.) hide behind the dropdown so
+             * the live header never grows a wall of equal-weight buttons. */}
+            {mode === "transcribe" && (
+              <div className="flex items-center gap-0.5">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void exportLiveSrt()}
+                      aria-label="Export subtitles (SRT)"
+                      className="gap-1.5 px-2 text-xs"
+                    >
+                      <Subtitles className="h-3.5 w-3.5" />
+                      Subtitles
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Export subtitles (SRT)</TooltipContent>
+                </Tooltip>
+                <DropdownMenu>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label="More actions"
+                          className="text-muted-foreground"
+                        >
+                          <MoreHorizontal className="h-3.5 w-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom">More actions</TooltipContent>
+                  </Tooltip>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => void openExportsFolder()}>
+                      <FolderOpen className="h-3.5 w-3.5" />
+                      Open sessions folder
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            )}
           </div>
           {mode === "transcribe" ? (
             <EditableTitle

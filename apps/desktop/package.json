@@ -1,7 +1,7 @@
 {
   "name": "talkitdown",
   "productName": "talkitdown",
-  "version": "0.5.2",
+    "version": "0.5.3",
   "description": "talkitdown desktop client (Electron) -- a thin UI over talkitdown-engine's stdio protocol",
   "main": ".vite/build/main.js",
   "private": true,

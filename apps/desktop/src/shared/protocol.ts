@@ -237,3 +237,14 @@ export interface LlmProviderStatus {
   available: boolean;
   provider: string;
 }
+
+/** Filesystem locations the main process knows about — surfaced in Settings'
+ * Storage section so the user can jump straight to any of them in Explorer
+ * without the renderer having to resolve platform paths itself. */
+export interface StoragePaths {
+  appDataDir: string;
+  sessionsDir: string;
+  modelsDir: string;
+  configFile: string;
+  logsDir: string;
+}

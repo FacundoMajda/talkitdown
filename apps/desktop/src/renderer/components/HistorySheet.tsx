@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Copy, Download, History as HistoryIcon, Inbox, MoreHorizontal, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Copy, Download, History as HistoryIcon, Inbox, Loader2, MoreHorizontal, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -53,7 +53,7 @@ import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { useViewerStore } from "@/stores/useViewerStore";
 import { createLogger } from "../../shared/logger";
-import type { SessionSummary } from "../../shared/protocol";
+import type { SessionSummary, TranscriptLine } from "../../shared/protocol";
 
 const log = createLogger("HistorySheet");
 
@@ -90,6 +90,119 @@ export function HistorySheet() {
     }
   }, [open]);
 
+  // Server-side FTS search: when the query box is non-empty we run
+  // engineService.search() (SQLite FTS5 across the FULL transcript, not
+  // just title+preview) and pair each result with a 2-line snippet built
+  // from the actual transcript lines, so "find the meeting where we
+  // talked about Q3 roadmap" finds it even when "Q3 roadmap" never made
+  // it into the title. Debounced + cancelled so fast typing doesn't
+  // stack requests.
+  const [searchHits, setSearchHits] = useState<SessionSummary[] | null>(null);
+  const [snippets, setSnippets] = useState<Record<string, { preview: React.ReactNode; matchKind: "title" | "content" }>>({});
+  const [searching, setSearching] = useState(false);
+  const searchReqRef = useRef(0);
+
+  useEffect(() => {
+    const needle = query.trim();
+    if (!open || needle.length === 0) {
+      setSearchHits(null);
+      setSnippets({});
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const reqId = ++searchReqRef.current;
+    const handle = setTimeout(async () => {
+      try {
+        const hits = await engineService.search(needle, 50);
+        if (reqId !== searchReqRef.current) return; // a newer query superseded us
+        setSearchHits(hits);
+        // Build a snippet per hit. getTranscript() per hit is the only way to
+        // get the surrounding match context without teaching the FTS query to
+        // return snippet() output -- and parallelizing them is fine since the
+        // typical result count is small and the IPC channel is already a
+        // round-trip per call.
+        const entries = await Promise.all(
+          hits.map(async (h) => {
+            const title = (h.row.title ?? "").toLowerCase();
+            const matchKind: "title" | "content" = title.includes(needle.toLowerCase())
+              ? "title"
+              : "content";
+            if (matchKind === "title") {
+              return [h.row.id, { preview: truncate(h.preview, 160), matchKind }] as const;
+            }
+            try {
+              const lines = await engineService.getTranscript(h.row.id);
+              const snippet = buildSnippet(lines, needle);
+              return [h.row.id, { preview: snippet, matchKind }] as const;
+            } catch {
+              return [h.row.id, { preview: truncate(h.preview, 160), matchKind }] as const;
+            }
+          }),
+        );
+        if (reqId !== searchReqRef.current) return;
+        setSnippets(Object.fromEntries(entries));
+      } catch (err) {
+        log.error("search failed", err);
+        if (reqId !== searchReqRef.current) return;
+        setSearchHits([]);
+        setSnippets({});
+      } finally {
+        if (reqId === searchReqRef.current) setSearching(false);
+      }
+    }, 200);
+    return () => clearTimeout(handle);
+  }, [query, open]);
+
+  /** Plain-text truncate for the cheap "title match" preview path -- the real
+   * 2-line snippet is only worth the getTranscript round-trip when the
+   * match is in the body. */
+  function truncate(s: string, n: number): string {
+    return s.length <= n ? s : `${s.slice(0, n - 1).trimEnd()}…`;
+  }
+
+  /** Build a 2-line preview around the first transcript line that contains
+   * any of the query's terms. Surrounding lines give just enough context
+   * to confirm "yes, this is the one" without dumping the full transcript
+   * into a search result; the line-clamp-2 in SessionRow takes care of
+   * truncating visually. Matched terms are wrapped in <mark> so the eye
+   * lands on the word that triggered the hit. */
+  function buildSnippet(lines: TranscriptLine[], query: string): React.ReactNode {
+    const terms = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((t) => t.length > 0 && t.length < 32);
+    if (terms.length === 0) return truncate(lines.map((l) => l.text).join(" "), 160);
+    const hitIdx = lines.findIndex((l) => terms.some((t) => l.text.toLowerCase().includes(t)));
+    if (hitIdx === -1) return truncate(lines.map((l) => l.text).join(" "), 160);
+    const start = Math.max(0, hitIdx - 1);
+    const end = Math.min(lines.length - 1, hitIdx + 1);
+    const window = lines.slice(start, end + 1).map((l) => l.text);
+    const text = window.join(" ");
+    const pattern = new RegExp(
+      `(${terms.map(escapeRegExp).join("|")})`,
+      "gi",
+    );
+    const parts = text.split(pattern);
+    return parts.map((part, i) =>
+      // Odd indices are the captured groups from the alternation.
+      i % 2 === 1 ? (
+        <mark
+          key={i}
+          className="rounded-sm bg-yellow-200/60 px-0.5 text-foreground dark:bg-yellow-500/30"
+        >
+          {part}
+        </mark>
+      ) : (
+        <span key={i}>{part}</span>
+      ),
+    );
+  }
+
+  function escapeRegExp(s: string): string {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
   function toggleSelected(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -113,7 +226,15 @@ export function HistorySheet() {
   async function handleExport(session: SessionSummary) {
     try {
       const path = await engineService.exportSession(session.row.id);
-      toast.success("Exported", { description: path });
+      toast.success("Exported", {
+        description: path,
+        action: {
+          label: "Open folder",
+          onClick: () => {
+            void engineService.revealInFolder(path);
+          },
+        },
+      });
     } catch (err) {
       log.error("export failed", err);
       toast.error("Export failed");
@@ -123,7 +244,15 @@ export function HistorySheet() {
   async function handleExportSrt(session: SessionSummary) {
     try {
       const path = await engineService.exportSessionSrt(session.row.id);
-      toast.success("Exported as SRT", { description: path });
+      toast.success("Exported as SRT", {
+        description: path,
+        action: {
+          label: "Open folder",
+          onClick: () => {
+            void engineService.revealInFolder(path);
+          },
+        },
+      });
     } catch (err) {
       log.error("srt export failed", err);
       toast.error("SRT export failed", {
@@ -172,16 +301,14 @@ export function HistorySheet() {
     }
   }
 
-  // ponytail: client-side filter over the already-loaded `history` array --
-  // it's a personal transcript log, not a large multi-tenant table, so
-  // there's no need for a debounced round-trip through engineService.search
-  // just to filter a list that's already in memory. Revisit if history ever
-  // grows large enough for this to lag.
-  const needle = query.trim().toLowerCase();
+  // When a query is active, the displayed list comes from server-side FTS
+  // (searchHits) -- matches against the full transcript, not just title +
+  // preview. When empty, fall back to the in-memory history list so the
+  // default browse experience stays instant. `needle` is kept around for
+  // the "no matches" empty state below.
+  const needle = query.trim();
   const filtered = needle
-    ? history.filter(
-        (s) => sessionTitle(s).toLowerCase().includes(needle) || s.preview.toLowerCase().includes(needle),
-      )
+    ? (searchHits ?? [])
     : history;
   const groups = groupByDay(filtered);
   const allSelected = filtered.length > 0 && selected.size === filtered.length;
@@ -218,13 +345,16 @@ export function HistorySheet() {
             <main className="flex h-[560px] flex-1 flex-col overflow-hidden">
               <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-4">
                 <span className="text-sm font-semibold">Sessions</span>
-                <Input
-                  placeholder="Search sessions"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="h-8 w-56"
-                  aria-label="Search sessions"
-                />
+                <div className="flex items-center gap-2">
+                  {searching && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+                  <Input
+                    placeholder="Search transcripts"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    className="h-8 w-56"
+                    aria-label="Search sessions"
+                  />
+                </div>
               </header>
 
               <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
@@ -286,6 +416,7 @@ export function HistorySheet() {
                               onToggle: () => toggleSelected(session.row.id),
                               active: selected.size > 0,
                             }}
+                            searchResult={needle ? snippets[session.row.id] : undefined}
                             actions={
                               <DropdownMenu>
                                 <Tooltip>

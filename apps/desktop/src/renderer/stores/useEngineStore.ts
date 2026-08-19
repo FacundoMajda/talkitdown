@@ -65,6 +65,10 @@ interface EngineState {
   setLastStoppedSessionId: (id: string | null) => void;
   appendFinal: (segment: TranscriptSegment) => void;
   setPartial: (segment: TranscriptSegment | null) => void;
+  /** Replaces the entire live transcript (and clears the partial) -- used on
+   * AUDIO_STARTED so a fresh recording starts empty instead of stacking onto
+   * the previous one, and a resumed session shows its already-persisted lines. */
+  setTranscript: (segments: TranscriptSegment[]) => void;
   setHistory: (history: SessionSummary[]) => void;
   setSettings: (settings: EngineSettings) => void;
   setDevices: (devices: LoopbackDevice[]) => void;
@@ -106,6 +110,7 @@ export const useEngineStore = create<EngineState>((set) => ({
   appendFinal: (segment) =>
     set((state) => ({ transcript: [...state.transcript, segment], partialTranscript: null })),
   setPartial: (segment) => set({ partialTranscript: segment }),
+  setTranscript: (segments) => set({ transcript: segments, partialTranscript: null }),
   setHistory: (history) => set({ history }),
   setSettings: (settings) => set({ settings }),
   setDevices: (devices) => set({ devices }),

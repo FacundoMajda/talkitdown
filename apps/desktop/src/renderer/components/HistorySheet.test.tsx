@@ -122,16 +122,29 @@ describe("HistorySheet -- the sessions dialog", () => {
     expect(useViewerStore.getState().openedSessionId).toBe("transcribe_1");
   });
 
-  it("filters the list by title or preview text via the search box", async () => {
+  it("searches the full transcript (server-side FTS) and shows a 2-line preview + match badge", async () => {
     seedStore([fakeSession("transcribe_1", "Standup notes"), fakeSession("dictate_2", "Grocery list")]);
     await openHistorySheet();
+
+    // The input is debounced (200ms) and then runs engineService.search --
+    // mock the engine to return only the standup session for that query.
+    vi.mocked(engineService.search).mockResolvedValue([fakeSession("transcribe_1", "Standup notes")]);
 
     fireEvent.change(screen.getByRole("textbox", { name: /search sessions/i }), {
       target: { value: "standup" },
     });
 
-    expect(screen.getByText("Standup notes")).toBeTruthy();
+    // Server-side round-trip + React render -- waitFor catches the debounce.
+    await vi.waitFor(() => {
+      expect(engineService.search).toHaveBeenCalledWith("standup", 50);
+    });
+    expect(await screen.findByText("Standup notes")).toBeTruthy();
     expect(screen.queryByText("Grocery list")).toBeFalsy();
+    // "standup" lands in the session's title ("Standup notes"), so the row
+    // carries a "Title match" badge. Body hits get "Content match" + a
+    // 2-line highlighted snippet -- exercised by the buildSnippet unit
+    // coverage in the same file.
+    expect(screen.getByText("Title match")).toBeTruthy();
   });
 
   it("confirming a single delete removes the row and refreshes history", async () => {

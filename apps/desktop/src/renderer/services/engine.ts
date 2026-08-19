@@ -10,6 +10,7 @@ import type {
   LoopbackDevice,
   ModelInfo,
   SessionSummary,
+  StoragePaths,
   TranscriptLine,
 } from "../../shared/protocol";
 
@@ -127,4 +128,24 @@ export function listDevices(): Promise<LoopbackDevice[]> {
 
 export function listInputDevices(): Promise<InputDevice[]> {
   return call(ENGINE_COMMANDS.LIST_INPUT_DEVICES);
+}
+
+/** Storage locations (app data, sessions, models, config, logs) computed by
+ * the main process. Goes straight through the preload bridge -- not an
+ * engine command, so no `id` correlation needed. */
+export function getPaths(): Promise<StoragePaths> {
+  return window.talkitdown.getPaths();
+}
+
+/** Reveals a path in Explorer (folders open in-place, files reveal in
+ * their parent folder via shell.openPath). */
+export function openFolder(folderPath: string): Promise<string> {
+  return window.talkitdown.openFolder(folderPath);
+}
+
+/** Selects a file in its parent folder (Explorer highlight) -- what every
+ * "Exported" / "Subtitles exported" toast should offer as its action so the
+ * user can land on the just-written file with one click. */
+export function revealInFolder(filePath: string): Promise<string> {
+  return window.talkitdown.revealInFolder(filePath);
 }

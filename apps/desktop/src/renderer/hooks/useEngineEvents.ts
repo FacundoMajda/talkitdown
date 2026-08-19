@@ -8,6 +8,10 @@ import { refreshHistory } from "@/lib/history";
 import { ENGINE_EVENTS, isEngineEventMessage } from "../../shared/protocol";
 import type { EngineEventMessage, EngineSettings, TranscriptSegment } from "../../shared/protocol";
 import { useEngineStore } from "../stores/useEngineStore";
+import * as engineService from "@/services/engine";
+import { createLogger } from "../../shared/logger";
+
+const log = createLogger("useEngineEvents");
 
 /** The subset of store actions applyEngineEvent needs -- kept as a plain
  * interface (rather than depending on useEngineStore directly) so the event
@@ -28,6 +32,13 @@ export interface EngineEventActions {
    * recent teaser (DictationSurface) does too, and the user expected the
    * new row to land without opening History first. */
   refreshHistory: () => Promise<void>;
+  /** Replaces the live transcript with the session's persisted lines -- fired
+   * on AUDIO_STARTED so a fresh recording starts empty (getTranscript returns
+   * nothing yet) while a resumed session shows what was already there. The
+   * engine never re-emits existing lines on resume, so this is the only way
+   * the UI recovers them. Kept as a wiring action (not a raw store setter) so
+   * applyEngineEvent stays free of engine I/O. */
+  loadSessionTranscript: (sessionId: string) => Promise<void>;
   /** Always invoked on AUDIO_STARTED/RECORDING_STOPPED -- whether a cue
    * actually plays (the dictation_audio_feedback setting) is decided inside
    * the real implementation, not here, so this stays a pure event->action
@@ -46,6 +57,18 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
       actions.setStatus("Recording");
       const sessionId = message.data.session_id;
       actions.setCurrentSessionId(typeof sessionId === "string" ? sessionId : null);
+      // Reset the live transcript: a brand-new session has no persisted lines
+      // yet (loads empty -> starts at 0), a resumed session loads its existing
+      // lines so the UI continues from where it left off instead of stacking
+      // the previous recording's text on top. Without this the transcript array
+      // accumulated forever across recordings.
+      if (typeof sessionId === "string") void actions.loadSessionTranscript(sessionId);
+      // Real-time history: the session row was just INSERTed by the engine, so
+      // refresh now so Home's recent teaser (and the History sheet if open) shows
+      // the in-progress session immediately -- and after stop, the list already
+      // has the row, so there's no "tarda en aparecer" gap while the post-stop
+      // refresh fetches and renders.
+      void actions.refreshHistory();
       actions.onRecordingStarted();
       break;
     }
@@ -120,6 +143,21 @@ export function useEngineEvents(): void {
       applyEngineEvent(message, {
         ...useEngineStore.getState(),
         refreshHistory,
+        loadSessionTranscript: async (sessionId) => {
+          try {
+            const lines = await engineService.getTranscript(sessionId);
+            const segments: TranscriptSegment[] = lines.map((l) => ({
+              text: l.text,
+              start: l.start_sec ?? 0,
+              end: l.end_sec ?? 0,
+              level: 0,
+              source: l.source,
+            }));
+            useEngineStore.getState().setTranscript(segments);
+          } catch (err) {
+            log.error("failed to load session transcript", err);
+          }
+        },
         onRecordingStarted: () => {
           if (audioFeedbackEnabled()) playRecordingStartedCue();
         },
