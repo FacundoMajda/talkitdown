@@ -104,6 +104,29 @@ def _ensure_downloaded(model_dir: str) -> None:
         bus.publish(event_types.MODEL_DOWNLOADED, {"repo_id": HF_REPO_ID})
 
 
+def _find_ort_session(model):
+    """Best-effort locate the underlying ONNX Runtime InferenceSession so we can
+    report the REAL execution provider (session.get_providers()), not just what
+    we requested. onnx_asr's wrapper shape has shifted across versions -- the
+    session has lived at `model.session`, `model.asr`, and `model.asr._encoder`
+    -- so walk the obvious spots and return the first object exposing
+    get_providers(). Returns None if nothing matches; the caller then logs the
+    requested provider, which is still correct on a DML machine.
+    """
+    candidates = [model, getattr(model, "asr", None)]
+    for obj in candidates:
+        if obj is None:
+            continue
+        direct = getattr(obj, "session", None) or getattr(obj, "ort_session", None)
+        if direct is not None and hasattr(direct, "get_providers"):
+            return direct
+        for attr in ("_encoder", "_decoder_joint", "_session"):
+            inner = getattr(obj, attr, None)
+            if inner is not None and hasattr(inner, "get_providers"):
+                return inner
+    return None
+
+
 def load_model(model_dir=None, quantization="int8"):
     """Load Parakeet-TDT-0.6b-v3 ONNX model from local cache.
 
@@ -190,8 +213,8 @@ def load_model(model_dir=None, quantization="int8"):
             # use), unlike get_available_providers() which only lists what was
             # compiled in. Log it so a GPU-less box is self-explanatory.
             backend = "CPUExecutionProvider" if not using_dml else "DmlExecutionProvider"
-            session = getattr(model, "session", None)
-            if session is not None and hasattr(session, "get_providers"):
+            session = _find_ort_session(model)
+            if session is not None:
                 try:
                     actual = session.get_providers()
                     if actual:
