@@ -2,37 +2,50 @@
 
 ## v0.5.2 (2026-08-19)
 
-SRT subtitle export, a leaner/more reliable history + sessions experience, and
-automatic GPU acceleration when a compatible provider is present.
+Tres vertientes: **(1)** exportar subtítulos SRT, **(2)** rework del historial y
+el estado de sesiones, **(3)** aceleración GPU automática + optimizaciones de
+consumo. Todo verde: 140 tests de renderer + 236 de engine; ruff/tsc/eslint limpios.
+La vertiente 3 (GPU) fue validada en hardware AMD (DirectML activo).
 
-### Features
-- **SRT export** — transcriptions and sessions can now be exported to `.srt`
-  subtitles (engine `srt_export.py` + renderer wiring + tests).
-- **GPU acceleration, opt-in & automatic** — Parakeet now prefers DirectML
-  (`DmlExecutionProvider`) when `onnxruntime-directml` is installed, and falls
-  back to CPU on any load failure. `onnxruntime` (CPU) stays the base
-  dependency, so the app keeps running on every machine with minimal footprint.
-  The actual backend used is logged on load.
-- **Language + VAD** — transcription honors the `language` setting (with an
-  `auto` mode) and enables Silero VAD for cleaner segmentation.
-- **Dictation auto-pause on app blur** — dictation pauses when the window loses
-  focus and resumes on return.
-- **Numeric normalizer** — spoken numbers are normalized to digits in output
-  text.
+### 1. Subtítulos SRT (export)
+- Transcripciones y sesiones se pueden exportar a `.srt`
+  (`engine/storage/srt_export.py` + wiring en renderer + `tests/test_srt_export.py`).
 
-### UI / UX
-- **History reworked as a real Dialog + sidebar** (matching the Settings dialog
-  pattern) instead of a Sheet — better padding, hierarchy, and multi-select
-  delete/rename.
-- **Overlay word-wrap** — live transcription overlay wraps long lines instead
-  of clipping.
+### 2. Historial y estado de sesiones (refactor B1-B5)
+- Estado de sesiones unificado en un store Zustand (`useViewerStore`); el
+  `SessionViewer` lee de ahí y el refresh del historial es race-safe en
+  `RECORDING_STOPPED`.
+- History rework de Sheet → **Dialog + sidebar** (igual que `settings-dialog.tsx`):
+  mejor padding/jerarquía, multi-selección para borrar y renombrar.
+- Overlay de transcripción en vivo con **word-wrap** (no corta líneas largas).
+- Tests: `SessionViewer.test.tsx` (8), `HistorySheet.test.tsx` (8),
+  `OverlayApp.test.tsx`, `useViewerStore.test.ts`, `history.test.ts`.
 
-### Fixes / reliability
-- Sessions list refreshes reliably on stop (race-free history refresh).
-- Renderer test suite hardened: explicit `cleanup()` + correct Radix menu
-  interactions; legacy sessions with null segment timestamps no longer crash
-  the transcript view.
-- ruff/tsc/eslint clean; 140 renderer tests + 230 engine tests green.
+### 3. GPU automática + optimización (consumo)
+- **GPU opt-in y automática**: Parakeet prefiere `DmlExecutionProvider` cuando
+  `onnxruntime-directml` está instalado y cae a CPU si el load falla.
+  `onnxruntime` (CPU) sigue siendo la dependencia base → corre en cualquier
+  máquina y consume poco. El backend real se loguea al cargar.
+- `language='es'` (con modo `auto`) + **Silero VAD** para mejor segmentación.
+- **Dictation auto-pause** al perder foco la ventana; resume al volver.
+- **Numeric normalizer** (números hablados → dígitos).
+- **Validado en hardware** (dev box, AMD Radeon iGPU, Win, Python 3.14):
+  `onnxruntime-directml` 1.24.4 → `DmlExecutionProvider` activo para el encoder
+  int8 de 622 MB. Benchmark en esta máquina (audio sintético 10 s, 5 corridas):
+  CPU ≈ 962 ms/transcribe (realtime 10.4x), DirectML ≈ 1123 ms/transcribe
+  (realtime 8.9x). **Nota honesta:** en esta iGPU integrada débil el CPU es algo
+  más rápido que DirectML (overhead de transferencia CPU↔GPU + bajo ancho de
+  banda); en una GPU dedicada (RX 560, 2-4 GB) DirectML debería ganar. El diseño
+  "usa GPU solo si está disponible" se mantiene; el backend real se loguea al
+  cargar. Ver `engine/scripts/benchmark_gpu.py`.
+
+### Fixes / calidad
+- El historial refresca de forma confiable al detener (sin carrera).
+- Suite de renderer endurecida: `cleanup()` explícito en `afterEach` +
+  interacciones Radix correctas (DropdownMenu abre con Enter, submenús con
+  ArrowRight, items deshabilitados vía `aria-disabled`); sesiones legacy con
+  timestamps nulos no crashean el transcript.
+- ruff/tsc/eslint limpios; 140 renderer tests + 236 engine tests verdes.
 
 ## v0.5.1 (2026-08-07)
 
