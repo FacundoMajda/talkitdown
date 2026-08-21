@@ -1,5 +1,128 @@
 # Changelog
 
+## v0.5.4 (2026-08-21) — The AI Update
+
+Streaming summaries, template-aware summaries, BYOK with safe key storage,
+a reworked AI settings tab, and a critical GPU→CPU decode fallback for
+hardware where DirectML breaks NeMo Conformer INT8 inference.
+
+### Streaming summaries
+- Summaries now stream token-by-token when `llm_stream` is on (default).
+  The engine publishes `SUMMARIZE_STREAM` events as the LLM generates text;
+  the renderer renders them live with `<MessageResponse>` from AI Elements.
+- A shimmer placeholder shows while waiting for the first chunk.
+- `cancel_summarize` command lets the UI abort a running stream (e.g. when
+  the user closes the SessionViewer mid-stream).
+- `useStreamingSummary` hook manages the lifecycle for future consumers.
+
+### Template-aware summaries
+- 4 built-in templates: Clean transcript (default), Meeting notes, Action
+  items only, Standup notes. Each has its own system prompt and output format.
+- Custom templates: users can create, edit, and delete their own via the new
+  AITemplatesPanel in Settings → AI. Persisted in `settings.json` under
+  `llm_templates`. Built-in templates are read-only but can be cloned with
+  "Edit copy".
+- `summarize_structured` command returns `{text, json, format, template_id}`;
+  `summarize_stream` streams the same shape incrementally.
+
+### BYOK (Bring Your Own Key) with safeStorage
+- API keys are encrypted with Electron's `safeStorage` (DPAPI on Windows,
+  Keychain on macOS) and stored in `llm-key.enc.json` — never in plaintext.
+- `llmSetKey` / `llmHasKey` / `llmClearKey` IPC methods for the renderer.
+- Engine receives the key via `set_llm_api_key` command on startup and keeps
+  it in memory only. `settings.json` never contains a plain API key.
+- Eye toggle on the API key field in Settings to show/hide the value.
+
+### AI settings tab (replaces "AI Summaries")
+- Provider picker with curated list: Ollama (local), OpenAI, Groq, Together,
+  OpenRouter, DeepSeek, MiniMax, Anyscale, custom OpenAI-compatible endpoint.
+- Model selector with popular model suggestions per provider (autocomplete
+  from `PROVIDER_MODELS`). Users can always type a custom model name.
+- Base URL (auto-filled per provider, editable for self-hosted).
+- Behavior toggles: "Suggest titles with AI" (on by default), "Stream
+  responses" (on by default).
+- Test Connection button that probes the provider and reports reachability
+  with HTTP status and hints (401 = key rejected, 429 = rate limited, etc.).
+- Privacy footer with category badge (Local / Self-hosted / Third-party)
+  and a note about what leaves the device.
+
+### Auto-title with AI
+- After each recording, if `llm_suggest_titles` is on, the engine calls
+  `title_suggester.suggest_title()` with the first ~30 lines.
+- Publishes `TITLE_UPDATED` event → renderer refreshes history and live title.
+- Silent failure: if the LLM is down or times out, the title stays as-is.
+
+### GPU backend badge
+- `BACKEND_REPORTED` event published when the Parakeet model loads (DML,
+  CUDA, or CPU) with optional real-time factor.
+- Badge shown in SessionViewer header: "DML · 2.3×" or "CUDA · 4.1×"
+  (badge hidden for CPU — it's the default).
+
+### Transcript Chat
+- New `TranscriptChat` component in SessionViewer: ask questions about the
+  transcript and get streaming answers from the LLM. Responses use the same
+  `SUMMARIZE_STREAM` plumbing as summaries, with reasoning traces and source
+  citations rendered via AI Elements.
+- Three-tab view mode in SessionViewer: Transcript, Summary, Chat.
+
+### Open in Chat
+- "Open in chat" dropdown in SessionViewer sends the transcript to ChatGPT,
+  Claude, T3 Chat, Scira AI, v0, or Cursor via deep links.
+
+### GPU→CPU decode fallback (critical fix)
+- On some hardware, DirectML (or other GPU EPs) corrupt the UTF-8 decoding
+  of output tensors during NeMo Conformer INT8 inference — the session loads
+  fine but every `.run()` call raises `UnicodeDecodeError`. Previously this
+  crashed the app or, with a naive catch, silently returned empty transcripts
+  for the entire session.
+- New fallback logic in `parakeet.py`: tracks consecutive `UnicodeDecodeError`
+  failures; after 3 in a row, loads a CPU-only copy of the model (cached
+  separately so the GPU model stays in memory), swaps to it transparently,
+  and publishes `BACKEND_REPORTED {"backend": "cpu"}` so the UI badge
+  reflects the change. Thread-safe under `_fallback_lock` for Transcribe+Mic
+  concurrent inference.
+- Root cause: DirectML's C++ backend misinterprets raw tensor data as UTF-8
+  during INT8 QDQ node processing (microsoft/DirectML#619,
+  onnxruntime-genai#725). Not fixable in user code; the fallback is the
+  correct mitigation.
+
+### Engine changes
+- `engine/summaries/templates.py`: new module with `BuiltinTemplate`,
+  `CustomTemplate`, `resolve_template()`, `build_messages()`, and the 4
+  built-in template definitions.
+- `engine/summaries/title_suggester.py`: new module, `suggest_title(lines)`.
+- `engine/summaries/enhancer.py`: extended with `enhance_structured()` and
+  `enhance_stream()` / `enhance_stream_async()` for streaming.
+- `engine/api/engine_api.py`: new commands `summarize_structured`,
+  `summarize_stream`, `cancel_summarize`, `list_templates`, `set_llm_api_key`,
+  `check_llm_health`. `_finalize()` auto-titles after recording.
+- `engine/settings/config.py`: new settings `llm_templates`, `llm_suggest_titles`,
+  `llm_stream`. Template validator in `set_settings()`.
+- `engine/events/event_types.py`: new events `TITLE_UPDATED`,
+  `BACKEND_REPORTED`, `SUMMARIZE_STREAM`.
+- Critical fix: `engine/main.py` bus-to-stdout emitter loop now includes all
+  3 new event types (was silently dropping them).
+- `engine/transcription/providers/parakeet.py`: `load_model()` accepts
+  `force_providers` override; GPU→CPU decode fallback with `_fallback_lock`,
+  `_load_cpu_fallback()`, and `_publish_backend()` helpers.
+
+### Renderer changes
+- `protocol.ts`: `ENGINE_COMMANDS` extended with `SUMMARIZE_STRUCTURED`,
+  `SUMMARIZE_STREAM`, `CANCEL_SUMMARIZE`, `LIST_TEMPLATES`, `SET_LLM_API_KEY`,
+  `CHECK_LLM_HEALTH`. `EngineSettings` extended with `llm_templates`,
+  `llm_suggest_titles`, `llm_stream`. `LlmProviderStatus` extended with
+  `reachable`, `status_code`, `hint`, `model_tested`.
+- `useEngineEvents.ts`: handles `SUMMARIZE_STREAM` (begin/append/finish),
+  `TITLE_UPDATED`, `BACKEND_REPORTED`.
+- `useEngineStore.ts`: new state `summaryStream`, `backend`; actions
+  `beginSummaryStream`, `appendSummaryDelta`, `finishSummaryStream`,
+  `applyTitleUpdate`, `setBackend`.
+- New components: `TranscriptChat`, `ModelSelector`, `AITemplatesPanel`,
+  `TestConnectionButton`, `command.tsx` (cmdk-based), `textarea.tsx`,
+  `accordion.tsx`, `button-group.tsx`, `artifact.tsx`.
+- AI Elements library: `Message`, `MessageContent`, `MessageResponse`,
+  `Shimmer`, `OpenInChat`, `Reasoning`, `Sources`, `InlineCitation`.
+
 ## v0.5.3 (2026-08-19) — UX enhancements
 
 Capa de pulido sobre las tres vertientes de 0.5.2. Nada de motor nuevo: todo es

@@ -166,7 +166,15 @@ def build_commands(api: EngineAPI) -> dict:
         "list_devices": api.list_devices,
         "list_input_devices": api.list_input_devices,
         "summarize": api.summarize,
+        "summarize_structured": api.summarize_structured,
+        "summarize_stream": api.summarize_stream,
+        "cancel_summarize": api.cancel_summarize,
+        "chat_stream": api.chat_stream,
+        "list_templates": api.list_templates,
+        "list_llm_models": api.list_llm_models,
+        "set_llm_api_key": api.set_llm_api_key,
         "check_llm_provider": api.check_llm_provider,
+        "check_llm_health": api.check_llm_health,
         "get_settings": api.get_settings,
         "set_settings": api.set_settings,
         "list_models": api.list_models,
@@ -300,6 +308,12 @@ def main() -> None:
         event_types.MODEL_DOWNLOADING,
         event_types.MODEL_DOWNLOADED,
         event_types.SETTINGS_CHANGED,
+        # 0.5.4: new events — title auto-suggestion, GPU backend badge,
+        # and streaming summary chunks all publish on the bus but were
+        # never subscribed here, so they died silently.
+        event_types.TITLE_UPDATED,
+        event_types.BACKEND_REPORTED,
+        event_types.SUMMARIZE_STREAM,
     ):
         bus.subscribe(name, _make_emitter(name))
 

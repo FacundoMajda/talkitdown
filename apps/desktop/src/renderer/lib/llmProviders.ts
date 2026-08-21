@@ -1,34 +1,108 @@
-// Mirrors engine/summaries/enhancer.py's _KNOWN_BASE_URLS + the "ollama"/
-// "openai_compat" special cases in get_provider() -- kept in sync by hand,
-// same convention as parse_hotkey()'s TS/Python vocabulary. Only used here
-// to label providers and to decide when the privacy confirm dialog in
-// settings-dialog.tsx should gate a save, not to validate settings (the
-// backend already does that at its own boundary).
+/**
+ * LLM provider registry — kept in sync with engine/summaries/enhancer.py's
+ * _KNOWN_BASE_URLS. Each provider has its default base URL, category,
+ * and curated model list from models.dev (2026-08-19).
+ */
 export type LlmProviderCategory = "local" | "custom" | "third-party";
 
 export interface LlmProviderOption {
   value: string;
   label: string;
   category: LlmProviderCategory;
+  /** Default base URL for this provider. Empty = user must supply. */
+  defaultBaseUrl: string;
 }
 
 export const LLM_PROVIDERS: LlmProviderOption[] = [
-  { value: "ollama", label: "Ollama", category: "local" },
-  { value: "openai_compat", label: "Custom endpoint (OpenAI-compatible)", category: "custom" },
-  { value: "openai", label: "OpenAI", category: "third-party" },
-  { value: "groq", label: "Groq", category: "third-party" },
-  { value: "together", label: "Together AI", category: "third-party" },
-  { value: "openrouter", label: "OpenRouter", category: "third-party" },
-  { value: "deepseek", label: "DeepSeek", category: "third-party" },
-  { value: "anyscale", label: "Anyscale", category: "third-party" },
-  { value: "minimax", label: "MiniMax", category: "third-party" },
+  { value: "ollama", label: "Ollama", category: "local", defaultBaseUrl: "http://localhost:11434" },
+  { value: "openai_compat", label: "Custom endpoint (OpenAI-compatible)", category: "custom", defaultBaseUrl: "" },
+  { value: "commandcode", label: "Command Code", category: "third-party", defaultBaseUrl: "https://api.commandcode.ai/provider/v1" },
+  { value: "openai", label: "OpenAI", category: "third-party", defaultBaseUrl: "https://api.openai.com/v1" },
+  { value: "groq", label: "Groq", category: "third-party", defaultBaseUrl: "https://api.groq.com/openai/v1" },
+  { value: "minimax", label: "MiniMax", category: "third-party", defaultBaseUrl: "https://api.minimax.io/v1" },
+  { value: "openrouter", label: "OpenRouter", category: "third-party", defaultBaseUrl: "https://openrouter.ai/api/v1" },
+  { value: "deepseek", label: "DeepSeek", category: "third-party", defaultBaseUrl: "https://api.deepseek.com/v1" },
+  { value: "mistral", label: "Mistral", category: "third-party", defaultBaseUrl: "https://api.mistral.ai/v1" },
+  { value: "google", label: "Google (Gemini)", category: "third-party", defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta" },
+  { value: "xai", label: "xAI (Grok)", category: "third-party", defaultBaseUrl: "https://api.x.ai/v1" },
+  { value: "cohere", label: "Cohere", category: "third-party", defaultBaseUrl: "https://api.cohere.com/v1" },
 ];
 
-/** Unknown/custom-typed provider names (this field is still free text under
- * the hood, for setups this list doesn't anticipate) fall back to "custom"
- * rather than "third-party" -- silently gating an unrecognized provider
- * behind a "sends data to a third party" warning would be a worse guess
- * than a neutral "depends on where this points" one. */
+/** Curated model suggestions per provider from models.dev (2026-08-19).
+ *  The user can always type a custom model name. */
+export const PROVIDER_MODELS: Record<string, string[]> = {
+  ollama: [
+    "llama3.2", "llama3.2:3b", "llama3.1", "mistral", "mixtral",
+    "phi3", "gemma2", "qwen2.5", "deepseek-r1",
+  ],
+  commandcode: [
+    // Anthropic
+    "claude-opus-5", "claude-fable-5", "claude-opus-4.8", "claude-sonnet-5",
+    "claude-opus-4.7", "claude-sonnet-4.6", "claude-haiku-4.5",
+    // OpenAI
+    "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini",
+    // DeepSeek
+    "deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-pro",
+    // Google
+    "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+    // xAI
+    "grok-4.6", "grok-4.5",
+    // Moonshot
+    "kimi-k3", "kimi-k2.7-code", "kimi-k2.6",
+    // GLM
+    "glm-5.3", "glm-5.2", "glm-5.2-fast",
+    // Qwen
+    "qwen-3.8-max", "qwen-3.7-max", "qwen-3.7-plus", "qwen-3.7-flash",
+    // MiniMax
+    "minimax-m3", "minimax-m2.7",
+    // Others
+    "tencent-hy3", "mimo-v2.5", "nemotron-3-ultra", "inkling",
+  ],
+  openai: [
+    "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-4o", "gpt-4o-mini",
+    "gpt-4-turbo", "o1-mini", "o1-pro",
+  ],
+  groq: [
+    "llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768",
+    "gemma2-9b-it", "deepseek-r1-distill-llama-70b",
+  ],
+  minimax: [
+    "MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.5", "MiniMax-M2.1",
+    "MiniMax-M2",
+  ],
+  openrouter: [
+    "anthropic/claude-sonnet-latest", "anthropic/claude-opus-latest",
+    "openai/gpt-5.5", "google/gemini-3.1-pro-preview",
+    "deepseek/deepseek-v4-flash", "meta-llama/llama-3.3-70b-instruct",
+  ],
+  deepseek: [
+    "deepseek-v4-flash", "deepseek-v4-pro", "deepseek-chat", "deepseek-reasoner",
+  ],
+  mistral: [
+    "mistral-medium-2508", "mistral-small-latest", "mistral-large-latest",
+    "devstral-medium-2507", "mistral-nemo",
+  ],
+  google: [
+    "gemini-3.1-pro-preview", "gemini-flash-lite-latest", "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite", "gemma-4-26b-a4b-it",
+  ],
+  xai: [
+    "grok-4.6", "grok-4.5", "grok-4.3", "grok-4.20-0309-reasoning",
+    "grok-4.20-0309-non-reasoning",
+  ],
+  cohere: [
+    "command-a-reasoning-08-2025", "command-r-plus-08-2024",
+    "command-a-translate-08-2025", "c4ai-aya-expanse-32b",
+  ],
+  openai_compat: [],
+};
+
+/** Returns the default base URL for a provider, or "" if unknown. */
+export function defaultBaseUrl(provider: string): string {
+  return LLM_PROVIDERS.find((p) => p.value === provider)?.defaultBaseUrl ?? "";
+}
+
+/** Unknown/custom-typed provider names fall back to "custom". */
 export function providerCategory(providerName: string): LlmProviderCategory {
   return LLM_PROVIDERS.find((p) => p.value === providerName.toLowerCase())?.category ?? "custom";
 }
@@ -40,9 +114,6 @@ export const PRIVACY_NOTES: Record<LlmProviderCategory, string> = {
   "third-party": "Sends the transcript text to this provider's servers over the internet for processing.",
 };
 
-/** Short label + shadcn Badge variant for the privacy category -- a quick
- * scan next to the section heading, next to (not instead of) the fuller
- * PRIVACY_NOTES sentence below the provider picker. */
 export const PRIVACY_BADGES: Record<LlmProviderCategory, { label: string; variant: "secondary" | "outline" | "destructive" }> = {
   local: { label: "Private", variant: "secondary" },
   custom: { label: "Depends on endpoint", variant: "outline" },

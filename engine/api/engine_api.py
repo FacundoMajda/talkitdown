@@ -72,6 +72,11 @@ class EngineAPI:
         # racing callers wins is not reliable; this makes the crashed/clean
         # distinction correct regardless of who wins that race.
         self._stop_requested_ids: set[str] = set()
+        # Active streaming summaries — keyed by stream_id, each has a
+        # threading.Event that, when set, signals the async emitter to
+        # stop yielding chunks. Cooperative cancellation; the generator
+        # checks the event between chunks.
+        self._stream_cancel_events: dict[str, threading.Event] = {}
 
     @property
     def db(self):
@@ -360,6 +365,50 @@ class EngineAPI:
             logger.info("RESOURCES_RELEASED session_id=%s", session_id)
         except Exception:
             logger.exception("ERROR_END_SESSION session_id=%s", session_id)
+            lines = []
+
+        # 0.5.4: auto-title via LLM (best-effort, never blocks RECORDING_STOPPED).
+        # Runs on a worker thread so the watchdog returns to IDLE immediately;
+        # the renderer refreshes history on TITLE_UPDATED, not on this call.
+        # The title suggester is fully fault-tolerant: any failure (no
+        # provider, no key, timeout, empty lines) returns None and we move on.
+        if lines and not crashed:
+            try:
+                import threading
+                from engine.summaries.title_suggester import suggest_title
+
+                def _maybe_suggest_title() -> None:
+                    try:
+                        title = suggest_title(
+                            (line.get("text", "") for line in lines),
+                        )
+                        if not title:
+                            return
+                        self.session_store.db.update_session_meta(
+                            session_id, title=title, is_auto_title=True
+                        )
+                        bus.publish(
+                            event_types.TITLE_UPDATED,
+                            {"session_id": session_id, "title": title},
+                        )
+                        logger.info(
+                            "AUTO_TITLE_APPLIED session_id=%s title=%r",
+                            session_id, title,
+                        )
+                    except Exception:  # noqa: BLE001
+                        logger.exception(
+                            "AUTO_TITLE_FAILED session_id=%s", session_id
+                        )
+
+                threading.Thread(
+                    target=_maybe_suggest_title,
+                    name=f"title-suggester-{session_id}",
+                    daemon=True,
+                ).start()
+            except Exception:  # noqa: BLE001
+                logger.exception(
+                    "AUTO_TITLE_LAUNCH_FAILED session_id=%s", session_id
+                )
 
         if crashed:
             self._error = self._error or "Recording stopped unexpectedly."
@@ -512,6 +561,360 @@ class EngineAPI:
 
         return get_provider().enhance(transcript, notes)
 
+    def summarize_structured(
+        self,
+        transcript: str,
+        notes: str = "",
+        template_id: str = "clean",
+        custom_template: dict | None = None,
+    ) -> dict:
+        """Run a template-aware enhance and return a structured result.
+
+        Output shape (always present):
+          {"text": str, "json": dict|None, "format": "markdown"|"json",
+           "template_id": str}
+
+        Falls back to {"text": transcript, "json": None, "format":
+        "markdown", "template_id": template_id} on any failure (missing
+        key, timeout, parse error, etc) so the renderer can degrade
+        gracefully.
+        """
+        from engine.summaries.enhancer import get_provider
+
+        try:
+            return get_provider().enhance_structured(
+                transcript, notes, template_id, custom_template
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.exception("summarize_structured failed: %s", e)
+            return {
+                "text": transcript,
+                "json": None,
+                "format": "markdown",
+                "template_id": template_id,
+            }
+
+    def list_templates(self) -> list[dict]:
+        """Return the 4 built-in templates as a JSON-serializable list.
+        Custom templates live in settings.json and are read separately by
+        the renderer via get_settings()."""
+        from engine.summaries.templates import BUILTIN_TEMPLATES
+
+        return [
+            {
+                "id": t.id,
+                "label": t.label,
+                "description": t.description,
+                "output_format": t.output_format,
+                "system_prompt": t.system_prompt,
+                "user_instructions": t.user_instructions,
+                "max_output_tokens": t.max_output_tokens,
+                "built_in": True,
+            }
+            for t in BUILTIN_TEMPLATES.values()
+        ]
+
+    def summarize_stream(
+        self,
+        stream_id: str,
+        transcript: str,
+        notes: str = "",
+        template_id: str = "clean",
+        custom_template: dict | None = None,
+    ) -> dict:
+        """Stream a template-aware enhance to the renderer. Publishes one or
+        more SUMMARIZE_STREAM events with payload {stream_id, delta, done,
+        template_id} as text arrives. Returns a final structured result once
+        the stream completes. Cancellation is cooperative: a future cancel
+        command could short-circuit the loop.
+
+        The actual transport uses `bus.publish` which the main process
+        forwards to the renderer as a normal EngineEvent. This keeps the
+        IPC plumbing simple -- same channel, just a new event type.
+        """
+        import asyncio
+        from engine.events import bus, event_types
+        from engine.summaries.enhancer import get_provider
+
+        template = __import__(
+            "engine.summaries.templates", fromlist=["resolve_template"]
+        ).resolve_template(template_id, custom_template)
+        messages, max_tokens = __import__(
+            "engine.summaries.templates", fromlist=["build_messages"]
+        ).build_messages(template, transcript, notes)
+
+        async def _emit() -> dict:
+            try:
+                provider = get_provider()
+            except Exception as e:  # noqa: BLE001
+                logger.warning("provider init failed in stream: %s", e)
+                bus.publish(
+                    event_types.SUMMARIZE_STREAM,
+                    {
+                        "stream_id": stream_id,
+                        "delta": "",
+                        "done": True,
+                        "template_id": template.id,
+                        "error": str(e),
+                    },
+                )
+                return {"text": transcript, "json": None, "format": "markdown", "template_id": template.id}
+
+            accumulated = ""
+            # Register the cancel event for this stream
+            cancel_event = threading.Event()
+            self._stream_cancel_events[stream_id] = cancel_event
+            try:
+                if hasattr(provider, "enhance_stream_async"):
+                    async for chunk in provider.enhance_stream_async(
+                        messages, max_tokens=max_tokens
+                    ):
+                        # Check for cancellation between chunks
+                        if cancel_event.is_set():
+                            logger.info("stream %s cancelled by user", stream_id)
+                            bus.publish(
+                                event_types.SUMMARIZE_STREAM,
+                                {
+                                    "stream_id": stream_id,
+                                    "delta": "",
+                                    "done": True,
+                                    "template_id": template.id,
+                                    "error": "cancelled",
+                                },
+                            )
+                            provider.close()
+                            return {"text": accumulated, "json": None, "format": "markdown", "template_id": template.id}
+                        accumulated += chunk
+                        bus.publish(
+                            event_types.SUMMARIZE_STREAM,
+                            {
+                                "stream_id": stream_id,
+                                "delta": chunk,
+                                "done": False,
+                                "template_id": template.id,
+                            },
+                        )
+                else:
+                    # Provider without async streaming (e.g. Ollama). Emit the
+                    # full result as a single chunk so the renderer still
+                    # animates from "thinking" to "done".
+                    structured = provider.enhance_structured(
+                        transcript, notes, template_id, custom_template
+                    )
+                    text = structured.get("text", transcript)
+                    bus.publish(
+                        event_types.SUMMARIZE_STREAM,
+                        {
+                            "stream_id": stream_id,
+                            "delta": text,
+                            "done": True,
+                            "template_id": template.id,
+                            "json": structured.get("json"),
+                            "format": structured.get("format", "markdown"),
+                        },
+                    )
+                    provider.close()
+                    return structured
+
+                # Final structured parse (best-effort)
+                from engine.summaries.enhancer import _safe_parse_json
+
+                final = {
+                    "text": accumulated,
+                    "json": _safe_parse_json(accumulated) if template.output_format == "json" else None,
+                    "format": template.output_format,
+                    "template_id": template.id,
+                }
+                bus.publish(
+                    event_types.SUMMARIZE_STREAM,
+                    {
+                        "stream_id": stream_id,
+                        "delta": "",
+                        "done": True,
+                        "template_id": template.id,
+                        "json": final["json"],
+                        "format": final["format"],
+                    },
+                )
+                provider.close()
+                return final
+            except Exception as e:  # noqa: BLE001
+                logger.warning("stream failed: %s", e)
+                bus.publish(
+                    event_types.SUMMARIZE_STREAM,
+                    {
+                        "stream_id": stream_id,
+                        "delta": "",
+                        "done": True,
+                        "template_id": template.id,
+                        "error": str(e),
+                    },
+                )
+                return {"text": accumulated or transcript, "json": None, "format": "markdown", "template_id": template.id}
+            finally:
+                # Clean up the cancel event when the stream ends (normal or error)
+                self._stream_cancel_events.pop(stream_id, None)
+
+        # Run the async emitter in a worker thread; this method returns
+        # immediately so the IPC channel can serve other commands.
+        try:
+            loop = asyncio.new_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+        import threading
+
+        def _runner():
+            try:
+                loop.run_until_complete(_emit())
+            finally:
+                loop.close()
+
+        threading.Thread(target=_runner, name=f"summarize-stream-{stream_id}", daemon=True).start()
+
+        # Return an immediate ack so the renderer knows the stream started.
+        return {"stream_id": stream_id, "started": True, "template_id": template.id}
+
+    def cancel_summarize(self, stream_id: str) -> dict:
+        """Cancel an in-flight streaming summary by setting its cancel event.
+
+        The running async generator checks this event between chunks and
+        stops early if set. Returns immediately; the stream will publish
+        a final "done" event with error="cancelled" when it actually stops.
+        """
+        cancel = self._stream_cancel_events.get(stream_id)
+        if cancel is None:
+            return {"cancelled": False, "reason": "stream not found or already finished"}
+        cancel.set()
+        return {"cancelled": True, "stream_id": stream_id}
+
+    def chat_stream(
+        self,
+        stream_id: str,
+        transcript: str,
+        question: str,
+        history: list[dict] | None = None,
+    ) -> dict:
+        """Chat about a transcript. Streams the answer via SUMMARIZE_STREAM
+        events (reuses the same plumbing — stream_id distinguishes them).
+
+        The question is answered in context of the transcript. Previous
+        chat history can be passed to maintain conversation context.
+        """
+        import asyncio
+        import threading
+        from engine.events import bus, event_types
+        from engine.summaries.enhancer import get_provider
+
+        # Build messages with transcript as context
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a helpful assistant that answers questions about a transcript. "
+                    "The transcript is provided below. Answer the user's questions based "
+                    "ONLY on the content of the transcript. If the transcript doesn't "
+                    "contain enough information to answer, say so. Be concise and direct. "
+                    "When you reference something from the transcript, quote the relevant "
+                    "part.\n\n"
+                    f"Transcript:\n{transcript}"
+                ),
+            },
+        ]
+        # Add chat history if provided
+        if history:
+            for msg in history:
+                if isinstance(msg, dict) and "role" in msg and "content" in msg:
+                    messages.append({"role": msg["role"], "content": msg["content"]})
+        messages.append({"role": "user", "content": question})
+
+        async def _emit() -> dict:
+            try:
+                provider = get_provider()
+            except Exception as e:  # noqa: BLE001
+                logger.warning("provider init failed in chat: %s", e)
+                bus.publish(
+                    event_types.SUMMARIZE_STREAM,
+                    {"stream_id": stream_id, "delta": "", "done": True, "error": str(e)},
+                )
+                return {"text": "", "error": str(e)}
+
+            accumulated = ""
+            cancel_event = threading.Event()
+            self._stream_cancel_events[stream_id] = cancel_event
+            try:
+                if hasattr(provider, "enhance_stream_async"):
+                    async for chunk in provider.enhance_stream_async(messages, max_tokens=2000):
+                        if cancel_event.is_set():
+                            bus.publish(
+                                event_types.SUMMARIZE_STREAM,
+                                {"stream_id": stream_id, "delta": "", "done": True, "error": "cancelled"},
+                            )
+                            provider.close()
+                            return {"text": accumulated, "cancelled": True}
+                        accumulated += chunk
+                        bus.publish(
+                            event_types.SUMMARIZE_STREAM,
+                            {"stream_id": stream_id, "delta": chunk, "done": False},
+                        )
+                else:
+                    # Non-streaming provider
+                    raw = provider._chat_raw(messages, max_tokens=2000, temperature=0.3)
+                    accumulated = raw
+                    bus.publish(
+                        event_types.SUMMARIZE_STREAM,
+                        {"stream_id": stream_id, "delta": raw, "done": True},
+                    )
+                    provider.close()
+                    return {"text": raw}
+
+                bus.publish(
+                    event_types.SUMMARIZE_STREAM,
+                    {"stream_id": stream_id, "delta": "", "done": True},
+                )
+                provider.close()
+                return {"text": accumulated}
+            except Exception as e:  # noqa: BLE001
+                logger.warning("chat stream failed: %s", e)
+                bus.publish(
+                    event_types.SUMMARIZE_STREAM,
+                    {"stream_id": stream_id, "delta": "", "done": True, "error": str(e)},
+                )
+                return {"text": accumulated or "", "error": str(e)}
+            finally:
+                self._stream_cancel_events.pop(stream_id, None)
+
+        try:
+            loop = asyncio.new_event_loop()
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+
+        def _runner():
+            try:
+                loop.run_until_complete(_emit())
+            finally:
+                loop.close()
+
+        threading.Thread(target=_runner, name=f"chat-stream-{stream_id}", daemon=True).start()
+        return {"stream_id": stream_id, "started": True}
+
+    def set_llm_api_key(self, key: str) -> dict:
+        """Receive the plaintext API key from the desktop app. The key is
+        set as an in-memory env var so subsequent get_settings() and
+        get_provider() calls use it without persisting it to settings.json.
+
+        IMPORTANT: this command travels over the local subprocess IPC
+        channel (stdin/stdout) only. The desktop app decrypts from
+        safeStorage and forwards the plaintext over this channel; it is
+        never written to settings.json.
+        """
+        import os
+        from engine.settings.config import get_settings
+
+        os.environ["TALKITDOWN_LLM_API_KEY"] = key or ""
+        # Also re-seed the OPENAI_API_KEY fallback for legacy code paths.
+        os.environ["OPENAI_API_KEY"] = key or ""
+        return get_settings()
+
     def check_llm_provider(self) -> dict:
         """Fast reachability check for the configured LLM provider -- see
         enhancer.check_provider_reachable's own docstring for why this is
@@ -519,6 +922,13 @@ class EngineAPI:
         from engine.summaries.enhancer import check_provider_reachable
 
         return check_provider_reachable()
+
+    def check_llm_health(self) -> dict:
+        """Real health probe: distinguishes reachable+ok from
+        reachable+bad-key, 404 endpoint, 429 rate-limited, etc."""
+        from engine.summaries.enhancer import check_provider_health
+
+        return check_provider_health()
 
     def get_settings(self) -> dict:
         """Return the resolved LLM settings (settings.json > env > defaults)."""
@@ -547,6 +957,50 @@ class EngineAPI:
         from engine.audio.capture import list_input_devices
 
         return list_input_devices()
+
+    def list_llm_models(self) -> list[dict]:
+        """Fetch available LLM models from the configured provider's /models
+        endpoint (OpenAI-compatible). Returns a list of {id, name} dicts.
+        Falls back to an empty list if the provider doesn't support /models
+        or the request fails."""
+        import httpx
+        from engine.settings.config import get_settings
+
+        settings = get_settings()
+        name = (settings.get("llm_provider") or "").lower()
+        base_url = settings.get("llm_base_url") or _KNOWN_BASE_URLS.get(name, "")
+        api_key = os.environ.get("TALKITDOWN_LLM_API_KEY", "")
+
+        if not base_url:
+            return []
+
+        # Ollama uses /api/tags instead of /v1/models
+        if name == "ollama":
+            try:
+                resp = httpx.get(f"{base_url.rstrip('/')}/api/tags", timeout=5.0)
+                resp.raise_for_status()
+                data = resp.json()
+                return [{"id": m["name"], "name": m["name"]} for m in data.get("models", [])]
+            except Exception:
+                return []
+
+        # OpenAI-compatible providers: GET /v1/models
+        models_url = f"{base_url.rstrip('/')}/models"
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        try:
+            resp = httpx.get(models_url, headers=headers, timeout=5.0)
+            resp.raise_for_status()
+            data = resp.json()
+            models = data.get("data", [])
+            result = []
+            for m in models:
+                mid = m.get("id", "")
+                if mid:
+                    result.append({"id": mid, "name": mid})
+            return result
+        except Exception as e:
+            logger.debug("list_llm_models failed for %s: %s", name, e)
+            return []
 
     def list_models(self) -> list[dict]:
         """List known transcription models and whether each is already cached locally."""

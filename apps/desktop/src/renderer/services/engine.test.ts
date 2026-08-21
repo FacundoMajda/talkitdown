@@ -30,6 +30,10 @@ class FakeBridge implements TalkitdownBridge {
   openFolder = (): Promise<string> => Promise.resolve("");
   revealInFolder = (): Promise<string> => Promise.resolve("");
   getPaths = (): Promise<never> => Promise.resolve({} as never);
+  llmEncryptionAvailable = (): Promise<boolean> => Promise.resolve(false);
+  llmHasKey = (): Promise<boolean> => Promise.resolve(false);
+  llmSetKey = (): Promise<void> => Promise.resolve();
+  llmClearKey = (): Promise<void> => Promise.resolve();
   // The five updater methods aren't exercised by the engine-service tests,
   // but the interface forces them to exist; a no-op stub keeps the test
   // honest without coupling it to updater behaviour.
@@ -105,5 +109,46 @@ describe("services/engine.ts call() id correlation", () => {
     bridge.reply({ id: sent.id!, result: "/fake/sessions/out.srt" });
 
     await expect(promise).resolves.toBe("/fake/sessions/out.srt");
+  });
+
+  it("listLlmModels sends list_llm_models command and resolves with model list", async () => {
+    const { listLlmModels } = await import("./engine");
+
+    const promise = listLlmModels();
+    expect(bridge.sent[0]?.cmd).toBe("list_llm_models");
+
+    const models = [{ id: "gpt-4o", name: "GPT-4o" }];
+    bridge.reply({ id: bridge.sent[0]!.id!, result: models });
+
+    await expect(promise).resolves.toEqual(models);
+  });
+
+  it("cancelSummarize sends cancel_summarize with stream_id", async () => {
+    const { cancelSummarize } = await import("./engine");
+
+    const promise = cancelSummarize("stream-abc");
+    expect(bridge.sent[0]?.cmd).toBe("cancel_summarize");
+    expect(bridge.sent[0]?.args).toEqual({ stream_id: "stream-abc" });
+
+    bridge.reply({ id: bridge.sent[0]!.id!, result: { cancelled: true, stream_id: "stream-abc" } });
+
+    await expect(promise).resolves.toEqual({ cancelled: true, stream_id: "stream-abc" });
+  });
+
+  it("chatStream sends chat_stream command with transcript and question", async () => {
+    const { chatStream } = await import("./engine");
+
+    const promise = chatStream("stream-xyz", "transcript text", "what was decided?", []);
+    expect(bridge.sent[0]?.cmd).toBe("chat_stream");
+    expect(bridge.sent[0]?.args).toEqual({
+      stream_id: "stream-xyz",
+      transcript: "transcript text",
+      question: "what was decided?",
+      history: [],
+    });
+
+    bridge.reply({ id: bridge.sent[0]!.id!, result: { stream_id: "stream-xyz", started: true } });
+
+    await expect(promise).resolves.toEqual({ stream_id: "stream-xyz", started: true });
   });
 });

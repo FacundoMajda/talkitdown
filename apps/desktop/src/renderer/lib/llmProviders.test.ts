@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { providerCategory } from "./llmProviders";
+import { defaultBaseUrl, providerCategory, LLM_PROVIDERS, PROVIDER_MODELS } from "./llmProviders";
 
 describe("providerCategory", () => {
   it("classifies ollama as local", () => {
@@ -20,9 +20,79 @@ describe("providerCategory", () => {
   });
 
   it("falls back to custom for an unrecognized provider name, not third-party", () => {
-    // A wrong guess here would gate a save behind a "sends data to a third
-    // party" warning that doesn't actually apply -- neutral is the safer
-    // default for a name this list doesn't know.
     expect(providerCategory("some_future_provider")).toBe("custom");
+  });
+
+  it("classifies commandcode as third-party", () => {
+    expect(providerCategory("commandcode")).toBe("third-party");
+  });
+});
+
+describe("defaultBaseUrl", () => {
+  it("returns ollama default URL", () => {
+    expect(defaultBaseUrl("ollama")).toBe("http://localhost:11434");
+  });
+
+  it("returns openai URL", () => {
+    expect(defaultBaseUrl("openai")).toBe("https://api.openai.com/v1");
+  });
+
+  it("returns commandcode URL", () => {
+    expect(defaultBaseUrl("commandcode")).toBe("https://api.commandcode.ai/provider/v1");
+  });
+
+  it("returns empty string for unknown provider", () => {
+    expect(defaultBaseUrl("nonexistent")).toBe("");
+  });
+
+  it("returns empty string for openai_compat (user must supply)", () => {
+    expect(defaultBaseUrl("openai_compat")).toBe("");
+  });
+});
+
+describe("LLM_PROVIDERS", () => {
+  it("includes all expected providers", () => {
+    const values = LLM_PROVIDERS.map((p) => p.value);
+    expect(values).toContain("ollama");
+    expect(values).toContain("openai");
+    expect(values).toContain("groq");
+    expect(values).toContain("minimax");
+    expect(values).toContain("deepseek");
+    expect(values).toContain("commandcode");
+    expect(values).toContain("openrouter");
+    expect(values).toContain("mistral");
+    expect(values).toContain("google");
+    expect(values).toContain("xai");
+    expect(values).toContain("cohere");
+  });
+
+  it("every provider has a defaultBaseUrl", () => {
+    for (const p of LLM_PROVIDERS) {
+      expect(typeof p.defaultBaseUrl).toBe("string");
+    }
+  });
+
+  it("every third-party provider has a non-empty defaultBaseUrl", () => {
+    for (const p of LLM_PROVIDERS) {
+      if (p.category === "third-party") {
+        expect(p.defaultBaseUrl.length).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe("PROVIDER_MODELS", () => {
+  it("has models for commandcode", () => {
+    expect((PROVIDER_MODELS.commandcode ?? []).length).toBeGreaterThan(0);
+  });
+
+  it("has models for ollama", () => {
+    expect((PROVIDER_MODELS.ollama ?? []).length).toBeGreaterThan(0);
+  });
+
+  it("every provider in LLM_PROVIDERS has an entry in PROVIDER_MODELS (even if empty)", () => {
+    for (const p of LLM_PROVIDERS) {
+      expect(PROVIDER_MODELS).toHaveProperty(p.value);
+    }
   });
 });

@@ -1,5 +1,5 @@
 // ipcMain handlers relaying engine child-process stdio <-> renderer IPC.
-import { app, dialog, ipcMain, shell, type BrowserWindow } from "electron";
+import { app, dialog, ipcMain, safeStorage, shell, type BrowserWindow } from "electron";
 import path from "node:path";
 import type { EngineCommandMessage, StoragePaths } from "../shared/protocol";
 import { listBackups } from "./backup";
@@ -18,6 +18,10 @@ const IPC_PICK_FOLDER = "app:pickFolder";
 const IPC_OPEN_FOLDER = "app:openFolder";
 const IPC_REVEAL_IN_FOLDER = "app:revealInFolder";
 const IPC_GET_PATHS = "app:getPaths";
+const IPC_LLM_HAS_KEY = "app:llmHasKey";
+const IPC_LLM_SET_KEY = "app:llmSetKey";
+const IPC_LLM_CLEAR_KEY = "app:llmClearKey";
+const IPC_LLM_ENCRYPTION_AVAILABLE = "app:llmEncryptionAvailable";
 const IPC_BACKUPS_LIST = "app:backups:list";
 const IPC_SHOW_MAIN_WINDOW = "app:showMainWindow";
 const IPC_UPDATER_GET_PIN = "updater:getPin";
@@ -34,6 +38,7 @@ export function registerIpcHandlers(
   engine: EngineProcess,
   mainWindow: BrowserWindow,
   onCommand?: (message: EngineCommandMessage) => void,
+  onLlmKeyChanged?: () => void,
 ): void {
   ipcMain.on(IPC_COMMAND_CHANNEL, (_event, message: EngineCommandMessage) => {
     onCommand?.(message);
@@ -94,6 +99,32 @@ export function registerIpcHandlers(
     };
   });
 
+  // 0.5.4: BYOK with safeStorage. The plaintext API key never lives on
+  // disk: the renderer sends it once via llmSetKey, we encrypt with
+  // safeStorage.encryptString (DPAPI on Windows / Keychain on macOS) and
+  // store the ciphertext in the app data dir. Engine IPC commands that
+  // need the key ask the main process, which decrypts in memory and
+  // forwards via the local subprocess channel -- plaintext never crosses
+  // the IPC boundary except in the brief forward to our own engine.
+  ipcMain.handle(IPC_LLM_ENCRYPTION_AVAILABLE, () => safeStorage.isEncryptionAvailable());
+  ipcMain.handle(IPC_LLM_HAS_KEY, () => Boolean(readLlmKeyCiphertext()));
+  ipcMain.handle(IPC_LLM_SET_KEY, (_event, plaintext: string) => {
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error("This OS doesn't support secure key storage");
+    }
+    if (typeof plaintext !== "string" || plaintext.length === 0) {
+      writeLlmKeyCiphertext(null);
+      onLlmKeyChanged?.();
+      return;
+    }
+    writeLlmKeyCiphertext(safeStorage.encryptString(plaintext).toString("base64"));
+    onLlmKeyChanged?.();
+  });
+  ipcMain.handle(IPC_LLM_CLEAR_KEY, () => {
+    writeLlmKeyCiphertext(null);
+    onLlmKeyChanged?.();
+  });
+
   // Backup metadata for the renderer's restore UI. The actual file copy
   // is a higher-stakes op that needs an explicit confirm dialog in the
   // main process; for now we expose the list only.
@@ -125,6 +156,62 @@ export function forwardEngineMessage(window: BrowserWindow, message: unknown): v
   window.webContents.send(IPC_EVENT_CHANNEL, message);
 }
 
+/** 0.5.4: LLM API key storage (safeStorage-backed). The plaintext key
+ *  is encrypted with the OS keychain (DPAPI on Windows) and persisted as
+ *  base64 inside a small JSON file under the app's user-data dir. This is
+ *  the only safeStorage write path; engine commands that need the key
+ *  call `getLlmKeyPlaintext()` to decrypt in memory. */
+const LLM_KEY_FILE = "llm-key.enc.json";
+
+function llmKeyPath(): string {
+  return path.join(app.getPath("userData"), LLM_KEY_FILE);
+}
+
+function readLlmKeyCiphertext(): string | null {
+  try {
+    const fs = require("node:fs") as typeof import("node:fs");
+    if (!fs.existsSync(llmKeyPath())) return null;
+    const obj = JSON.parse(fs.readFileSync(llmKeyPath(), "utf-8"));
+    if (typeof obj?.ciphertext === "string" && obj.ciphertext.length > 0) {
+      return obj.ciphertext;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLlmKeyCiphertext(ciphertext: string | null): void {
+  const fs = require("node:fs") as typeof import("node:fs");
+  const p = llmKeyPath();
+  if (ciphertext === null) {
+    try {
+      if (fs.existsSync(p)) fs.unlinkSync(p);
+    } catch {
+      // best-effort
+    }
+    return;
+  }
+  fs.writeFileSync(
+    p,
+    JSON.stringify({ ciphertext, version: 1 }, null, 2),
+    { mode: 0o600 },
+  );
+}
+
+/** Decrypt and return the plaintext LLM key, or null if not set. Used by
+ *  the engine bridge right before a summarize call. */
+export function getLlmKeyPlaintext(): string | null {
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  const ct = readLlmKeyCiphertext();
+  if (!ct) return null;
+  try {
+    return safeStorage.decryptString(Buffer.from(ct, "base64"));
+  } catch {
+    return null;
+  }
+}
+
 /** Channel constants exported for the preload bridge (so the renderer
  * gets the same string literals the main process uses). */
 export const IPC_CHANNELS = {
@@ -136,6 +223,10 @@ export const IPC_CHANNELS = {
   OPEN_FOLDER: IPC_OPEN_FOLDER,
   REVEAL_IN_FOLDER: IPC_REVEAL_IN_FOLDER,
   GET_PATHS: IPC_GET_PATHS,
+  LLM_HAS_KEY: IPC_LLM_HAS_KEY,
+  LLM_SET_KEY: IPC_LLM_SET_KEY,
+  LLM_CLEAR_KEY: IPC_LLM_CLEAR_KEY,
+  LLM_ENCRYPTION_AVAILABLE: IPC_LLM_ENCRYPTION_AVAILABLE,
   BACKUPS_LIST: IPC_BACKUPS_LIST,
   SHOW_MAIN_WINDOW: IPC_SHOW_MAIN_WINDOW,
   UPDATER_GET_PIN: IPC_UPDATER_GET_PIN,

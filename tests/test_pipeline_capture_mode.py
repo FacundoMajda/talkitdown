@@ -151,6 +151,63 @@ def test_transcribe_with_mic_tags_each_final_transcript_by_its_real_source(monke
     assert by_source.get("microphone") == "said by me"
 
 
+def test_buffer_thread_error_in_mic_chain_does_not_kill_system_chain(monkeypatch):
+    """Regression: the buffer thread's exception handler used to call
+    shutdown_event.set() unconditionally, ignoring the fatal/non-fatal
+    distinction capture_thread already respects -- a crash in the mic-only
+    VAD/windowing loop killed the healthy system-audio chain's session too.
+    Proven by feeding the system chain continuously and checking it keeps
+    producing transcripts well past the instant the mic chain dies, rather
+    than the whole pipeline shutting down within microseconds of the crash.
+    """
+    events: list[dict] = []
+
+    def on_partial(data):
+        events.append(data)
+
+    bus.subscribe(event_types.PARTIAL_TRANSCRIPT, on_partial)
+
+    def fake_capture_thread(raw_deque, device_id, shutdown_event, loopback=True, fatal_on_stream_stop=True, pa=None):
+        chunk = _Chunk(np.full(int(5.0 * TARGET_SR), 0.1 if loopback else 0.2, dtype=np.float32), 0.0)
+        if not loopback:
+            raw_deque.append(chunk)  # mic: one chunk is enough to trigger the crash below
+            return
+        while not shutdown_event.is_set():  # system: keep feeding like real capture would
+            raw_deque.append(chunk)
+            shutdown_event.wait(0.03)
+
+    def fake_has_speech(samples, threshold=None):
+        if abs(float(np.mean(samples)) - 0.2) < 1e-6:  # mic's fill value
+            raise RuntimeError("simulated VAD crash in mic chain")
+        return True
+
+    def fake_transcribe(model, samples, sample_rate=TARGET_SR, language=None):
+        return "heard from speakers"
+
+    monkeypatch.setattr(pipeline, "capture_thread", fake_capture_thread)
+    monkeypatch.setattr(pipeline, "_has_speech", fake_has_speech)
+    monkeypatch.setattr(pipeline, "transcribe", fake_transcribe)
+    monkeypatch.setattr(capture_module, "detect_active_loopback", lambda: None)
+    monkeypatch.setattr(capture_module, "list_loopback_devices", lambda: [])
+
+    args = SimpleNamespace(
+        device=None, mic=True, loopback=True, mic_device=None, model_dir=None,
+        buffer_duration=5.0, overlap_duration=2.0, session_id="test",
+    )
+    shutdown_event = threading.Event()
+    threading.Timer(0.25, shutdown_event.set).start()
+    try:
+        pipeline.run_pipeline(args, shutdown_event=shutdown_event, model=object())
+    finally:
+        bus.unsubscribe(event_types.PARTIAL_TRANSCRIPT, on_partial)
+
+    system_events = [e for e in events if e.get("source") == "system"]
+    assert len(system_events) >= 2, (
+        "system chain stopped producing transcripts almost immediately -- "
+        "the mic chain's buffer-thread crash likely killed the whole session"
+    )
+
+
 def test_vad_energy_threshold_setting_actually_reaches_has_speech(monkeypatch, tmp_path):
     """Runtime-correctness check, not just a getter/setter test: proves
     changing the vad_energy_threshold setting changes what run_pipeline's

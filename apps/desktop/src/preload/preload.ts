@@ -16,6 +16,10 @@ const IPC_PICK_FOLDER = "app:pickFolder";
 const IPC_OPEN_FOLDER = "app:openFolder";
 const IPC_REVEAL_IN_FOLDER = "app:revealInFolder";
 const IPC_GET_PATHS = "app:getPaths";
+const IPC_LLM_HAS_KEY = "app:llmHasKey";
+const IPC_LLM_SET_KEY = "app:llmSetKey";
+const IPC_LLM_CLEAR_KEY = "app:llmClearKey";
+const IPC_LLM_ENCRYPTION_AVAILABLE = "app:llmEncryptionAvailable";
 const IPC_BACKUPS_LIST = "app:backups:list";
 const IPC_SHOW_MAIN_WINDOW = "app:showMainWindow";
 const IPC_UPDATER_GET_PIN = "updater:getPin";
@@ -44,6 +48,15 @@ export interface TalkitdownBridge {
    * by the main process -- used by Settings' Storage section so the
    * "Open" buttons jump to where the engine actually wrote things. */
   getPaths: () => Promise<StoragePaths>;
+  /** True when this OS supports safeStorage (DPAPI/Keychain). */
+  llmEncryptionAvailable: () => Promise<boolean>;
+  /** True if an encrypted LLM API key is currently saved. */
+  llmHasKey: () => Promise<boolean>;
+  /** Encrypts the plaintext with safeStorage and persists it. Empty string
+   * clears the key. */
+  llmSetKey: (plaintext: string) => Promise<void>;
+  /** Forgets the saved key (the file is deleted, not just zeroed). */
+  llmClearKey: () => Promise<void>;
   /** List available user-data backups newest-first. */
   listBackups: () => Promise<BackupSummary[]>;
   /** Bring the main window to front -- the overlay's own "back to the app"
@@ -82,6 +95,10 @@ const bridge: TalkitdownBridge = {
   openFolder: (folderPath) => ipcRenderer.invoke(IPC_OPEN_FOLDER, folderPath),
   revealInFolder: (filePath) => ipcRenderer.invoke(IPC_REVEAL_IN_FOLDER, filePath),
   getPaths: () => ipcRenderer.invoke(IPC_GET_PATHS),
+  llmEncryptionAvailable: () => ipcRenderer.invoke(IPC_LLM_ENCRYPTION_AVAILABLE),
+  llmHasKey: () => ipcRenderer.invoke(IPC_LLM_HAS_KEY),
+  llmSetKey: (plaintext) => ipcRenderer.invoke(IPC_LLM_SET_KEY, plaintext),
+  llmClearKey: () => ipcRenderer.invoke(IPC_LLM_CLEAR_KEY),
   listBackups: () => ipcRenderer.invoke(IPC_BACKUPS_LIST),
   showMainWindow: () => ipcRenderer.invoke(IPC_SHOW_MAIN_WINDOW),
   getUpdaterPin: () => ipcRenderer.invoke(IPC_UPDATER_GET_PIN),

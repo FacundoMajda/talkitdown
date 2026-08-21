@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -23,9 +24,16 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Artifact, ArtifactHeader, ArtifactTitle, ArtifactContent, ArtifactDefaultActions } from "@/components/ui/artifact";
+import { Message, MessageContent, MessageResponse } from "@/components/ui/ai-elements/message";
+import { InlineCitation, InlineCitationCard, InlineCitationCardTrigger } from "@/components/ui/ai-elements/inline-citation";
+import { OpenInChat } from "@/components/ui/ai-elements/open-in-chat";
+import { Reasoning } from "@/components/ui/ai-elements/reasoning";
+import { Shimmer } from "@/components/ui/ai-elements/shimmer";
+import { Sources, Source } from "@/components/ui/ai-elements/sources";
 import { EditableTitle } from "@/components/EditableTitle";
+import { TranscriptChat } from "@/components/TranscriptChat";
 import { TranscriptPanel, type DisplaySegment } from "@/components/TranscriptPanel";
 import { refreshHistory } from "@/lib/history";
 import { sessionDayGroup, sessionKind, sessionTimeLabel, sessionTitle, transcriptToMarkdown } from "@/lib/sessionDisplay";
@@ -55,9 +63,18 @@ export function SessionViewer() {
   const [summarizing, setSummarizing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [resuming, setResuming] = useState(false);
+  // 0.5.4: view mode — transcript, summary, or chat
+  const [viewMode, setViewMode] = useState<"transcript" | "summary" | "chat">("transcript");
   const engineStatus = useEngineStore((s) => s.status);
   const setMode = useEngineStore((s) => s.setMode);
   const engineIdle = engineStatus === "Idle" || engineStatus === "Error";
+  // 0.5.4: streaming summary state from the engine store
+  const summaryStream = useEngineStore((s) => s.summaryStream);
+  const beginSummaryStream = useEngineStore((s) => s.beginSummaryStream);
+  const appendSummaryDelta = useEngineStore((s) => s.appendSummaryDelta);
+  const finishSummaryStream = useEngineStore((s) => s.finishSummaryStream);
+  // 0.5.4: GPU backend badge
+  const backend = useEngineStore((s) => s.backend);
 
   // B1 fix: a stale response from session A must NOT clobber session B when
   // the user switches fast. The `cancelled` flag closes over the specific
@@ -70,12 +87,16 @@ export function SessionViewer() {
       setLines(null);
       setLoadError(false);
       setSummary(null);
+      // Clear any active streaming summary
+      useEngineStore.setState({ summaryStream: null });
       return;
     }
     let cancelled = false;
     setLines(null);
     setLoadError(false);
     setSummary(null);
+    // Clear any active streaming summary when switching sessions
+    useEngineStore.setState({ summaryStream: null });
     engineService
       .getTranscript(openedSessionId)
       .then((next) => {
@@ -109,7 +130,22 @@ export function SessionViewer() {
         return;
       }
       const transcriptText = lines.map((line) => line.text).join("\n");
-      setSummary(await engineService.summarize(transcriptText));
+
+      // 0.5.4: use streaming if enabled in settings
+      const settings = useEngineStore.getState().settings;
+      if (settings?.llm_stream !== false) {
+        // Streaming mode: kick off the stream and let the UI render
+        // from summaryStream in the store
+        const streamId = `sv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        beginSummaryStream(streamId, "clean");
+        void engineService.summarizeStream(streamId, transcriptText, "clean");
+        // The stream completes via SUMMARIZE_STREAM events; we'll show
+        // the live text from summaryStream. Clear the batch summary.
+        setSummary(null);
+      } else {
+        // Batch mode: wait for the full response
+        setSummary(await engineService.summarize(transcriptText));
+      }
     } catch (err) {
       log.error("summarize failed", err);
       toast.error("Couldn't summarize this transcript");
@@ -214,6 +250,11 @@ export function SessionViewer() {
     ? [{ text: summary, start: 0 }]
     : (lines ?? []).map((line) => ({ text: line.text, start: line.start_sec, source: line.source }));
 
+  // 0.5.4: streaming summary is active when summaryStream exists and is not done
+  const isStreaming = summaryStream !== null && summaryStream.error !== "cancelled";
+  // Show the summary view when either batch summary or streaming summary is active
+  const showSummaryView = summary || isStreaming;
+
   // SRT needs real per-segment start timestamps -- a loaded session whose lines
   // came back without any (legacy rows, or a dictation session) can't be turned
   // into subtitles. Disabling here is a courtesy; the engine still validates.
@@ -242,9 +283,16 @@ export function SessionViewer() {
             </div>
           </DialogTitle>
           {session && (
-            <p className="text-xs text-muted-foreground">
-              {sessionDayGroup(session)} · {sessionTimeLabel(session)}
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-muted-foreground">
+                {sessionDayGroup(session)} · {sessionTimeLabel(session)}
+              </p>
+              {backend.kind !== "cpu" && (
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                  {backend.kind.toUpperCase()}{backend.rtFactor ? ` · ${backend.rtFactor.toFixed(1)}×` : ""}
+                </Badge>
+              )}
+            </div>
           )}
         </DialogHeader>
         <div className="flex items-center justify-end gap-1">
@@ -273,13 +321,44 @@ export function SessionViewer() {
          * again without closing and reopening. Now the Summarize button
          * becomes a "Show original" toggle when a summary is active. */}
         <Button
-          variant="ghost"
+          variant={viewMode === "summary" ? "secondary" : "ghost"}
           size="sm"
-          onClick={() => (summary ? setSummary(null) : void summarizeOpened())}
+          onClick={() => {
+            if (viewMode === "summary") {
+              // Go back to transcript
+              setViewMode("transcript");
+              setSummary(null);
+              useEngineStore.setState({ summaryStream: null });
+            } else {
+              setViewMode("summary");
+              void summarizeOpened();
+            }
+          }}
           disabled={!lines || summarizing}
         >
-          {summarizing ? "Summarizing" : summary ? "Show original" : "Summarize"}
+          {summarizing ? (
+            <Shimmer className="text-xs">Summarizing...</Shimmer>
+          ) : viewMode === "summary" ? (
+            "Show original"
+          ) : (
+            "Summarize"
+          )}
         </Button>
+        <Button
+          variant={viewMode === "chat" ? "secondary" : "ghost"}
+          size="sm"
+          onClick={() => setViewMode(viewMode === "chat" ? "transcript" : "chat")}
+          disabled={!lines}
+        >
+          Chat
+        </Button>
+        {lines && lines.length > 0 && (
+          <OpenInChat
+            query={`Summarize this transcript:\n\n${lines.map((l) => l.text).join("\n")}`}
+            label="Open in chat"
+            className="h-7 text-xs"
+          />
+        )}
         <DropdownMenu>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -323,7 +402,7 @@ export function SessionViewer() {
           </DropdownMenuContent>
         </DropdownMenu>
         </div>
-        <div className="h-[60vh] min-h-0">
+        <div className="h-[60vh] min-h-0 overflow-y-auto">
           {loadError ? (
             <div className="flex h-full flex-col items-center justify-center gap-3">
               <p className="text-sm text-muted-foreground">Couldn't load this transcript.</p>
@@ -332,11 +411,99 @@ export function SessionViewer() {
               </Button>
             </div>
           ) : lines === null ? (
+            // Shimmer loading while transcript loads
             <div className="flex flex-col gap-3 px-2 pt-2">
-              <Skeleton className="h-5 w-full" />
-              <Skeleton className="h-5 w-11/12" />
-              <Skeleton className="h-5 w-4/5" />
+              <Shimmer className="h-5 w-full">Loading transcript...</Shimmer>
+              <Shimmer className="h-5 w-11/12" duration={2.5} />
+              <Shimmer className="h-5 w-4/5" duration={3} />
             </div>
+          ) : isStreaming ? (
+            // 0.5.4: streaming summary as an Artifact with AI Elements
+            <div className="px-2 pt-2">
+              <Artifact>
+                <ArtifactHeader>
+                  <ArtifactTitle>AI Summary</ArtifactTitle>
+                  <ArtifactDefaultActions
+                    onCopy={() => {
+                      void navigator.clipboard.writeText(summaryStream.text);
+                      toast.success("Summary copied");
+                    }}
+                  />
+                </ArtifactHeader>
+                <ArtifactContent>
+                  <Message from="assistant">
+                    <MessageContent>
+                      {summaryStream.text.length === 0 ? (
+                        <Shimmer className="h-16 w-full">Generating summary...</Shimmer>
+                      ) : (
+                        <>
+                          {/* Show reasoning if the model exposed it */}
+                          {summaryStream.json && typeof summaryStream.json === "object" && "reasoning" in summaryStream.json && (summaryStream.json as Record<string, unknown>).reasoning && (
+                            <Reasoning duration={2}>
+                              {String((summaryStream.json as Record<string, unknown>).reasoning)}
+                            </Reasoning>
+                          )}
+                          <MessageResponse>{summaryStream.text}</MessageResponse>
+                          {/* Show citations/sources from the structured JSON */}
+                          {summaryStream.json && typeof summaryStream.json === "object" && "citations" in summaryStream.json && Array.isArray((summaryStream.json as Record<string, unknown>).citations) && (() => {
+                            const citations = (summaryStream.json as Record<string, unknown>).citations as Array<{text: string; start_sec?: number | null; end_sec?: number | null}>;
+                            return citations.length > 0 ? (
+                              <>
+                                <div className="flex flex-wrap gap-1 mt-2">
+                                  {citations.map((c, i) => (
+                                    <InlineCitation key={i}>
+                                      <InlineCitationCard>
+                                        <InlineCitationCardTrigger
+                                          sources={[c.text]}
+                                          label={`[${i + 1}]`}
+                                        />
+                                      </InlineCitationCard>
+                                    </InlineCitation>
+                                  ))}
+                                </div>
+                                <Sources sources={citations.map((c, i) => ({
+                                  href: `#cite-${i}`,
+                                  title: c.text,
+                                }))} />
+                              </>
+                            ) : null;
+                          })()}
+                        </>
+                      )}
+                    </MessageContent>
+                  </Message>
+                </ArtifactContent>
+              </Artifact>
+            </div>
+          ) : summary ? (
+            // Batch summary (non-streaming mode) as Artifact
+            <div className="px-2 pt-2">
+              <Artifact>
+                <ArtifactHeader>
+                  <ArtifactTitle>AI Summary</ArtifactTitle>
+                  <ArtifactDefaultActions
+                    onCopy={() => {
+                      void navigator.clipboard.writeText(summary);
+                      toast.success("Summary copied");
+                    }}
+                  />
+                </ArtifactHeader>
+                <ArtifactContent>
+                  <Message from="assistant">
+                    <MessageContent>
+                      <MessageResponse>{summary}</MessageResponse>
+                    </MessageContent>
+                  </Message>
+                </ArtifactContent>
+              </Artifact>
+            </div>
+          ) : viewMode === "chat" ? (
+            // Chat with transcript
+            <TranscriptChat
+              transcript={lines.map((l) => l.text).join("\n")}
+              sessionId={openedSessionId}
+              className="h-full"
+            />
           ) : (
             <TranscriptPanel segments={segments} />
           )}

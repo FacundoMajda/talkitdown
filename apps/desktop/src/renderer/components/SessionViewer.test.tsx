@@ -18,6 +18,10 @@ vi.mock("@/services/engine", () => ({
   exportSessionSrt: vi.fn(),
   checkLlmProvider: vi.fn(),
   summarize: vi.fn(),
+  summarizeStructured: vi.fn(),
+  summarizeStream: vi.fn(),
+  cancelSummarize: vi.fn(),
+  listTemplates: vi.fn(),
   startDictation: vi.fn(),
   startTranscription: vi.fn(),
   stopDictation: vi.fn(),
@@ -162,13 +166,29 @@ describe("SessionViewer -- the single read-only transcript dialog", () => {
     useEngineStore.setState({ history: [fakeSession("transcribe_1", "X")] });
     vi.mocked(engineService.getTranscript).mockResolvedValueOnce([fakeLine(0, "raw line")]);
     vi.mocked(engineService.checkLlmProvider).mockResolvedValue({ available: true, provider: "ollama" });
-    vi.mocked(engineService.summarize).mockResolvedValueOnce("the summary text");
+    // In streaming mode, summarizeStream is called and text arrives via events.
+    // For this test, simulate the streaming completing immediately.
+    vi.mocked(engineService.summarizeStream).mockResolvedValue({ stream_id: "test", started: true, template_id: "clean" });
+    // Set up the store to simulate a completed stream
     openSessionInViewer("transcribe_1");
 
     renderViewer();
     await screen.findByText("raw line");
 
     fireEvent.click(screen.getByRole("button", { name: /summarize/i }));
+
+    // Simulate the stream completing by updating the store
+    useEngineStore.setState({
+      summaryStream: {
+        streamId: "test",
+        templateId: "clean",
+        text: "the summary text",
+        json: null,
+        format: null,
+        error: null,
+      },
+    });
+
     await waitFor(() => expect(screen.getByText("the summary text")).toBeTruthy());
     expect(screen.queryByText("raw line")).toBeNull();
 

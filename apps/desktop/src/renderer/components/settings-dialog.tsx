@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Copy, ExternalLink, Folder, HardDrive, Info, Keyboard, Mic, Settings as SettingsIcon, Sparkles } from "lucide-react";
+import { BookOpen, Copy, ExternalLink, Eye, EyeOff, Folder, HardDrive, Info, Keyboard, Lock, Mic, Plug, Settings as SettingsIcon, Sparkles, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -20,11 +20,15 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AITemplatesPanel } from "@/components/AITemplatesPanel";
+import { Shimmer } from "@/components/ui/ai-elements/shimmer";
 import { DeviceSelector } from "@/components/DeviceSelector";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { HotkeyRecorder } from "@/components/HotkeyRecorder";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ModelSelector } from "@/components/ModelSelector";
 import {
   Select,
   SelectContent,
@@ -48,7 +52,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { LLM_PROVIDERS, PRIVACY_BADGES, PRIVACY_NOTES, providerCategory } from "@/lib/llmProviders";
+import { LLM_PROVIDERS, PRIVACY_BADGES, PRIVACY_NOTES, defaultBaseUrl, providerCategory } from "@/lib/llmProviders";
+import { cn } from "@/lib/utils";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { createLogger } from "../../shared/logger";
@@ -59,7 +64,7 @@ const log = createLogger("SettingsDialog");
 const CATEGORIES = [
   { name: "General", icon: SettingsIcon, description: "App-wide preferences." },
   { name: "Recording", icon: Mic, description: "Input device and how dictation starts and stops." },
-  { name: "AI Summaries", icon: Sparkles, description: "Turn a transcript into notes and action items." },
+  { name: "AI", icon: Sparkles, description: "Provider, model, templates, and summary behavior." },
   { name: "Obsidian", icon: BookOpen, description: "Copy exported sessions into a vault." },
   { name: "Storage", icon: HardDrive, description: "Where talkitdown keeps your transcripts, models, and logs." },
 ] as const;
@@ -115,6 +120,53 @@ function FieldHint({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Provider logo from models.dev. */
+function ProviderLogo({ provider, className }: { provider: string; className?: string }) {
+  return (
+    <img
+      src={`https://models.dev/logos/${provider}.svg`}
+      alt=""
+      className={cn("dark:invert", className)}
+      onError={(e) => {
+        (e.target as HTMLImageElement).style.display = "none";
+      }}
+    />
+  );
+}
+
+/** Consistent setting row: label + description on the left, control on the right. */
+function SettingRow({
+  label,
+  description,
+  hint,
+  children,
+}: {
+  label: string;
+  description?: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-4 px-4 py-3">
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5">
+          <Label className="text-sm font-normal">{label}</Label>
+          {hint && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="h-3 w-3 text-muted-foreground/50 cursor-help" />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-xs">{hint}</TooltipContent>
+            </Tooltip>
+          )}
+        </div>
+        {description && <p className="text-xs text-muted-foreground/60 mt-0.5">{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 /** Eyebrow-style section heading, consistent across every category panel. */
 function SectionHeading({
   icon: Icon,
@@ -139,6 +191,61 @@ function SectionHeading({
   );
 }
 
+/** Test connection button — checks if the configured provider is reachable. */
+function TestConnectionButton() {
+  const [status, setStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [message, setMessage] = useState("");
+
+  const testConnection = async () => {
+    setStatus("loading");
+    setMessage("");
+    try {
+      const result = await engineService.checkLlmProvider();
+      if (result.reachable) {
+        setStatus("ok");
+        setMessage(`✓ Reachable${result.status_code ? ` (HTTP ${result.status_code})` : ""}`);
+      } else {
+        setStatus("error");
+        setMessage(`✗ ${result.hint ?? "Unreachable"}`);
+      }
+    } catch (err: unknown) {
+      setStatus("error");
+      setMessage(`✗ ${err instanceof Error ? err.message : "Unknown error"}`);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        onClick={testConnection}
+        disabled={status === "loading"}
+      >
+        {status === "loading" ? (
+          <Shimmer className="text-xs">Testing connection...</Shimmer>
+        ) : (
+          "Test connection"
+        )}
+      </Button>
+      {message && (
+        <p
+          className={`text-xs ${
+            status === "ok"
+              ? "text-green-600 dark:text-green-400"
+              : status === "error"
+                ? "text-destructive"
+                : "text-muted-foreground"
+          }`}
+        >
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The only way Settings ever appears -- a sidebar nav item opens this
  * Dialog over the current screen; there is no standalone Settings page.
  * A left rail of categories (shadcn's own "sidebar-13" pattern) replaces
@@ -153,6 +260,10 @@ export function SettingsDialog() {
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null);
   const [confirmThirdParty, setConfirmThirdParty] = useState(false);
   const [paths, setPaths] = useState<StoragePaths | null>(null);
+  const [showApiKey, setShowApiKey] = useState(false);
+  // 0.5.4: track whether an encrypted key exists in safeStorage
+  const [hasKey, setHasKey] = useState(false);
+  const [encryptionAvailable, setEncryptionAvailable] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -164,6 +275,9 @@ export function SettingsDialog() {
     void engineService.getPaths().then(setPaths).catch((err: unknown) => {
       log.error("getPaths failed", err);
     });
+    // Check if an encrypted key exists and if encryption is available
+    void engineService.llmHasKey().then(setHasKey);
+    void engineService.llmEncryptionAvailable().then(setEncryptionAvailable);
   }, [open, setSettings]);
 
   async function handleLaunchAtLoginChange(enabled: boolean) {
@@ -237,6 +351,13 @@ export function SettingsDialog() {
     if (!form) return;
     setSaving(true);
     try {
+      // Save the API key to safeStorage separately (not in settings.json)
+      const keyValue = form.llm_api_key?.trim();
+      if (keyValue) {
+        await window.talkitdown.llmSetKey(keyValue);
+        setHasKey(true);
+      }
+
       // transcribe_device_index/mic_device_index are persisted immediately
       // by DeviceSelector's own onChange (same "optimistic, not a form
       // field" pattern as launchAtLogin above) -- omitted here so a stale
@@ -245,6 +366,8 @@ export function SettingsDialog() {
       const formToSave: Partial<EngineSettings> = { ...form };
       delete formToSave.transcribe_device_index;
       delete formToSave.mic_device_index;
+      // Strip the key from settings.json -- it's stored in safeStorage
+      formToSave.llm_api_key = "";
       const updated = await engineService.setSettings(formToSave);
       setSettings(updated);
       setOpen(false);
@@ -544,121 +667,218 @@ export function SettingsDialog() {
                     </div>
                   )}
 
-                  {category === "AI Summaries" && (
-                    <div className="flex flex-col gap-4">
+                  {category === "AI" && (
+                    <div className="flex flex-col gap-6">
                       <SectionHeading
                         icon={Sparkles}
-                        title="AI Summaries"
-                        description="Dictation and transcription are always 100% local -- this is the only feature that can send text anywhere else, and only if you pick a third-party provider below."
-                        badge={
-                          <Badge variant={PRIVACY_BADGES[providerCategory(form.llm_provider)].variant}>
-                            {PRIVACY_BADGES[providerCategory(form.llm_provider)].label}
-                          </Badge>
-                        }
+                        title="AI"
+                        description="How talkitdown generates summaries, titles, and chats with your transcripts."
                       />
-                      <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="llm_provider">Provider</Label>
-                        <Select
-                          value={form.llm_provider}
-                          onValueChange={(value) => setForm({ ...form, llm_provider: value })}
+
+                      {/* ── Provider card ── */}
+                      <Card>
+                        <CardContent className="pt-6">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="flex items-center gap-2">
+                              <ProviderLogo provider={form.llm_provider === "openai_compat" ? "openai" : form.llm_provider} className="size-5" />
+                              <span className="text-sm font-medium">
+                                {LLM_PROVIDERS.find((p) => p.value === form.llm_provider)?.label ?? form.llm_provider}
+                              </span>
+                            </div>
+                            <Badge
+                              variant={PRIVACY_BADGES[providerCategory(form.llm_provider)].variant}
+                              className="text-[10px]"
+                            >
+                              {PRIVACY_BADGES[providerCategory(form.llm_provider)].label}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground mb-5">
+                            {PRIVACY_NOTES[providerCategory(form.llm_provider)]}
+                          </p>
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="flex flex-col gap-1.5">
+                              <Label htmlFor="llm_provider">Provider</Label>
+                              <Select
+                                value={form.llm_provider}
+                                onValueChange={(value) => {
+                                  const url = defaultBaseUrl(value);
+                                  setForm({ ...form, llm_provider: value, llm_base_url: url });
+                                }}
+                              >
+                                <SelectTrigger id="llm_provider" className="w-full">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectGroup>
+                                    <SelectLabel>Local</SelectLabel>
+                                    {LLM_PROVIDERS.filter((p) => p.category === "local").map((p) => (
+                                      <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                  <SelectGroup>
+                                    <SelectLabel>Self-hosted</SelectLabel>
+                                    {LLM_PROVIDERS.filter((p) => p.category === "custom").map((p) => (
+                                      <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                  <SelectGroup>
+                                    <SelectLabel>Third-party</SelectLabel>
+                                    {LLM_PROVIDERS.filter((p) => p.category === "third-party").map((p) => (
+                                      <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                                    ))}
+                                  </SelectGroup>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                              <Label htmlFor="llm_model">Model</Label>
+                              <ModelSelector
+                                provider={form.llm_provider}
+                                value={form.llm_model}
+                                onChange={(value) => setForm({ ...form, llm_model: value })}
+                              />
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      {/* ── Connection — single surface, mixed rows ── */}
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center gap-1.5 px-1">
+                          <Plug className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Connection</span>
+                        </div>
+                        <div className="rounded-lg border divide-y divide-border/60">
+                        <SettingRow
+                          label="Base URL"
+                          description={defaultBaseUrl(form.llm_provider) || "Custom endpoint"}
+                          hint="Auto-filled per provider. Change only for proxies."
                         >
-                          <SelectTrigger id="llm_provider" className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectGroup>
-                              <SelectLabel>Local</SelectLabel>
-                              {LLM_PROVIDERS.filter((p) => p.category === "local").map((p) => (
-                                <SelectItem key={p.value} value={p.value}>
-                                  {p.label}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                            <SelectGroup>
-                              <SelectLabel>Self-hosted</SelectLabel>
-                              {LLM_PROVIDERS.filter((p) => p.category === "custom").map((p) => (
-                                <SelectItem key={p.value} value={p.value}>
-                                  {p.label}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                            <SelectGroup>
-                              <SelectLabel>Third-party (data leaves your device)</SelectLabel>
-                              {LLM_PROVIDERS.filter((p) => p.category === "third-party").map((p) => (
-                                <SelectItem key={p.value} value={p.value}>
-                                  {p.label}
-                                </SelectItem>
-                              ))}
-                            </SelectGroup>
-                          </SelectContent>
-                        </Select>
-                        <p className="text-xs text-muted-foreground/70">
-                          {PRIVACY_NOTES[providerCategory(form.llm_provider)]}
+                          <Input
+                            id="llm_base_url"
+                            placeholder={defaultBaseUrl(form.llm_provider) || "https://..."}
+                            value={form.llm_base_url}
+                            onChange={(e) => setForm({ ...form, llm_base_url: e.target.value })}
+                            className="max-w-xs"
+                          />
+                        </SettingRow>
+                        <SettingRow
+                          label="API key"
+                          description={hasKey ? "Encrypted in OS keychain" : "Not saved"}
+                        >
+                          <div className="flex items-center gap-1.5 max-w-xs w-full">
+                            {hasKey && !form.llm_api_key && (
+                              <Badge variant="secondary" className="text-[9px] px-1.5 py-0 gap-1 shrink-0">
+                                <Lock className="h-2.5 w-2.5" />
+                                Saved
+                              </Badge>
+                            )}
+                            <div className="relative flex-1">
+                              <Input
+                                id="llm_api_key"
+                                type={showApiKey ? "text" : "password"}
+                                placeholder={hasKey ? "Saved" : "sk-..."}
+                                value={form.llm_api_key}
+                                onChange={(e) => setForm({ ...form, llm_api_key: e.target.value })}
+                                className="pr-9"
+                              />
+                              <button
+                                type="button"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                onClick={() => setShowApiKey(!showApiKey)}
+                              >
+                                {showApiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                              </button>
+                            </div>
+                            {hasKey && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                className="text-destructive shrink-0"
+                                onClick={async () => {
+                                  await window.talkitdown.llmClearKey();
+                                  setHasKey(false);
+                                  setForm({ ...form, llm_api_key: "" });
+                                  toast.success("API key cleared");
+                                }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </SettingRow>
+                        <SettingRow label="Timeout" description="Seconds to wait for LLM response">
+                          <Input
+                            id="llm_timeout"
+                            type="number"
+                            value={form.llm_timeout}
+                            onChange={(e) => setForm({ ...form, llm_timeout: Number(e.target.value) })}
+                            className="w-20"
+                          />
+                        </SettingRow>
+                        <div className="px-4 py-3">
+                          <TestConnectionButton />
+                        </div>
+                        </div>
+                      </div>
+                      {!encryptionAvailable && (
+                        <p className="text-xs text-destructive -mt-4 px-1">
+                          This Windows version doesn't support secure key storage. Use Ollama instead.
                         </p>
+                      )}
+
+                      {/* ── Behavior ── */}
+                      <div className="flex flex-col gap-2">
+                        <div className="flex items-center gap-1.5 px-1">
+                          <Zap className="h-3.5 w-3.5 text-muted-foreground" />
+                          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Behavior</span>
+                        </div>
+                        <div className="rounded-lg border divide-y divide-border/60">
+                        <SettingRow label="Suggest titles with AI" description="Auto-title recordings after each session">
+                          <Switch
+                            id="llm_suggest_titles"
+                            checked={form.llm_suggest_titles}
+                            onCheckedChange={(checked) => setForm({ ...form, llm_suggest_titles: checked })}
+                          />
+                        </SettingRow>
+                        <SettingRow label="Stream responses" description="Show summaries token-by-token as they generate">
+                          <Switch
+                            id="llm_stream"
+                            checked={form.llm_stream}
+                            onCheckedChange={(checked) => setForm({ ...form, llm_stream: checked })}
+                          />
+                        </SettingRow>
+                        </div>
                       </div>
 
-                      <Separator />
+                      {/* ── Templates ── */}
+                      <div className="flex flex-col gap-3">
+                        <div className="flex items-center justify-between px-1">
+                          <div className="flex items-center gap-1.5">
+                            <BookOpen className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Templates</span>
+                          </div>
+                          <Badge variant="outline" className="text-[9px] px-1.5 py-0 font-normal">
+                            {(form.llm_templates?.length ?? 0) + 4}
+                          </Badge>
+                        </div>
+                        <div className="rounded-lg border px-4 py-3">
+                          {form && (
+                            <AITemplatesPanel
+                              customTemplates={form.llm_templates ?? []}
+                              onTemplatesChange={(templates) => setForm({ ...form, llm_templates: templates })}
+                            />
+                          )}
+                        </div>
+                      </div>
 
-                      <Label className="text-xs text-muted-foreground uppercase tracking-wide">
-                        Connection
-                      </Label>
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <Label htmlFor="llm_model">Model</Label>
-                          <FieldHint>
-                            The exact model name the provider expects, e.g. "llama3.2" for Ollama
-                            or "gpt-4o-mini" for OpenAI.
-                          </FieldHint>
-                        </div>
-                        <Input
-                          id="llm_model"
-                          value={form.llm_model}
-                          onChange={(e) => setForm({ ...form, llm_model: e.target.value })}
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <Label htmlFor="llm_base_url">Base URL</Label>
-                          <FieldHint>
-                            Leave blank to use the selected provider's default endpoint. Set this
-                            to point at a self-hosted or local server instead.
-                          </FieldHint>
-                        </div>
-                        <Input
-                          id="llm_base_url"
-                          placeholder="http://localhost:11434"
-                          value={form.llm_base_url}
-                          onChange={(e) => setForm({ ...form, llm_base_url: e.target.value })}
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <Label htmlFor="llm_api_key">API key</Label>
-                          <FieldHint>Only needed for providers that require authentication.</FieldHint>
-                        </div>
-                        <Input
-                          id="llm_api_key"
-                          type="password"
-                          placeholder="Only needed for hosted providers"
-                          value={form.llm_api_key}
-                          onChange={(e) => setForm({ ...form, llm_api_key: e.target.value })}
-                        />
-                      </div>
-                      <div className="flex flex-col gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <Label htmlFor="llm_timeout">Timeout (seconds)</Label>
-                          <FieldHint>
-                            How long to wait for a response before giving up and returning the
-                            transcript unchanged.
-                          </FieldHint>
-                        </div>
-                        <Input
-                          id="llm_timeout"
-                          type="number"
-                          value={form.llm_timeout}
-                          onChange={(e) => setForm({ ...form, llm_timeout: Number(e.target.value) })}
-                        />
-                      </div>
+                      {/* ── Privacy note ── */}
+                      <p className="text-[11px] text-muted-foreground/60 px-1 leading-relaxed">
+                        {hasKey
+                          ? "API key encrypted in your OS keychain. Dictation and transcription are always local-only — only summaries reach your provider."
+                          : "Dictation and transcription never leave your device. Ollama runs locally without a key."}
+                      </p>
                     </div>
                   )}
 

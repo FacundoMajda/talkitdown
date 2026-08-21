@@ -17,6 +17,15 @@ function fakeActions(): EngineEventActions & { calls: string[] } {
     setModelDownloading: (downloading) => calls.push(`setModelDownloading(${downloading})`),
     setSettings: (settings) => calls.push(`setSettings(${JSON.stringify(settings)})`),
     setMode: (mode) => calls.push(`setMode(${mode})`),
+    beginSummaryStream: (streamId, templateId) =>
+      calls.push(`beginSummaryStream(${streamId}, ${templateId})`),
+    appendSummaryDelta: (streamId, delta) =>
+      calls.push(`appendSummaryDelta(${streamId}, ${delta})`),
+    finishSummaryStream: (streamId, payload) =>
+      calls.push(`finishSummaryStream(${streamId}, ${JSON.stringify(payload)})`),
+    applyTitleUpdate: (sessionId, title) =>
+      calls.push(`applyTitleUpdate(${sessionId}, ${title})`),
+    setBackend: (b) => calls.push(`setBackend(${JSON.stringify(b)})`),
     refreshHistory: () => {
       calls.push("refreshHistory()");
       return Promise.resolve();
@@ -183,6 +192,92 @@ describe("applyEngineEvent -- the real event-to-UI-state derivation logic", () =
     );
     expect(actions.calls).toEqual([`setSettings(${JSON.stringify(settings)})`, "setMode(dictate)"]);
   });
+
+  it("TitleUpdated calls applyTitleUpdate with session id and title", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      { event: ENGINE_EVENTS.TITLE_UPDATED, data: { session_id: "sess_1", title: "My Meeting" } },
+      actions,
+    );
+    expect(actions.calls).toEqual(["applyTitleUpdate(sess_1, My Meeting)"]);
+  });
+
+  it("TitleUpdated ignores events without session_id", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      { event: ENGINE_EVENTS.TITLE_UPDATED, data: { title: "No Session" } },
+      actions,
+    );
+    expect(actions.calls).toEqual([]);
+  });
+
+  it("BackendReported calls setBackend with backend kind and rt_factor", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      { event: ENGINE_EVENTS.BACKEND_REPORTED, data: { backend: "dml", rt_factor: 2.3 } },
+      actions,
+    );
+    expect(actions.calls).toEqual(['setBackend({"backend":"dml","rt_factor":2.3})']);
+  });
+
+  it("BackendReported defaults to cpu when backend is unknown", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      { event: ENGINE_EVENTS.BACKEND_REPORTED, data: { backend: "something_else" } },
+      actions,
+    );
+    expect(actions.calls).toEqual(['setBackend({"backend":"something_else","rt_factor":null})']);
+  });
+
+  it("SummarizeStream begins a new stream on first delta", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      {
+        event: ENGINE_EVENTS.SUMMARIZE_STREAM,
+        data: { stream_id: "s1", delta: "Hello", done: false, template_id: "clean" },
+      },
+      actions,
+    );
+    expect(actions.calls).toEqual(["appendSummaryDelta(s1, Hello)"]);
+  });
+
+  it("SummarizeStream finishes with json payload when done=true", () => {
+    const actions = fakeActions();
+    const jsonPayload = { summary: "test", decisions: [], action_items: [] };
+    applyEngineEvent(
+      {
+        event: ENGINE_EVENTS.SUMMARIZE_STREAM,
+        data: { stream_id: "s1", delta: "", done: true, template_id: "meeting", json: jsonPayload, format: "json" },
+      },
+      actions,
+    );
+    expect(actions.calls).toEqual([
+      `finishSummaryStream(s1, ${JSON.stringify({ json: jsonPayload, format: "json", error: null })})`,
+    ]);
+  });
+
+  it("SummarizeStream finishes with error when stream fails", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      {
+        event: ENGINE_EVENTS.SUMMARIZE_STREAM,
+        data: { stream_id: "s1", delta: "", done: true, error: "timeout" },
+      },
+      actions,
+    );
+    expect(actions.calls).toEqual([
+      'finishSummaryStream(s1, {"json":null,"format":null,"error":"timeout"})',
+    ]);
+  });
+
+  it("SummarizeStream ignores events without stream_id", () => {
+    const actions = fakeActions();
+    applyEngineEvent(
+      { event: ENGINE_EVENTS.SUMMARIZE_STREAM, data: { delta: "text", done: false } },
+      actions,
+    );
+    expect(actions.calls).toEqual([]);
+  });
 });
 
 describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
@@ -202,6 +297,9 @@ describe("audioFeedbackEnabled -- reads the real Zustand store", () => {
       llm_base_url: "",
       llm_api_key: "",
       llm_timeout: 15,
+      llm_templates: [],
+      llm_suggest_titles: true,
+      llm_stream: true,
       obsidian_enabled: false,
       obsidian_vault_path: "",
       obsidian_output_folder: "Inbox/talkitdown",

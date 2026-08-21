@@ -27,6 +27,15 @@ export const ENGINE_COMMANDS = {
   EXPORT_SESSION_SRT: "export_session_srt",
   DELETE_SESSION: "delete_session",
   RENAME_SESSION: "rename_session",
+  // 0.5.4: structured summarization, template list, BYOK push, real health probe.
+  SUMMARIZE_STRUCTURED: "summarize_structured",
+  SUMMARIZE_STREAM: "summarize_stream",
+  CANCEL_SUMMARIZE: "cancel_summarize",
+  CHAT_STREAM: "chat_stream",
+  LIST_TEMPLATES: "list_templates",
+  LIST_LLM_MODELS: "list_llm_models",
+  SET_LLM_API_KEY: "set_llm_api_key",
+  CHECK_LLM_HEALTH: "check_llm_health",
 } as const;
 
 export type EngineCommand = (typeof ENGINE_COMMANDS)[keyof typeof ENGINE_COMMANDS];
@@ -42,6 +51,9 @@ export const ENGINE_EVENTS = {
   MODEL_DOWNLOADING: "ModelDownloading",
   MODEL_DOWNLOADED: "ModelDownloaded",
   SETTINGS_CHANGED: "SettingsChanged",
+  TITLE_UPDATED: "TitleUpdated",
+  BACKEND_REPORTED: "BackendReported",
+  SUMMARIZE_STREAM: "SummarizeStream",
 } as const;
 
 export type EngineEventName = (typeof ENGINE_EVENTS)[keyof typeof ENGINE_EVENTS];
@@ -160,6 +172,19 @@ export type ToggleHotkeyCombo = string;
  * itself. Matches engine/settings/config.py's _PUSH_TO_TALK_KEYS exactly. */
 export type PushToTalkKey = "rctrl" | "lctrl" | "ralt" | "lalt" | "rshift" | "lshift" | "capslock";
 
+/** A summarization template — built-in or user-defined. Matches the engine's
+ *  `CustomTemplate` / `BuiltinTemplate` shape. */
+export interface LlmTemplate {
+  id: string;
+  label: string;
+  description?: string;
+  output_format: "markdown" | "json";
+  system_prompt: string;
+  user_instructions?: string;
+  max_output_tokens?: number;
+  built_in?: boolean;
+}
+
 /** `get_settings()`/`set_settings()` shape. */
 export interface EngineSettings {
   llm_provider: string;
@@ -167,6 +192,15 @@ export interface EngineSettings {
   llm_base_url: string;
   llm_api_key: string;
   llm_timeout: number;
+  /** User-defined (or built-in) summarization templates. Each has an id,
+   * label, system_prompt, output_format, etc. Empty = default built-in set. */
+  llm_templates: LlmTemplate[];
+  /** Whether the engine auto-suggests a title after finishing a recording.
+   * Defaults to true; the renderer exposes it as a toggle. */
+  llm_suggest_titles: boolean;
+  /** Whether to stream LLM responses token-by-token (true) or wait for the
+   * full response before showing it (false/batch). Defaults to true. */
+  llm_stream: boolean;
   obsidian_enabled: boolean;
   obsidian_vault_path: string;
   obsidian_output_folder: string;
@@ -236,6 +270,14 @@ export interface TranscriptLine {
 export interface LlmProviderStatus {
   available: boolean;
   provider: string;
+  /** Whether the endpoint accepted a connection (TCP or HTTP). */
+  reachable?: boolean;
+  /** HTTP status code if a probe was attempted. */
+  status_code?: number;
+  /** Human-readable hint (e.g. "API key rejected", "rate limited"). */
+  hint?: string;
+  /** The model that was tested, if any. */
+  model_tested?: string;
 }
 
 /** Filesystem locations the main process knows about — surfaced in Settings'

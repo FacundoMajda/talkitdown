@@ -1,38 +1,154 @@
-"""LLM enhancement providers — OpenAI-compatible endpoint + Ollama native."""
+"""LLM enhancement providers — OpenAI-compatible endpoint + Ollama native.
+
+Streams are exposed via `enhance_stream()` for the AI Elements path. The
+legacy `enhance()` is kept for the non-streaming call (engine_api.summarize
+still uses it; the streaming version is summoned via a new command in
+0.5.4).
+"""
+import json
 import logging
 import os
+import re
 import socket
 from abc import ABC, abstractmethod
+from typing import AsyncIterator, Iterable
 from urllib.parse import urlparse
 
 import httpx
 
 from engine.settings.config import DEFAULT_OLLAMA_MODEL
+from engine.summaries.templates import (
+    BUILTIN_TEMPLATES,
+    CustomTemplate,
+    BuiltinTemplate,
+    build_messages,
+    resolve_template,
+)
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_PROMPT_TEMPLATE = (
-    "Clean up filler words and disfluencies from this meeting transcript. "
-    "Preserve all content and meaning. Do not add, summarize, or invent anything. "
-    "Output the cleaned transcript only."
-)
 
-
-def _build_prompt(transcript: str, notes: str) -> str:
-    parts = [_DEFAULT_PROMPT_TEMPLATE]
-    if transcript.strip():
-        parts.append(f"\n\nTranscript:\n{transcript}")
-    if notes.strip():
-        parts.append(f"\n\nContext notes:\n{notes}")
-    return "\n".join(parts)
+def _safe_parse_json(raw: str) -> dict | None:
+    """Best-effort JSON parse: handles ```json fences, leading prose,
+    trailing commas. Returns None on failure so callers can fall back."""
+    s = (raw or "").strip()
+    if not s:
+        return None
+    # Strip leading ```json / ``` fences.
+    fence = re.match(r"^```(?:json)?\s*", s)
+    if fence:
+        s = s[fence.end():]
+    s = re.sub(r"\s*```\s*$", "", s)
+    # Find the first { and the last } and slice in between.
+    start = s.find("{")
+    end = s.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return None
+    candidate = s[start : end + 1]
+    # Drop trailing commas before } or ] (some models do this).
+    candidate = re.sub(r",\s*([}\]])", r"\1", candidate)
+    try:
+        return json.loads(candidate)
+    except (ValueError, TypeError):
+        return None
 
 
 class LLMProvider(ABC):
     """Abstract interface for LLM transcript enhancement."""
 
     @abstractmethod
-    def enhance(self, transcript: str, notes: str) -> str:
+    def enhance(self, transcript: str, notes: str = "") -> str:
         """Clean and enhance a transcript. Must never raise — falls back to original."""
+
+    def enhance_structured(
+        self,
+        transcript: str,
+        notes: str = "",
+        template_id: str = "clean",
+        custom_template: dict | None = None,
+    ) -> dict:
+        """Like enhance() but returns a structured result compatible with the
+        AI Elements renderer: {"text": str, "json": dict|None, "format": str,
+        "template_id": str}. Falls back to {"text": transcript, "json": None,
+        "format": "markdown", "template_id": template_id} on any failure."""
+        template = resolve_template(template_id, custom_template)
+        messages, max_tokens = build_messages(template, transcript, notes)
+        # OpenAICompatProvider path uses ._chat_raw; Ollama path returns
+        # plain text only. We try raw, then format-aware parse.
+        raw = self._chat_raw(messages, max_tokens=max_tokens, temperature=0.1)
+        if template.output_format == "json":
+            parsed = _safe_parse_json(raw)
+            if parsed is None:
+                # Fallback: treat as markdown.
+                return {
+                    "text": raw if raw else transcript,
+                    "json": None,
+                    "format": "markdown",
+                    "template_id": template.id,
+                }
+            return {
+                "text": raw,
+                "json": parsed,
+                "format": "json",
+                "template_id": template.id,
+            }
+        return {
+            "text": raw if raw else transcript,
+            "json": None,
+            "format": "markdown",
+            "template_id": template.id,
+        }
+
+    def enhance_stream(
+        self,
+        transcript: str,
+        notes: str = "",
+        template_id: str = "clean",
+        custom_template: dict | None = None,
+    ) -> AsyncIterator[str]:
+        """Async generator yielding text chunks. Falls back to a single
+        chunk with the full enhance() result if the provider doesn't stream.
+
+        Each yield is a string (a piece of the response). For JSON
+        templates the caller is responsible for assembling + parsing the
+        final string -- chunks are just deltas."""
+        # Default: no-op fallback that yields the full text in one chunk.
+        structured = self.enhance_structured(transcript, notes, template_id, custom_template)
+        yield structured["text"]
+
+    def _chat_raw(
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int = 2000,
+        temperature: float = 0.1,
+    ) -> str:
+        """Internal: send a chat completion request, return the content
+        string. Subclasses override with their own transport. Must never
+        raise -- returns "" on failure so the caller can fallback."""
+        try:
+            return self._chat_raw_unsafe(messages, max_tokens=max_tokens, temperature=temperature)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("LLM chat failed: %s", e)
+            return ""
+
+    def _chat_raw_unsafe(
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float,
+    ) -> str:
+        raise NotImplementedError
+
+    def _chat_stream_unsafe(
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float,
+    ) -> Iterable[str]:
+        raise NotImplementedError
 
     def close(self) -> None:
         """Release HTTP resources. Override if needed."""
@@ -87,43 +203,142 @@ class OpenAICompatProvider(LLMProvider):
         self.api_key = api_key
         self._client = httpx.Client(timeout=timeout)
 
-    def enhance(self, transcript: str, notes: str) -> str:
-        prompt = _build_prompt(transcript, notes)
+    def _build_headers(self) -> dict:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
 
+    def enhance(self, transcript: str, notes: str = "") -> str:
+        # Legacy "clean" path: keep the original prompt so existing callers
+        # (engine_api.summarize without template_id) behave unchanged.
+        if not transcript.strip():
+            return transcript
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a helpful assistant that cleans up meeting "
+                    "transcripts. Remove filler words and disfluencies "
+                    "while preserving all content and meaning."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Clean up filler words and disfluencies from this meeting transcript. "
+                    f"Preserve all content and meaning. Do not add, summarize, or invent anything. "
+                    f"Output the cleaned transcript only.\n\nTranscript:\n{transcript}"
+                    + (f"\n\nContext notes:\n{notes}" if notes.strip() else "")
+                ),
+            },
+        ]
+        raw = self._chat_raw_unsafe(messages, max_tokens=2000, temperature=0.1)
+        return raw or transcript
+
+    def _chat_raw_unsafe(
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float,
+    ) -> str:
         response = _post_with_retry(
             self._client,
             f"{self.base_url}/chat/completions",
             json={
                 "model": self.model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are a helpful assistant that cleans up meeting "
-                            "transcripts. Remove filler words and disfluencies "
-                            "while preserving all content and meaning."
-                        ),
-                    },
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": 0.1,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
             },
-            headers=headers,
+            headers=self._build_headers(),
         )
         if response is None:
-            return transcript
-
+            return ""
         try:
             data = response.json()
-            result = data["choices"][0]["message"]["content"].strip()
+            return (data["choices"][0]["message"]["content"] or "").strip()
         except (KeyError, IndexError, ValueError) as e:
             logger.error("Unexpected LLM response format: %s", e)
-            return transcript
+            return ""
 
-        return result if result else transcript
+    def _chat_stream_unsafe(
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float,
+    ) -> Iterable[str]:
+        """SSE stream of text deltas via httpx. Yields plain string chunks
+        (no SSE envelope -- the caller re-wraps if needed)."""
+        with self._client.stream(
+            "POST",
+            f"{self.base_url}/chat/completions",
+            json={
+                "model": self.model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "stream": True,
+            },
+            headers=self._build_headers(),
+        ) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line:
+                    continue
+                if line.startswith("data:"):
+                    payload = line[5:].strip()
+                    if payload == "[DONE]":
+                        break
+                    try:
+                        obj = json.loads(payload)
+                        delta = obj["choices"][0]["delta"].get("content") or ""
+                        if delta:
+                            yield delta
+                    except (KeyError, IndexError, ValueError):
+                        continue
+
+    async def enhance_stream_async(
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float = 0.1,
+    ) -> AsyncIterator[str]:
+        """Async streaming variant for the AI Elements pipeline. Uses
+        httpx.AsyncClient + SSE parsing. Cancels cleanly on break."""
+        import httpx as _httpx
+
+        async with _httpx.AsyncClient(timeout=self._client.timeout.connect) as client:
+            async with client.stream(
+                "POST",
+                f"{self.base_url}/chat/completions",
+                json={
+                    "model": self.model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "stream": True,
+                },
+                headers=self._build_headers(),
+            ) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line:
+                        continue
+                    if line.startswith("data:"):
+                        payload = line[5:].strip()
+                        if payload == "[DONE]":
+                            break
+                        try:
+                            obj = json.loads(payload)
+                            delta = obj["choices"][0]["delta"].get("content") or ""
+                            if delta:
+                                yield delta
+                        except (KeyError, IndexError, ValueError):
+                            continue
 
     def close(self) -> None:
         self._client.close()
@@ -143,8 +358,20 @@ class OllamaProvider(LLMProvider):
         self.base_url = raw
         self._client = httpx.Client(timeout=timeout)
 
-    def enhance(self, transcript: str, notes: str) -> str:
-        prompt = _build_prompt(transcript, notes)
+    def _chat_raw_unsafe(
+        self,
+        messages: list[dict],
+        *,
+        max_tokens: int,
+        temperature: float,
+    ) -> str:
+        # Flatten messages into a single prompt for Ollama.
+        prompt_parts = []
+        for m in messages:
+            role = m.get("role", "user")
+            content = m.get("content", "")
+            prompt_parts.append(f"{role}: {content}")
+        prompt = "\n\n".join(prompt_parts)
         response = _post_with_retry(
             self._client,
             f"{self.base_url}/api/generate",
@@ -152,20 +379,42 @@ class OllamaProvider(LLMProvider):
                 "model": self.model,
                 "prompt": prompt,
                 "stream": False,
-                "options": {"temperature": 0.1},
+                "options": {"temperature": temperature, "num_predict": max_tokens},
             },
         )
         if response is None:
-            return transcript
-
+            return ""
         try:
             data = response.json()
-            result = data.get("response", "").strip()
+            return (data.get("response") or "").strip()
         except ValueError as e:
             logger.error("Unexpected Ollama response format: %s", e)
-            return transcript
+            return ""
 
-        return result if result else transcript
+    def enhance(self, transcript: str, notes: str = "") -> str:
+        if not transcript.strip():
+            return transcript
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "You are a helpful assistant that cleans up meeting "
+                    "transcripts. Remove filler words and disfluencies "
+                    "while preserving all content and meaning."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Clean up filler words and disfluencies from this meeting transcript. "
+                    f"Preserve all content and meaning. Do not add, summarize, or invent anything. "
+                    f"Output the cleaned transcript only.\n\nTranscript:\n{transcript}"
+                    + (f"\n\nContext notes:\n{notes}" if notes.strip() else "")
+                ),
+            },
+        ]
+        raw = self._chat_raw_unsafe(messages, max_tokens=2000, temperature=0.1)
+        return raw or transcript
 
     def close(self) -> None:
         self._client.close()
@@ -173,14 +422,25 @@ class OllamaProvider(LLMProvider):
 
 # Factory
 
+# Canonical list. The renderer mirrors this in apps/desktop/src/renderer/lib/llmProviders.ts;
+# keep both in sync when adding/removing providers. The "openai_compat" alias is
+# preserved for the legacy base_url-override flow.
 _KNOWN_BASE_URLS = {
     "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com/v1",
     "groq": "https://api.groq.com/openai/v1",
-    "together": "https://api.together.xyz/v1",
+    "minimax": "https://api.minimax.io/v1",
     "openrouter": "https://openrouter.ai/api/v1",
     "deepseek": "https://api.deepseek.com/v1",
+    "together": "https://api.together.xyz/v1",
+    "mistral": "https://api.mistral.ai/v1",
+    "google": "https://generativelanguage.googleapis.com/v1beta",
+    "cohere": "https://api.cohere.com/v1",
+    "xai": "https://api.x.ai/v1",
+    "commandcode": "https://api.commandcode.ai/provider/v1",
+    "ollama": "",  # resolved by OllamaProvider from OLLAMA_HOST / default
     "anyscale": "https://api.endpoints.anyscale.com/v1",
-    "minimax": "https://api.minimax.io/v1",
+    "openai_compat": "",  # user-supplied base_url required
 }
 
 
@@ -214,6 +474,73 @@ def check_provider_reachable(timeout: float = 1.5) -> dict:
         return {"available": False, "provider": name}
 
 
+def check_provider_health(timeout: float = 6.0) -> dict:
+    """Real health probe: a minimal chat completion request. Distinguishes:
+    - reachable + key ok (200)
+    - reachable + key invalid (401)
+    - reachable + endpoint wrong (404)
+    - rate limited (429)
+    - server error (5xx)
+    - unreachable (timeout / connect error)
+    """
+    from engine.settings.config import get_settings
+
+    settings = get_settings()
+    name = (settings["llm_provider"] or "ollama").lower()
+    if name == "ollama":
+        # Ollama uses its own probe path.
+        tcp = check_provider_reachable(timeout=1.5)
+        if not tcp.get("available"):
+            return {"available": False, "provider": "ollama", "status_code": None, "hint": "Ollama is not running"}
+        return {"available": True, "provider": "ollama", "status_code": 200, "hint": "Ollama is running"}
+
+    base_url = settings["llm_base_url"] or _KNOWN_BASE_URLS.get(name)
+    if not base_url:
+        return {
+            "available": False,
+            "provider": name,
+            "status_code": None,
+            "hint": "No base URL configured for this provider",
+        }
+    model = settings.get("llm_model", "")
+    api_key = settings.get("llm_api_key", "") or os.environ.get("OPENAI_API_KEY", "")
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            resp = client.post(
+                f"{base_url.rstrip('/')}/chat/completions",
+                json={
+                    "model": model or "test",
+                    "messages": [{"role": "user", "content": "hi"}],
+                    "max_tokens": 1,
+                },
+                headers=headers,
+            )
+        sc = resp.status_code
+        if 200 <= sc < 300:
+            return {"available": True, "provider": name, "status_code": sc, "hint": "OK"}
+        if sc == 401:
+            return {"available": False, "provider": name, "status_code": sc, "hint": "API key rejected"}
+        if sc == 403:
+            return {"available": False, "provider": name, "status_code": sc, "hint": "Key lacks permission"}
+        if sc == 404:
+            return {"available": False, "provider": name, "status_code": sc, "hint": "Endpoint not found (check base URL)"}
+        if sc == 429:
+            return {"available": True, "provider": name, "status_code": sc, "hint": "Rate limited (provider is up)"}
+        if sc >= 500:
+            return {"available": False, "provider": name, "status_code": sc, "hint": f"Provider error {sc}"}
+        return {"available": False, "provider": name, "status_code": sc, "hint": f"HTTP {sc}"}
+    except httpx.TimeoutException:
+        return {"available": False, "provider": name, "status_code": None, "hint": "Timeout"}
+    except httpx.ConnectError as e:
+        return {"available": False, "provider": name, "status_code": None, "hint": f"Connect error: {e}"}
+    except Exception as e:  # noqa: BLE001
+        return {"available": False, "provider": name, "status_code": None, "hint": f"Error: {e}"}
+
+
 def get_provider() -> LLMProvider:
     """Build an LLM provider from resolved settings (engine.settings.config.get_settings)."""
     from engine.settings.config import get_settings
@@ -245,7 +572,7 @@ def get_provider() -> LLMProvider:
     # OPENAI_API_KEY is a third-party convention, not a talkitdown setting —
     # stays a direct env fallback rather than going through settings.json.
     api_key = settings["llm_api_key"] or os.environ.get("OPENAI_API_KEY", "")
-    if name != "openai_compat" and not api_key and name != "ollama":
+    if name not in ("openai_compat",) and not api_key and name != "ollama":
         logger.warning("No API key set for provider '%s'; requests may be rejected.", name)
 
     return OpenAICompatProvider(model=model, base_url=base_url, api_key=api_key, timeout=timeout)

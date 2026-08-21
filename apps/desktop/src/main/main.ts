@@ -69,7 +69,15 @@ app.on("ready", () => {
   mainWindow = createMainWindow();
   overlayWindow = createOverlayWindow(); // hidden by default; shown whenever the main window isn't
   tray = createTray(mainWindow, overlayWindow);
-  registerIpcHandlers(engine, mainWindow, (message) => dictationPause.onCommand(message));
+  registerIpcHandlers(
+    engine,
+    mainWindow,
+    (message) => dictationPause.onCommand(message),
+    // 0.5.4: when the renderer changes the saved LLM key, push it into
+    // the running engine so the next summarize() uses it without waiting
+    // for a respawn.
+    () => engine.pushLlmKey(),
+  );
   engine.start();
 
   if (bootState.previousSessionCrashed && mainWindow) {

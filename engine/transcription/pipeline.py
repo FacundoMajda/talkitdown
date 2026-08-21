@@ -178,13 +178,19 @@ def run_pipeline(args, shutdown_event=None, model=None):
     # this is only needed once both sources are actually active.
     shared_pa = pyaudio.PyAudio() if len(chains) > 1 else None
 
+    # A mic hiccup during Transcribe+Mic shouldn't kill the system-audio
+    # side; a source running alone (pure Dictate, or pure Transcribe) has
+    # nothing to fall back to, so its own failure is fatal. Applies to
+    # every stage of a chain (capture, buffer, inference), not just capture --
+    # an uncaught exception in any of them must not take down a healthy
+    # sibling chain.
+    def _is_fatal(chain: _SourceChain) -> bool:
+        return not (chain.source == "microphone" and len(chains) > 1)
+
     def _make_capture_thread(chain: _SourceChain) -> threading.Thread:
         is_mic = chain.source == "microphone"
         dev = mic_device_id if is_mic else device_id
-        # A mic hiccup during Transcribe+Mic shouldn't kill the system-audio
-        # side; a source running alone (pure Dictate, or pure Transcribe)
-        # has nothing to fall back to, so its own capture failing is fatal.
-        fatal = not (is_mic and len(chains) > 1)
+        fatal = _is_fatal(chain)
 
         def _run():
             try:
@@ -200,6 +206,8 @@ def run_pipeline(args, shutdown_event=None, model=None):
         return threading.Thread(target=_run, daemon=True)
 
     def _make_buffer_thread(chain: _SourceChain) -> threading.Thread:
+        fatal = _is_fatal(chain)
+
         def _run():
             try:
                 while not shutdown_event.is_set():
@@ -217,11 +225,14 @@ def run_pipeline(args, shutdown_event=None, model=None):
                             logger.warning("Inference queue full — skipping one window (source=%s)", chain.source)
             except Exception:
                 logger.exception("ERROR_BUFFER source=%s session_id=%s", chain.source, session_id)
-                shutdown_event.set()
+                if fatal:
+                    shutdown_event.set()
 
         return threading.Thread(target=_run, daemon=True)
 
     def _make_inference_thread(chain: _SourceChain) -> threading.Thread:
+        fatal = _is_fatal(chain)
+
         def _run():
             try:
                 while not shutdown_event.is_set():
@@ -232,7 +243,8 @@ def run_pipeline(args, shutdown_event=None, model=None):
                     _infer_and_publish(chain, window, model, session_id, language)
             except Exception:
                 logger.exception("ERROR_INFERENCE_THREAD source=%s session_id=%s", chain.source, session_id)
-                shutdown_event.set()
+                if fatal:
+                    shutdown_event.set()
 
         return threading.Thread(target=_run, daemon=True)
 

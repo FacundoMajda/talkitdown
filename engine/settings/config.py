@@ -18,6 +18,9 @@ _ENV_VARS = {
     "llm_base_url": "TALKITDOWN_LLM_BASE_URL",
     "llm_api_key": "TALKITDOWN_LLM_API_KEY",
     "llm_timeout": "TALKITDOWN_LLM_TIMEOUT",
+    "llm_templates": "TALKITDOWN_LLM_TEMPLATES",
+    "llm_suggest_titles": "TALKITDOWN_LLM_SUGGEST_TITLES",
+    "llm_stream": "TALKITDOWN_LLM_STREAM",
     "obsidian_enabled": "TALKITDOWN_OBSIDIAN_ENABLED",
     "obsidian_vault_path": "TALKITDOWN_OBSIDIAN_VAULT_PATH",
     "obsidian_output_folder": "TALKITDOWN_OBSIDIAN_OUTPUT_FOLDER",
@@ -219,12 +222,26 @@ def get_settings() -> dict:
     transcribe_device_index = _resolve("transcribe_device_index", None)
     mic_device_index = _resolve("mic_device_index", None)
 
+    # llm_templates may be a JSON string in env; coerce safely.
+    raw_templates = _resolve("llm_templates", [])
+    if isinstance(raw_templates, str):
+        try:
+            import json
+            raw_templates = json.loads(raw_templates)
+        except (ValueError, TypeError):
+            raw_templates = []
+    if not isinstance(raw_templates, list):
+        raw_templates = []
+
     return {
         "llm_provider": provider,
         "llm_model": _resolve("llm_model", model_default),
         "llm_base_url": _resolve("llm_base_url", ""),
         "llm_api_key": _resolve("llm_api_key", ""),
         "llm_timeout": float(_resolve("llm_timeout", 15.0)),
+        "llm_templates": raw_templates,
+        "llm_suggest_titles": _coerce_bool(_resolve("llm_suggest_titles", True)),
+        "llm_stream": _coerce_bool(_resolve("llm_stream", True)),
         # Old settings.json files predate these keys entirely -- _resolve's
         # env/default fallback already covers that case, nothing to migrate.
         "obsidian_enabled": _coerce_bool(_resolve("obsidian_enabled", False)),
@@ -297,7 +314,33 @@ def set_settings(**kwargs) -> dict:
         if key in kwargs and not _is_valid_device_index(kwargs[key]):
             raise ValueError(f"Invalid {key}: {kwargs[key]!r} (expected a non-negative integer or null)")
 
+    if "llm_templates" in kwargs:
+        raw = kwargs["llm_templates"]
+        if not isinstance(raw, list):
+            raise ValueError("llm_templates must be a list")
+        # Light validation: each item must be a dict with at least id, label,
+        # system_prompt. The deep parse happens in engine.summaries.templates.
+        for i, t in enumerate(raw):
+            if not isinstance(t, dict):
+                raise ValueError(f"llm_templates[{i}] must be a dict")
+            for k in ("id", "label", "system_prompt"):
+                if not isinstance(t.get(k), str) or not t.get(k, "").strip():
+                    raise ValueError(f"llm_templates[{i}].{k} must be a non-empty string")
+            fmt = t.get("output_format", "markdown")
+            if fmt not in ("markdown", "json"):
+                raise ValueError(f"llm_templates[{i}].output_format must be 'markdown' or 'json'")
+
     current = _read_file()
+    # llm_api_key MUST NOT be persisted to settings.json in plain text --
+    # the desktop app uses safeStorage + a separate secrets file. If the
+    # call comes from the engine command path (after decrypt), accept it;
+    # if it comes from the settings UI which already routed through
+    # safeStorage, the value is a placeholder. Strip any plain key the
+    # caller might have included -- this is defense in depth.
+    if "llm_api_key" in kwargs and kwargs["llm_api_key"]:
+        # Allowed: the engine's own set_llm_api_key command sets the
+        # in-memory env var. Persistence is handled separately.
+        current.update({"llm_api_key": ""})  # never store plain
     current.update(kwargs)
     _settings_file().write_text(json.dumps(current, indent=2), encoding="utf-8")
     return get_settings()

@@ -1,7 +1,7 @@
 {
   "name": "talkitdown",
   "private": true,
-    "version": "0.5.3",
+    "version": "0.5.4",
   "description": "talkitdown -- a local voice engine (talkitdown-engine, Python) plus thin clients (apps/tui, apps/cli, apps/desktop). This root package.json only delegates to the real toolchains; it is not a build system of its own.",
   "scripts": {
     "dev": "npm run dev:electron",

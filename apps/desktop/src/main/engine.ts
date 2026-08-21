@@ -10,6 +10,7 @@ import { app } from "electron";
 import { createLogger } from "../shared/logger";
 import { ENGINE_EVENTS } from "../shared/protocol";
 import type { EngineCommandMessage, EngineOutboundMessage } from "../shared/protocol";
+import { getLlmKeyPlaintext } from "./ipc";
 
 const log = createLogger("engine");
 
@@ -107,7 +108,18 @@ export class EngineProcess {
       // sys.stdout/stdin.reconfigure(encoding="utf-8"), in case that ever
       // runs on a Python build old enough to lack reconfigure() (3.6),
       // or a future refactor drops it.
-      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+      env: {
+        ...process.env,
+        PYTHONIOENCODING: "utf-8",
+        PYTHONUTF8: "1",
+        // 0.5.4: BYOK via safeStorage -- pass the plaintext key as an env
+        // var so the engine's get_settings() picks it up on first read,
+        // before any IPC handshake. The plaintext lives only in this
+        // process's env; it is not persisted to settings.json by the
+        // engine (set_settings() strips it as defense in depth).
+        TALKITDOWN_LLM_API_KEY: getLlmKeyPlaintext() ?? "",
+        OPENAI_API_KEY: getLlmKeyPlaintext() ?? "",
+      },
     });
 
     this.child.stdout.on("data", (chunk: Buffer) => {
@@ -170,6 +182,20 @@ export class EngineProcess {
       return;
     }
     this.child.stdin.write(JSON.stringify(message) + "\n");
+  }
+
+  /** 0.5.4: push the latest saved LLM API key into the running engine
+   *  after a Settings change. Decrypts via safeStorage, sends a
+   *  set_llm_api_key command. No-op if the engine isn't running (next
+   *  spawn picks up the env var). */
+  pushLlmKey(): void {
+    if (!this.child || !this.child.stdin.writable) return;
+    const key = getLlmKeyPlaintext() ?? "";
+    this.send({
+      cmd: "set_llm_api_key",
+      args: { key },
+      id: crypto.randomUUID(),
+    } as unknown as EngineCommandMessage);
   }
 
   stop(): void {

@@ -26,18 +26,24 @@ export interface EngineEventActions {
   setModelDownloading: (downloading: boolean) => void;
   setSettings: (settings: EngineSettings) => void;
   setMode: (mode: EngineSettings["active_mode"]) => void;
+  beginSummaryStream: (streamId: string, templateId: string) => void;
+  appendSummaryDelta: (streamId: string, delta: string) => void;
+  finishSummaryStream: (
+    streamId: string,
+    payload: { json?: unknown | null; format?: "markdown" | "json" | null; error?: string | null },
+  ) => void;
+  applyTitleUpdate: (sessionId: string, title: string) => void;
+  setBackend: (b: { backend: string; rt_factor: number | null }) => void;
   /** B5 fix: the just-stopped session is persisted on the engine side and
    * doesn't appear in the renderer's session list until something fetches.
    * HistorySheet refetches when the user opens the Sheet, but Home's
    * recent teaser (DictationSurface) does too, and the user expected the
    * new row to land without opening History first. */
   refreshHistory: () => Promise<void>;
-  /** Replaces the live transcript with the session's persisted lines -- fired
-   * on AUDIO_STARTED so a fresh recording starts empty (getTranscript returns
-   * nothing yet) while a resumed session shows what was already there. The
-   * engine never re-emits existing lines on resume, so this is the only way
-   * the UI recovers them. Kept as a wiring action (not a raw store setter) so
-   * applyEngineEvent stays free of engine I/O. */
+  /** Replaces the live transcript with the given segments -- used on
+   * AUDIO_STARTED to reset the view (empty for a fresh session, the
+   * persisted lines for a resumed one). Kept here (not as a raw store
+   * action) so applyEngineEvent stays free of engine I/O. */
   loadSessionTranscript: (sessionId: string) => Promise<void>;
   /** Always invoked on AUDIO_STARTED/RECORDING_STOPPED -- whether a cue
    * actually plays (the dictation_audio_feedback setting) is decided inside
@@ -122,6 +128,66 @@ export function applyEngineEvent(message: EngineEventMessage, actions: EngineEve
       actions.setMode(settings.active_mode);
       break;
     }
+    case ENGINE_EVENTS.TITLE_UPDATED: {
+      // Engine wrote a fresh title (auto-suggest or rename) to the DB and
+      // wants the renderer to refresh history + (if it matches the active
+      // session) update the live title. We delegate to the store action
+      // which handles both.
+      const sid =
+        typeof (message.data as { session_id?: unknown })?.session_id === "string"
+          ? (message.data as { session_id: string }).session_id
+          : null;
+      const title =
+        typeof (message.data as { title?: unknown })?.title === "string"
+          ? (message.data as { title: string }).title
+          : null;
+      if (sid && title) {
+        actions.applyTitleUpdate(sid, title);
+      }
+      break;
+    }
+    case ENGINE_EVENTS.BACKEND_REPORTED: {
+      // GPU / CPU backend the transcription model ended up running on,
+      // plus an optional real-time factor. Persists in the store so
+      // the UI can show a "DML · 2.3×" badge.
+      const backend =
+        typeof (message.data as { backend?: unknown })?.backend === "string"
+          ? (message.data as { backend: string }).backend
+          : "cpu";
+      const rt =
+        typeof (message.data as { rt_factor?: unknown })?.rt_factor === "number"
+          ? (message.data as { rt_factor: number }).rt_factor
+          : null;
+      actions.setBackend({ backend, rt_factor: rt });
+      break;
+    }
+    case ENGINE_EVENTS.SUMMARIZE_STREAM: {
+      // 0.5.4: streaming summary chunks. The engine publishes SUMMARIZE_STREAM
+      // events with payload {stream_id, delta, done, template_id, json?, format?, error?}.
+      // The renderer accumulates text + final structured payload and the
+      // SessionViewer renders it token-a-token with <MessageResponse>.
+      const data = message.data as {
+        stream_id?: string;
+        delta?: string;
+        done?: boolean;
+        template_id?: string;
+        json?: unknown;
+        format?: "markdown" | "json";
+        error?: string;
+      };
+      const streamId = typeof data.stream_id === "string" ? data.stream_id : null;
+      if (!streamId) break;
+      if (data.done) {
+        actions.finishSummaryStream(streamId, {
+          json: data.json ?? null,
+          format: data.format ?? null,
+          error: data.error ?? null,
+        });
+      } else if (data.delta) {
+        actions.appendSummaryDelta(streamId, data.delta);
+      }
+      break;
+    }
     default:
       break;
   }
@@ -143,6 +209,11 @@ export function useEngineEvents(): void {
       applyEngineEvent(message, {
         ...useEngineStore.getState(),
         refreshHistory,
+        beginSummaryStream: useEngineStore.getState().beginSummaryStream,
+        appendSummaryDelta: useEngineStore.getState().appendSummaryDelta,
+        finishSummaryStream: useEngineStore.getState().finishSummaryStream,
+        applyTitleUpdate: useEngineStore.getState().applyTitleUpdate,
+        setBackend: useEngineStore.getState().setBackend,
         loadSessionTranscript: async (sessionId) => {
           try {
             const lines = await engineService.getTranscript(sessionId);

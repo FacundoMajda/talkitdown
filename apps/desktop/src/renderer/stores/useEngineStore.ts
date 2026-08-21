@@ -57,6 +57,22 @@ interface EngineState {
    * ~670MB model fetch, which otherwise looks like a frozen "Starting..."
    * with no explanation. */
   modelDownloading: boolean;
+  /** Active streaming summary state. Null when no stream is in flight. */
+  summaryStream:
+    | {
+        streamId: string;
+        templateId: string;
+        /** The accumulated text as it grows. */
+        text: string;
+        /** Structured payload (json/format) once the stream finishes. */
+        json: unknown | null;
+        format: "markdown" | "json" | null;
+        /** Error message if the stream failed. */
+        error: string | null;
+      }
+    | null;
+  /** GPU/CPU backend the engine is running on. */
+  backend: { kind: "dml" | "cuda" | "cpu"; rtFactor: number | null };
 
   setStatus: (status: EngineStatus) => void;
   setMode: (mode: DictationMode) => void;
@@ -80,6 +96,20 @@ interface EngineState {
   setError: (message: string, sessionId?: string | null) => void;
   clearError: () => void;
   setModelDownloading: (downloading: boolean) => void;
+  /** Begin a streaming summary. Called right when the renderer kicks off
+   * summarize_stream; replaces any in-flight stream. */
+  beginSummaryStream: (streamId: string, templateId: string) => void;
+  /** Append a delta to the active stream (no-op if id doesn't match). */
+  appendSummaryDelta: (streamId: string, delta: string) => void;
+  /** Mark the active stream as done. Stores json/format if provided. */
+  finishSummaryStream: (
+    streamId: string,
+    payload: { json?: unknown | null; format?: "markdown" | "json" | null; error?: string | null },
+  ) => void;
+  /** Apply a TITLE_UPDATED event: refresh history + update live title. */
+  applyTitleUpdate: (sessionId: string, title: string) => void;
+  /** Persist the GPU/CPU backend reported by the engine. */
+  setBackend: (b: { backend: string; rt_factor: number | null }) => void;
 }
 
 export const useEngineStore = create<EngineState>((set) => ({
@@ -101,6 +131,8 @@ export const useEngineStore = create<EngineState>((set) => ({
   errorMessage: null,
   errorSessionId: null,
   modelDownloading: false,
+  summaryStream: null,
+  backend: { kind: "cpu", rtFactor: null },
 
   setStatus: (status) => set({ status }),
   setMode: (mode) => set({ mode }),
@@ -122,4 +154,60 @@ export const useEngineStore = create<EngineState>((set) => ({
   setError: (message, sessionId = null) => set({ status: "Error", errorMessage: message, errorSessionId: sessionId }),
   clearError: () => set({ errorMessage: null, errorSessionId: null }),
   setModelDownloading: (downloading) => set({ modelDownloading: downloading }),
+  beginSummaryStream: (streamId, templateId) =>
+    set({
+      summaryStream: {
+        streamId,
+        templateId,
+        text: "",
+        json: null,
+        format: null,
+        error: null,
+      },
+    }),
+  appendSummaryDelta: (streamId, delta) =>
+    set((state) =>
+      state.summaryStream && state.summaryStream.streamId === streamId
+        ? { summaryStream: { ...state.summaryStream, text: state.summaryStream.text + delta } }
+        : state,
+    ),
+  finishSummaryStream: (streamId, payload) =>
+    set((state) =>
+      state.summaryStream && state.summaryStream.streamId === streamId
+        ? {
+            summaryStream: {
+              ...state.summaryStream,
+              json: payload.json ?? null,
+              format: payload.format ?? null,
+              error: payload.error ?? null,
+            },
+          }
+        : state,
+    ),
+  applyTitleUpdate: (sessionId, title) => {
+    set((state) => {
+      const next = {
+        currentSessionId: state.currentSessionId,
+        currentSessionTitle: state.currentSessionTitle,
+        history: state.history.map((s) =>
+          s.row.id === sessionId ? { ...s, row: { ...s.row, title, is_auto_title: true } } : s,
+        ),
+      };
+      // If the live session just got its auto title, update both the
+      // store state and a fresh fetch (the title might be the only thing
+      // that changed, and the live `currentSessionTitle` is what the
+      // header reads from).
+      if (state.currentSessionId === sessionId) {
+        next.currentSessionTitle = title;
+      }
+      return next;
+    });
+  },
+  setBackend: (b) =>
+    set({
+      backend: {
+        kind: b.backend === "dml" || b.backend === "cuda" ? b.backend : "cpu",
+        rtFactor: b.rt_factor,
+      },
+    }),
 }));

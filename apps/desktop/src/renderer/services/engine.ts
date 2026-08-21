@@ -102,6 +102,89 @@ export function summarize(transcript: string, notes = ""): Promise<string> {
   return call(ENGINE_COMMANDS.SUMMARIZE, { transcript, notes });
 }
 
+/** 0.5.4: structured summary (template-aware). Returns the final structured
+ *  payload when the engine has finished processing. For streaming UX use
+ *  summarizeStream() instead. */
+export function summarizeStructured(
+  transcript: string,
+  templateId: string,
+  customTemplate: unknown | null = null,
+  notes = "",
+): Promise<{ text: string; json: unknown | null; format: "markdown" | "json" | null; template_id: string }> {
+  return call(ENGINE_COMMANDS.SUMMARIZE_STRUCTURED, {
+    transcript,
+    notes,
+    template_id: templateId,
+    custom_template: customTemplate,
+  });
+}
+
+/** 0.5.4: stream a summary. Returns immediately with the stream id; the
+ *  real text arrives via SUMMARIZE_STREAM events consumed by
+ *  useEngineEvents. The renderer pairs this call with subscribing to
+ *  `summaryStream` in the engine store. */
+export function summarizeStream(
+  streamId: string,
+  transcript: string,
+  templateId: string,
+  customTemplate: unknown | null = null,
+  notes = "",
+): Promise<{ stream_id: string; started: boolean; template_id: string }> {
+  return call(ENGINE_COMMANDS.SUMMARIZE_STREAM, {
+    stream_id: streamId,
+    transcript,
+    notes,
+    template_id: templateId,
+    custom_template: customTemplate,
+  });
+}
+
+/** 0.5.4: list the 4 built-in templates. Custom templates are returned
+ *  separately via getSettings(). */
+export function listTemplates(): Promise<
+  Array<{
+    id: string;
+    label: string;
+    description: string;
+    output_format: "markdown" | "json";
+    system_prompt: string;
+    user_instructions: string;
+    max_output_tokens: number;
+    built_in: boolean;
+  }>
+> {
+  return call(ENGINE_COMMANDS.LIST_TEMPLATES);
+}
+
+/** 0.5.4: cancel an in-flight streaming summary. Returns immediately;
+ *  the stream will publish a final "done" event with error="cancelled". */
+export function cancelSummarize(streamId: string): Promise<{ cancelled: boolean; stream_id?: string; reason?: string }> {
+  return call(ENGINE_COMMANDS.CANCEL_SUMMARIZE, { stream_id: streamId });
+}
+
+/** 0.5.4: fetch available LLM models from the configured provider's
+ *  /models endpoint (OpenAI-compatible). Returns {id, name}[].
+ *  Falls back to [] if the provider doesn't support it. */
+export function listLlmModels(): Promise<Array<{ id: string; name: string }>> {
+  return call(ENGINE_COMMANDS.LIST_LLM_MODELS);
+}
+
+/** 0.5.4: chat about a transcript. Returns immediately; the answer streams
+ *  via SUMMARIZE_STREAM events (same as summarizeStream). */
+export function chatStream(
+  streamId: string,
+  transcript: string,
+  question: string,
+  history?: Array<{ role: string; content: string }>,
+): Promise<{ stream_id: string; started: boolean }> {
+  return call(ENGINE_COMMANDS.CHAT_STREAM, {
+    stream_id: streamId,
+    transcript,
+    question,
+    history: history ?? [],
+  });
+}
+
 export function checkLlmProvider(): Promise<LlmProviderStatus> {
   return call(ENGINE_COMMANDS.CHECK_LLM_PROVIDER);
 }
@@ -148,4 +231,25 @@ export function openFolder(folderPath: string): Promise<string> {
  * user can land on the just-written file with one click. */
 export function revealInFolder(filePath: string): Promise<string> {
   return window.talkitdown.revealInFolder(filePath);
+}
+
+/** True when this OS supports safeStorage (DPAPI/Keychain). */
+export function llmEncryptionAvailable(): Promise<boolean> {
+  return window.talkitdown.llmEncryptionAvailable();
+}
+
+/** True if an encrypted LLM API key is currently saved. */
+export function llmHasKey(): Promise<boolean> {
+  return window.talkitdown.llmHasKey();
+}
+
+/** Encrypts the plaintext API key with safeStorage and persists it. Pass
+ * an empty string to clear. Throws if safeStorage is unavailable. */
+export function llmSetKey(plaintext: string): Promise<void> {
+  return window.talkitdown.llmSetKey(plaintext);
+}
+
+/** Forgets the saved LLM API key. */
+export function llmClearKey(): Promise<void> {
+  return window.talkitdown.llmClearKey();
 }
