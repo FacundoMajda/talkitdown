@@ -24,3 +24,7 @@ node_modules/
 # machine/arch-specific, rebuilt from engine/ source on demand, never
 # committed. This is what forge.config.ts's extraResource ships.
 apps/desktop/resources/talkitdown-engine/
+
+# PyInstaller build/dist output (~100MB+, machine-specific)
+build/
+dist/
