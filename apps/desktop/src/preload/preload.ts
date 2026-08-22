@@ -92,6 +92,8 @@ export interface TalkitdownBridge {
     streamId: string;
     transcript: string;
     messages: Array<{ id: string; role: string; parts: unknown[] }>;
+    trigger?: "submit-message" | "regenerate-message";
+    messageId?: string;
   }) => Promise<{ ok?: boolean; error?: string }>;
   /** Stream a template-aware summary. Returns immediately;
    *  chunks arrive via onAiStream(). */

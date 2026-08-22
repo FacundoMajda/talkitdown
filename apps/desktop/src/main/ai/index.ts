@@ -118,6 +118,8 @@ export function registerAiHandlers(getWindow: () => BrowserWindow | null): void 
         streamId: string;
         transcript: string;
         messages: UIMessage[];
+        trigger?: "submit-message" | "regenerate-message";
+        messageId?: string;
       },
     ) => {
       const win = getWindow();
