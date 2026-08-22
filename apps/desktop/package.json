@@ -53,6 +53,7 @@
     "vitest": "^4.1.10"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.35",
     "@ai-sdk/react": "^4.0.72",
     "@ai-sdk/ui-utils": "^1.2.11",
     "@radix-ui/react-use-controllable-state": "^1.2.6",

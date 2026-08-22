@@ -4,6 +4,7 @@ import started from "electron-squirrel-startup";
 import { createDictationPauseController } from "./dictationPause";
 import { EngineProcess } from "./engine";
 import { forwardEngineMessage, registerIpcHandlers } from "./ipc";
+import { registerAiHandlers } from "./ai";
 import { createOverlayWindow } from "./overlay";
 import { clearSentinel } from "./safeUpdate";
 import {
@@ -78,6 +79,10 @@ app.on("ready", () => {
     // for a respawn.
     () => engine.pushLlmKey(),
   );
+  // Vercel AI SDK: LLM operations run in the Electron main process,
+  // not in the Python engine. Provides streaming chat, summarize, and
+  // health checks via IPC.
+  registerAiHandlers(() => mainWindow);
   engine.start();
 
   if (bootState.previousSessionCrashed && mainWindow) {

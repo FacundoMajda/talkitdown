@@ -229,7 +229,7 @@ function writeLlmKeyCiphertext(ciphertext: string | null): void {
 /** Decrypt and return the plaintext LLM key, or null if not set. Used by
  *  the engine bridge right before a summarize call. */
 export function getLlmKeyPlaintext(): string | null {
-  if (!safeStorage.isEncryptionAvailable()) return null;
+  if (!safeStorage?.isEncryptionAvailable()) return null;
   const ct = readLlmKeyCiphertext();
   if (!ct) return null;
   try {

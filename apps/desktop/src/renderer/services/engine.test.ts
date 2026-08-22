@@ -43,6 +43,15 @@ class FakeBridge implements TalkitdownBridge {
   setUpdaterPin = (): Promise<never> => Promise.resolve({} as never);
   clearUpdaterPin = (): Promise<never> => Promise.resolve({} as never);
   onUpdaterEvent = (): (() => void) => () => {};
+  // Vercel AI SDK — no-op stubs for tests
+  aiCheckHealth = (): Promise<{ available: boolean; status_code: number | null; hint: string }> =>
+    Promise.resolve({ available: false, status_code: null, hint: "stub" });
+  aiListModels = (): Promise<Array<{ id: string; name: string }>> => Promise.resolve([]);
+  aiChat = (): Promise<{ ok?: boolean; error?: string }> => Promise.resolve({ ok: true });
+  aiSummarize = (): Promise<{ ok?: boolean; error?: string }> => Promise.resolve({ ok: true });
+  aiCancel = (): Promise<{ cancelled: boolean }> => Promise.resolve({ cancelled: false });
+  aiListTemplates = (): Promise<unknown[]> => Promise.resolve([]);
+  onAiStream = (): (() => void) => () => {};
 }
 
 let bridge: FakeBridge;

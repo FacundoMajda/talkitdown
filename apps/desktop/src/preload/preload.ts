@@ -26,6 +26,15 @@ const IPC_UPDATER_GET_PIN = "updater:getPin";
 const IPC_UPDATER_SET_PIN = "updater:setPin";
 const IPC_UPDATER_CLEAR_PIN = "updater:clearPin";
 
+// Vercel AI SDK — LLM operations via IPC
+const IPC_AI_CHECK_HEALTH = "ai:checkHealth";
+const IPC_AI_LIST_MODELS = "ai:listModels";
+const IPC_AI_CHAT = "ai:chat";
+const IPC_AI_SUMMARIZE = "ai:summarize";
+const IPC_AI_CANCEL = "ai:cancel";
+const IPC_AI_LIST_TEMPLATES = "ai:listTemplates";
+const IPC_AI_STREAM = "ai:stream";
+
 export interface TalkitdownBridge {
   /** Send one command line to the engine's stdin. Fire-and-forget unless `id` is set. */
   send: (message: EngineCommandMessage) => void;
@@ -71,7 +80,53 @@ export interface TalkitdownBridge {
   /** Subscribe to updater lifecycle events from the main process.
    * Returns an unsubscribe function. */
   onUpdaterEvent: (callback: (event: UpdaterEvent) => void) => () => void;
+
+  // Vercel AI SDK — LLM operations
+  /** Check if the configured LLM provider is reachable. */
+  aiCheckHealth: () => Promise<{ available: boolean; status_code: number | null; hint: string }>;
+  /** List available models from the provider's /models endpoint. */
+  aiListModels: () => Promise<Array<{ id: string; name: string }>>;
+  /** Stream a chat response about a transcript. Returns immediately;
+   *  chunks arrive via onAiStream(). */
+  aiChat: (args: {
+    streamId: string;
+    transcript: string;
+    messages: Array<{ id: string; role: string; parts: unknown[] }>;
+  }) => Promise<{ ok?: boolean; error?: string }>;
+  /** Stream a template-aware summary. Returns immediately;
+   *  chunks arrive via onAiStream(). */
+  aiSummarize: (args: {
+    streamId: string;
+    transcript: string;
+    templateId: string;
+    customTemplate?: unknown;
+    notes?: string;
+  }) => Promise<{ ok?: boolean; error?: string }>;
+  /** Cancel an active stream. */
+  aiCancel: (args: { streamId: string }) => Promise<{ cancelled: boolean }>;
+  /** List built-in and custom templates. */
+  aiListTemplates: () => Promise<unknown[]>;
+  /** Subscribe to AI stream events (chat/summarize chunks).
+   *  Returns an unsubscribe function. */
+  onAiStream: (callback: (event: AiStreamEvent) => void) => () => void;
 }
+
+export type AiStreamEvent = {
+  streamId: string;
+  /** UIMessageChunk from the AI SDK (v7 contract). */
+  chunk: {
+    type: string;
+    id?: string;
+    delta?: string;
+    errorText?: string;
+    [key: string]: unknown;
+  };
+  /** Extra metadata for summarize streams. */
+  kind?: "chat" | "summarize";
+  format?: string;
+  templateId?: string;
+  durationMs?: number;
+};
 
 export type UpdaterEvent =
   | { type: "available"; version: string }
@@ -104,6 +159,24 @@ const bridge: TalkitdownBridge = {
   getUpdaterPin: () => ipcRenderer.invoke(IPC_UPDATER_GET_PIN),
   setUpdaterPin: (version) => ipcRenderer.invoke(IPC_UPDATER_SET_PIN, version),
   clearUpdaterPin: () => ipcRenderer.invoke(IPC_UPDATER_CLEAR_PIN),
+  // Vercel AI SDK — LLM operations
+  aiCheckHealth: () => ipcRenderer.invoke(IPC_AI_CHECK_HEALTH),
+  aiListModels: () => ipcRenderer.invoke(IPC_AI_LIST_MODELS),
+  aiChat: (args) => ipcRenderer.invoke(IPC_AI_CHAT, {
+    streamId: args.streamId,
+    transcript: args.transcript,
+    messages: args.messages,
+  }),
+  aiSummarize: (args) => ipcRenderer.invoke(IPC_AI_SUMMARIZE, args),
+  aiCancel: (args) => ipcRenderer.invoke(IPC_AI_CANCEL, args),
+  aiListTemplates: () => ipcRenderer.invoke(IPC_AI_LIST_TEMPLATES),
+  onAiStream: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: AiStreamEvent) => {
+      callback(data);
+    };
+    ipcRenderer.on(IPC_AI_STREAM, listener);
+    return () => ipcRenderer.removeListener(IPC_AI_STREAM, listener);
+  },
   onUpdaterEvent: (callback) => {
     // Per-channel typed adapters: ipcRenderer.on() can't express the
     // discriminant on the payload, so each handler wraps its own payload
