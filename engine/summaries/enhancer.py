@@ -474,7 +474,7 @@ def check_provider_reachable(timeout: float = 1.5) -> dict:
         return {"available": False, "provider": name}
 
 
-def check_provider_health(timeout: float = 6.0) -> dict:
+def check_provider_health(timeout: float = 12.0) -> dict:
     """Real health probe: a minimal chat completion request. Distinguishes:
     - reachable + key ok (200)
     - reachable + key invalid (401)
@@ -482,6 +482,12 @@ def check_provider_health(timeout: float = 6.0) -> dict:
     - rate limited (429)
     - server error (5xx)
     - unreachable (timeout / connect error)
+
+    Default 12s (raised from 6s): routed providers like Command Code can add
+    multi-second cold-start latency before first byte, and reasoning models
+    may spend a moment on hidden tokens even for a max_tokens=1 probe --
+    at 6s the Test Connection button reported false "broken connection"
+    negatives on a perfectly healthy provider.
     """
     from engine.settings.config import get_settings
 
