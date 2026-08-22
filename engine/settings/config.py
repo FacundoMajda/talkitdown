@@ -206,8 +206,21 @@ def get_settings() -> dict:
     overrides = _read_file()
 
     def _resolve(key: str, default):
-        if key in overrides:
-            return overrides[key]
+        override = overrides.get(key)
+        # An explicit EMPTY-STRING file value must not shadow an injected env
+        # var. settings.json stores "llm_api_key": "" by design (never plain);
+        # the real key arrives via TALKITDOWN_LLM_API_KEY, which the desktop
+        # app injects into the engine process env at spawn. Without this,
+        # the file's "" wins and every provider request goes out keyless
+        # (401) even though the app has the key safely stored.
+        if (
+            isinstance(override, str)
+            and not override.strip()
+            and os.environ.get(_ENV_VARS[key]) is not None
+        ):
+            override = None
+        if override is not None:
+            return override
         env_val = os.environ.get(_ENV_VARS[key])
         return env_val if env_val is not None else default
 
@@ -332,15 +345,14 @@ def set_settings(**kwargs) -> dict:
 
     current = _read_file()
     # llm_api_key MUST NOT be persisted to settings.json in plain text --
-    # the desktop app uses safeStorage + a separate secrets file. If the
-    # call comes from the engine command path (after decrypt), accept it;
-    # if it comes from the settings UI which already routed through
-    # safeStorage, the value is a placeholder. Strip any plain key the
-    # caller might have included -- this is defense in depth.
-    if "llm_api_key" in kwargs and kwargs["llm_api_key"]:
-        # Allowed: the engine's own set_llm_api_key command sets the
-        # in-memory env var. Persistence is handled separately.
-        current.update({"llm_api_key": ""})  # never store plain
+    # the desktop app uses safeStorage + a separate secrets file, and the
+    # engine's own set_llm_api_key command sets the in-memory env var.
+    # Merge everything first, then strip AFTER so an llm_api_key passed in
+    # kwargs can't leak through current.update(kwargs) (the previous order
+    # wrote "" first and then overwrote it with the caller's plaintext --
+    # exactly the plaintext-at-rest bug TDK-005 flagged).
     current.update(kwargs)
+    if kwargs.get("llm_api_key"):
+        current["llm_api_key"] = ""
     _settings_file().write_text(json.dumps(current, indent=2), encoding="utf-8")
     return get_settings()

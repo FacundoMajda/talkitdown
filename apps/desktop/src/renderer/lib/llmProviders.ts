@@ -36,27 +36,30 @@ export const PROVIDER_MODELS: Record<string, string[]> = {
     "phi3", "gemma2", "qwen2.5", "deepseek-r1",
   ],
   commandcode: [
-    // Anthropic
-    "claude-opus-5", "claude-fable-5", "claude-opus-4.8", "claude-sonnet-5",
-    "claude-opus-4.7", "claude-sonnet-4.6", "claude-haiku-4.5",
+    // IDs verificados contra GET /provider/v1/models (2026-08-22).
+    // Anthropic (sin prefijo de org en Command Code)
+    "claude-sonnet-5", "claude-fable-5", "claude-opus-5", "claude-opus-4-8",
+    "claude-opus-4-7", "claude-haiku-4-5-20251001",
     // OpenAI
-    "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini",
+    "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-5.5", "gpt-5.4",
+    "gpt-5.3-codex", "gpt-5.4-mini",
     // DeepSeek
     "deepseek/deepseek-v4-flash", "deepseek/deepseek-v4-pro",
-    // Google
-    "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
-    // xAI
-    "grok-4.6", "grok-4.5",
-    // Moonshot
-    "kimi-k3", "kimi-k2.7-code", "kimi-k2.6",
+    "deepseek/deepseek-v4-flash-vision-exp",
+    // Moonshot (case-sensitive, con prefijo)
+    "moonshotai/Kimi-K3", "moonshotai/Kimi-K2.7-Code", "moonshotai/Kimi-K2.6",
     // GLM
-    "glm-5.3", "glm-5.2", "glm-5.2-fast",
+    "zai-org/GLM-5.3", "zai-org/GLM-5.2", "zai-org/GLM-5.2-Fast",
     // Qwen
-    "qwen-3.8-max", "qwen-3.7-max", "qwen-3.7-plus", "qwen-3.7-flash",
+    "Qwen/Qwen3.8-Max", "Qwen/Qwen3.7-Max", "Qwen/Qwen3.7-Plus", "Qwen/Qwen3.7-Flash",
     // MiniMax
-    "minimax-m3", "minimax-m2.7",
-    // Others
-    "tencent-hy3", "mimo-v2.5", "nemotron-3-ultra", "inkling",
+    "MiniMaxAI/MiniMax-M3", "MiniMaxAI/MiniMax-M2.7",
+    // Xiaomi
+    "xiaomi/mimo-v2.5", "xiaomi/mimo-v2.5-pro",
+    // Otros
+    "stepfun/Step-3.7-Flash", "tencent/hy3-paid", "sakana/fugu-ultra",
+    "nvidia/nemotron-3-ultra-550b-a55b", "thinkingmachines/inkling",
+    "stealth/ox-alpha", "poolside/laguna-s-2.1-free",
   ],
   openai: [
     "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-4o", "gpt-4o-mini",
