@@ -10,6 +10,21 @@ import {
   type PinnedVersion,
 } from "./safeUpdate";
 
+// TDK-006: Only allow file-system operations inside known safe directories.
+// The renderer must never be able to supply an arbitrary path that opens
+// system files, other apps' data, or sensitive OS locations.
+function _isSafePath(filePath: string): boolean {
+  try {
+    const resolved = path.resolve(filePath);
+    const userData = app.getPath("userData");
+    // Allowed roots: app userData tree + user home (for Obsidian vaults etc.)
+    const home = app.getPath("home");
+    return resolved.startsWith(userData) || resolved.startsWith(home);
+  } catch {
+    return false;
+  }
+}
+
 const IPC_COMMAND_CHANNEL = "engine:command";
 const IPC_EVENT_CHANNEL = "engine:message";
 const IPC_GET_LOGIN_ITEM = "app:getLoginItemSettings";
@@ -74,12 +89,24 @@ export function registerIpcHandlers(
   // "Open vault folder" -- reveals it in Explorer rather than trying to
   // launch Obsidian itself (talkitdown has no business assuming Obsidian
   // is installed or knowing its executable path).
-  ipcMain.handle(IPC_OPEN_FOLDER, (_event, folderPath: string) => shell.openPath(folderPath));
+  // TDK-006: Validate path is inside a known safe directory before opening.
+  ipcMain.handle(IPC_OPEN_FOLDER, (_event, folderPath: string) => {
+    if (!_isSafePath(folderPath)) {
+      console.warn("BLOCKED openFolder for unsafe path:", folderPath);
+      return "denied";
+    }
+    return shell.openPath(folderPath);
+  });
 
   // Selects a file in its parent folder (Explorer/Finder highlight) -- the
   // right call for "I just exported this, show me where it landed" toasts,
   // since openPath on a file only opens the parent without highlighting.
+  // TDK-006: Validate path is inside a known safe directory.
   ipcMain.handle(IPC_REVEAL_IN_FOLDER, (_event, filePath: string) => {
+    if (!_isSafePath(filePath)) {
+      console.warn("BLOCKED revealInFolder for unsafe path:", filePath);
+      return "";
+    }
     shell.showItemInFolder(filePath);
     return "";
   });

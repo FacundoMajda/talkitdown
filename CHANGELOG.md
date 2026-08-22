@@ -123,6 +123,23 @@ hardware where DirectML breaks NeMo Conformer INT8 inference.
 - AI Elements library: `Message`, `MessageContent`, `MessageResponse`,
   `Shimmer`, `OpenInChat`, `Reasoning`, `Sources`, `InlineCitation`.
 
+### Security hardening (post-audit)
+- **TDK-002 (HIGH)**: `will-navigate` + `setWindowOpenHandler` → `shell.openExternal`.
+  Links clicked inside the renderer now open in the system browser, never
+  inside the same BrowserWindow that holds the IPC bridge. Prevents
+  confused-deputy / XSS pivot where a malicious link could access the
+  engine bridge from within the renderer.
+- **TDK-007 (MED)**: `sandbox: true` in BrowserWindow webPreferences.
+  Adds an additional OS-level sandbox layer on top of the existing
+  contextIsolation + nodeIntegration-off configuration.
+- **TDK-006 (MED)**: `OPEN_FOLDER` / `REVEAL_IN_FOLDER` IPC handlers now
+  validate the supplied path against known safe directories (app userData
+  tree + user home). Arbitrary filesystem paths from the renderer are
+  rejected, preventing an XSS in the renderer from opening system files.
+- **TDK-004 (MED)**: `delete_session` now also removes orphaned `.srt` export
+  files alongside `.md` files. Previously, SRT exports were left on disk
+  after session deletion, accumulating PII in plaintext.
+
 ## v0.5.3 (2026-08-19) — UX enhancements
 
 Capa de pulido sobre las tres vertientes de 0.5.2. Nada de motor nuevo: todo es

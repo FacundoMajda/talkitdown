@@ -1,5 +1,5 @@
 // BrowserWindow creation/lifecycle.
-import { BrowserWindow, Menu } from "electron";
+import { BrowserWindow, Menu, shell } from "electron";
 import path from "node:path";
 import { resolveIconPath } from "./icon";
 
@@ -18,7 +18,21 @@ export function createMainWindow(): BrowserWindow {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
+  });
+
+  // TDK-002: Block in-app navigation and external window creation.
+  // Any link clicked inside the renderer opens in the system browser,
+  // never inside the same BrowserWindow that holds the IPC bridge.
+  win.webContents.on("will-navigate", (event, url) => {
+    event.preventDefault();
+    shell.openExternal(url);
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: "deny" };
   });
 
   if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {

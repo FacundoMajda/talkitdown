@@ -196,10 +196,10 @@ class SessionDB:
             )
 
     def delete_session(self, session_id: str) -> None:
-        """Hard-delete a session, transcript lines, FTS index, and MD file.
+        """Hard-delete a session, transcript lines, FTS index, and export files.
 
-        SQL deletes run first (source of truth). MD file is removed after
-        so a failed SQL delete doesn't orphan a deleted file."""
+        SQL deletes run first (source of truth). Export files (.md and .srt)
+        are removed afterward so a failed SQL delete doesn't orphan deleted files."""
         row = self.get_session(session_id)
         md_path = Path(row.md_path) if (row is not None and row.md_path) else None
         with self.transaction() as conn:
@@ -208,10 +208,11 @@ class SessionDB:
             conn.execute("DELETE FROM transcript_lines WHERE session_id = ?", (session_id,))
             conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         if md_path is not None:
-            try:
-                md_path.unlink(missing_ok=True)
-            except OSError:
-                logger.debug("Could not remove MD file %s after session delete", md_path)
+            for ext in (".md", ".srt"):
+                try:
+                    md_path.with_suffix(ext).unlink(missing_ok=True)
+                except OSError:
+                    logger.debug("Could not remove %s file %s after session delete", ext, md_path)
 
     def update_session_meta(
         self,
