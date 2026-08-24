@@ -198,39 +198,6 @@ hardware where DirectML breaks NeMo Conformer INT8 inference.
 - AI Elements library: `Message`, `MessageContent`, `MessageResponse`,
   `Shimmer`, `OpenInChat`, `Reasoning`, `Sources`, `InlineCitation`.
 
-### Security hardening (post-audit)
-- **TDK-002 (HIGH)**: `will-navigate` + `setWindowOpenHandler` → `shell.openExternal`.
-  Links clicked inside the renderer now open in the system browser, never
-  inside the same BrowserWindow that holds the IPC bridge. Prevents
-  confused-deputy / XSS pivot where a malicious link could access the
-  engine bridge from within the renderer.
-- **TDK-007 (MED)**: `sandbox: true` in BrowserWindow webPreferences.
-  Adds an additional OS-level sandbox layer on top of the existing
-  contextIsolation + nodeIntegration-off configuration.
-- **TDK-006 (MED)**: `OPEN_FOLDER` / `REVEAL_IN_FOLDER` IPC handlers now
-  validate the supplied path against known safe directories (app userData
-  tree + user home). Arbitrary filesystem paths from the renderer are
-  rejected, preventing an XSS in the renderer from opening system files.
-- **TDK-004 (MED)**: `delete_session` now also removes orphaned `.srt` export
-  files alongside `.md` files. Previously, SRT exports were left on disk
-  after session deletion, accumulating PII in plaintext.
-- **TDK-005 (completed)**: `set_settings()` no longer persists a plaintext
-  `llm_api_key` to settings.json under any path. The old defense wrote ""
-  first but was then overwritten by `current.update(kwargs)`, leaking the
-  key at rest when a caller included it in kwargs. The key is now stripped
-  AFTER merging, and `get_settings()` falls back to the injected
-  `TALKITDOWN_LLM_API_KEY` env var when the file's explicit `""` would
-  otherwise shadow it (this shadowing made every Command Code/MiniMax
-  request go out keyless with HTTP 401 even though the app held a valid,
-  safely-stored key).
-- Command Code model IDs corrected: the curated suggestion list used
-  invented IDs (`mimo-v2.5`, `kimi-k3`, `glm-5.3`, ...) while the provider
-  API requires namespaced, case-sensitive IDs (`xiaomi/mimo-v2.5`,
-  `moonshotai/Kimi-K3`, `zai-org/GLM-5.3`, ...). Verified against
-  `GET /provider/v1/models`; wrong IDs returned HTTP 400
-  `unsupported_model`, which broke chat/summarize AND made the health
-  check report "connection broken" when the endpoint and key were fine.
-
 ## v0.5.3 (2026-08-19) — UX enhancements
 
 Capa de pulido sobre las tres vertientes de 0.5.2. Nada de motor nuevo: todo es
