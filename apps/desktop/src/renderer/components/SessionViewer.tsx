@@ -1,5 +1,15 @@
-import { useEffect, useState } from "react";
-import { Copy, Download, FolderOpen, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { Component, type ErrorInfo, type ReactNode, useEffect, useState } from "react";
+import {
+  Copy,
+  Download,
+  FileText,
+  FolderOpen,
+  Loader2,
+  MessageSquare,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -13,25 +23,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Artifact, ArtifactHeader, ArtifactTitle, ArtifactContent, ArtifactDefaultActions } from "@/components/ui/artifact";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Message, MessageContent, MessageResponse } from "@/components/ui/ai-elements/message";
-import { InlineCitation, InlineCitationCard, InlineCitationCardTrigger } from "@/components/ui/ai-elements/inline-citation";
-import { OpenInChat } from "@/components/ui/ai-elements/open-in-chat";
-import { Reasoning } from "@/components/ui/ai-elements/reasoning";
 import { Shimmer } from "@/components/ui/ai-elements/shimmer";
-import { Sources, Source } from "@/components/ui/ai-elements/sources";
 import { EditableTitle } from "@/components/EditableTitle";
 import { TranscriptChat } from "@/components/TranscriptChat";
 import { TranscriptPanel, type DisplaySegment } from "@/components/TranscriptPanel";
@@ -40,6 +34,7 @@ import { sessionDayGroup, sessionKind, sessionTimeLabel, sessionTitle, transcrip
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
 import { useViewerStore } from "@/stores/useViewerStore";
+import { useAiSummarize } from "@/hooks/useAiSummarize";
 import { createLogger } from "../../shared/logger";
 import type { SessionSummary, TranscriptLine } from "../../shared/protocol";
 
@@ -60,21 +55,17 @@ export function SessionViewer() {
   const [lines, setLines] = useState<TranscriptLine[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
-  const [summarizing, setSummarizing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [resuming, setResuming] = useState(false);
-  // 0.5.4: view mode — transcript, summary, or chat
+  // 0.5.4: view mode -- transcript, summary, or chat
   const [viewMode, setViewMode] = useState<"transcript" | "summary" | "chat">("transcript");
   const engineStatus = useEngineStore((s) => s.status);
   const setMode = useEngineStore((s) => s.setMode);
   const engineIdle = engineStatus === "Idle" || engineStatus === "Error";
-  // 0.5.4: streaming summary state from the engine store
-  const summaryStream = useEngineStore((s) => s.summaryStream);
-  const beginSummaryStream = useEngineStore((s) => s.beginSummaryStream);
-  const appendSummaryDelta = useEngineStore((s) => s.appendSummaryDelta);
-  const finishSummaryStream = useEngineStore((s) => s.finishSummaryStream);
   // 0.5.4: GPU backend badge
   const backend = useEngineStore((s) => s.backend);
+  // 0.5.4: streaming summary via Vercel AI SDK IPC
+  const aiSummary = useAiSummarize();
 
   // B1 fix: a stale response from session A must NOT clobber session B when
   // the user switches fast. The `cancelled` flag closes over the specific
@@ -87,21 +78,22 @@ export function SessionViewer() {
       setLines(null);
       setLoadError(false);
       setSummary(null);
-      // Clear any active streaming summary
-      useEngineStore.setState({ summaryStream: null });
+      // Clear any active AI summary stream
+      aiSummary.reset();
       return;
     }
     let cancelled = false;
     setLines(null);
     setLoadError(false);
     setSummary(null);
-    // Clear any active streaming summary when switching sessions
-    useEngineStore.setState({ summaryStream: null });
+    // Clear any active AI summary when switching sessions
+    aiSummary.reset();
     engineService
       .getTranscript(openedSessionId)
       .then((next) => {
         if (cancelled) return;
         setLines(next);
+        console.log("[SessionViewer] lines loaded:", next.length);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -115,13 +107,8 @@ export function SessionViewer() {
 
   async function summarizeOpened() {
     if (!lines) return;
-    setSummarizing(true);
     try {
-      // A fast reachability check first -- summarize() itself swallows a
-      // down provider into "return the transcript unchanged" only after
-      // its own full retry budget (up to ~45s at default settings), which
-      // reads as the button being stuck with no explanation. This turns
-      // that into an immediate, actionable message instead.
+      // A fast reachability check first
       const { available, provider } = await engineService.checkLlmProvider();
       if (!available) {
         toast.error(`Can't reach the LLM provider (${provider})`, {
@@ -131,26 +118,14 @@ export function SessionViewer() {
       }
       const transcriptText = lines.map((line) => line.text).join("\n");
 
-      // 0.5.4: use streaming if enabled in settings
-      const settings = useEngineStore.getState().settings;
-      if (settings?.llm_stream !== false) {
-        // Streaming mode: kick off the stream and let the UI render
-        // from summaryStream in the store
-        const streamId = `sv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        beginSummaryStream(streamId, "clean");
-        void engineService.summarizeStream(streamId, transcriptText, "clean");
-        // The stream completes via SUMMARIZE_STREAM events; we'll show
-        // the live text from summaryStream. Clear the batch summary.
-        setSummary(null);
-      } else {
-        // Batch mode: wait for the full response
-        setSummary(await engineService.summarize(transcriptText));
-      }
+      // 0.5.4: use streaming via Vercel AI SDK IPC
+      await aiSummary.start(transcriptText, "clean");
+      // The stream completes via onAiStream; we render from aiSummary state.
+      // Clear the batch summary.
+      setSummary(null);
     } catch (err) {
       log.error("summarize failed", err);
       toast.error("Couldn't summarize this transcript");
-    } finally {
-      setSummarizing(false);
     }
   }
 
@@ -233,11 +208,11 @@ export function SessionViewer() {
     }
   }
 
-  async function deleteOpened() {
+  async function confirmDeleteSession() {
     if (!session) return;
+    setConfirmDelete(false);
     try {
       await engineService.deleteSession(session.row.id);
-      setConfirmDelete(false);
       closeViewer(null);
       await refreshHistory();
     } catch (err) {
@@ -246,270 +221,270 @@ export function SessionViewer() {
     }
   }
 
+  function deleteOpened() {
+    if (!session) return;
+    setConfirmDelete(true);
+  }
+
   const segments: DisplaySegment[] = summary
     ? [{ text: summary, start: 0 }]
     : (lines ?? []).map((line) => ({ text: line.text, start: line.start_sec, source: line.source }));
 
-  // 0.5.4: streaming summary is active when summaryStream exists and is not done
-  const isStreaming = summaryStream !== null && summaryStream.error !== "cancelled";
-  // Show the summary view when either batch summary or streaming summary is active
-  const showSummaryView = summary || isStreaming;
+  // 0.5.4: streaming summary is active when aiSummary is streaming
+  const isStreaming = aiSummary.isStreaming;
 
   // SRT needs real per-segment start timestamps -- a loaded session whose lines
   // came back without any (legacy rows, or a dictation session) can't be turned
   // into subtitles. Disabling here is a courtesy; the engine still validates.
   const canExportSrt = !!lines && lines.some((line) => line.start_sec != null);
+  const lineCount = lines?.length ?? 0;
+  const resumableKind = session ? sessionKind(session) : null;
+
+  // Content renderer -- extracted from the JSX to avoid a long chain of
+  // nested ternary expressions that esbuild mis-parses as JSX generics.
+  function renderContent() {
+    if (loadError) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-3">
+          <p className="text-sm text-muted-foreground">
+            Couldn't load this transcript.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (openedSessionId) {
+                void engineService
+                  .getTranscript(openedSessionId)
+                  .then(setLines)
+                  .catch(() => setLoadError(true));
+              }
+            }}
+          >
+            Try again
+          </Button>
+        </div>
+      );
+    }
+    if (lines === null) {
+      return (
+        <div className="flex flex-col gap-3">
+          <Shimmer className="h-5 w-full">Loading transcript...</Shimmer>
+          <Shimmer className="h-5 w-11/12" duration={2.5} />
+          <Shimmer className="h-5 w-4/5" duration={3} />
+        </div>
+      );
+    }
+    if (isStreaming) {
+      return (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span>Generating summary...</span>
+          </div>
+          {aiSummary.text.length > 0 ? (
+            <Message from="assistant">
+              <MessageContent>
+                <MessageResponse>{aiSummary.text}</MessageResponse>
+              </MessageContent>
+            </Message>
+          ) : null}
+        </div>
+      );
+    }
+    if (aiSummary.done && aiSummary.text.length > 0) {
+      return (
+        <Message from="assistant">
+          <MessageContent>
+            <MessageResponse>{aiSummary.text}</MessageResponse>
+          </MessageContent>
+        </Message>
+      );
+    }
+    if (aiSummary.done && aiSummary.error) {
+      return (
+        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-muted-foreground">
+          <p className="text-sm font-medium">Summary failed</p>
+          <p className="max-w-xs text-xs text-muted-foreground/70">
+            {aiSummary.error}
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void summarizeOpened()}>
+            Retry
+          </Button>
+        </div>
+      );
+    }
+    if (summary) {
+      return (
+        <Message from="assistant">
+          <MessageContent>
+            <MessageResponse>{summary}</MessageResponse>
+          </MessageContent>
+        </Message>
+      );
+    }
+    if (viewMode === "chat") {
+      return (
+        <TranscriptChat
+          transcript={lines.map((l) => l.text).join("\n")}
+          sessionId={openedSessionId}
+          className="h-full"
+        />
+      );
+    }
+    return <TranscriptPanel segments={segments} />;
+  }
 
   return (
+    <>
     <Dialog open={openedSessionId !== null} onOpenChange={(open) => !open && closeViewer(null)}>
-      <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col gap-1 overflow-hidden">
-        <DialogHeader className="gap-1">
-          <DialogTitle asChild>
-            <div>
-              {/* EditableTitle renders as a <button>, not a heading -- give
-               * screen readers a real heading to land on without touching
-               * the visible, click-to-rename control. */}
-              {session && <h2 className="sr-only">{sessionTitle(session)}</h2>}
-              {session && (
+      <DialogContent className="overflow-hidden p-0 md:max-h-[600px] md:max-w-[750px] lg:max-w-[850px]">
+        <DialogTitle className="sr-only">Session</DialogTitle>
+        <DialogDescription className="sr-only">
+          View transcript, summary, and chat.
+        </DialogDescription>
+
+        <div className="flex h-[560px]">
+          {/* Left sidebar -- nav, session info, actions, delete */}
+          <aside className="flex w-56 shrink-0 flex-col border-r bg-muted/20">
+            {/* Navigation buttons */}
+            <nav className="flex flex-col gap-0.5 p-2">
+              <SidebarButton
+                icon={FileText}
+                label="Transcript"
+                badge={lineCount > 0 ? lineCount : undefined}
+                active={viewMode === "transcript"}
+                onClick={() => {
+                  setViewMode("transcript");
+                  setSummary(null);
+                  aiSummary.reset();
+                }}
+              />
+              <SidebarButton
+                icon={Sparkles}
+                label="AI Summary"
+                active={viewMode === "summary"}
+                streaming={isStreaming}
+                onClick={() => {
+                  if (viewMode === "summary") {
+                    setViewMode("transcript");
+                    setSummary(null);
+                    aiSummary.reset();
+                    return;
+                  }
+                  setViewMode("summary");
+                  if (!aiSummary.done && !aiSummary.isStreaming) {
+                    void summarizeOpened();
+                  }
+                }}
+              />
+              <SidebarButton
+                icon={MessageSquare}
+                label="Chat"
+                active={viewMode === "chat"}
+                onClick={() => setViewMode(viewMode === "chat" ? "transcript" : "chat")}
+              />
+            </nav>
+
+            <div className="mx-2 h-px bg-border" />
+
+            {/* Session info */}
+            {session && (
+              <div className="flex flex-col gap-1.5 p-3">
                 <EditableTitle
                   value={sessionTitle(session)}
                   placeholder="Untitled session"
-                  className="text-lg font-semibold"
+                  className="text-sm font-semibold"
                   onSave={(title) => {
-                    void engineService.renameSession(session.row.id, title).then(() => refreshHistory());
+                    void engineService
+                      .renameSession(session.row.id, title)
+                      .then(() => refreshHistory());
                   }}
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  {sessionDayGroup(session)} · {sessionTimeLabel(session)}
+                </p>
+                {backend.kind !== "cpu" && (
+                  <Badge variant="secondary" className="self-start text-[10px] px-1.5 py-0">
+                    {backend.kind.toUpperCase()}
+                    {backend.rtFactor ? ` · ${backend.rtFactor.toFixed(1)}×` : ""}
+                  </Badge>
+                )}
+              </div>
+            )}
+
+            <div className="mx-2 h-px bg-border" />
+
+            {/* Actions */}
+            <div className="flex flex-col gap-0.5 p-2">
+              {session && resumableKind && (
+                <SidebarButton
+                  icon={RotateCcw}
+                  label={resuming ? "Resuming…" : "Resume"}
+                  disabled={!engineIdle || resuming}
+                  onClick={() => void resumeOpened()}
+                />
               )}
+              <SidebarButton
+                icon={Copy}
+                label="Copy"
+                disabled={!lines || lines.length === 0}
+                onClick={() => void copyTranscript()}
+              />
+
+              {/* Export -- two plain buttons instead of a nested Radix
+               * DropdownMenu, which nests another Popper/DismissableLayer
+               * portal inside this Dialog and triggers the React 19 infinite
+               * render loop bug (see Radix issue #3963). */}
+              <SidebarButton
+                icon={Download}
+                label="Export Markdown"
+                disabled={!session}
+                onClick={() => void exportOpened()}
+              />
+              <SidebarButton
+                icon={Download}
+                label="Export SRT"
+                disabled={!canExportSrt}
+                onClick={() => void exportSrtOpened()}
+              />
+
+              <SidebarButton
+                icon={FolderOpen}
+                label="Open folder"
+                onClick={() => void openSessionsFolder()}
+              />
             </div>
-          </DialogTitle>
-          {session && (
-            <div className="flex items-center gap-2">
-              <p className="text-xs text-muted-foreground">
-                {sessionDayGroup(session)} · {sessionTimeLabel(session)}
-              </p>
-              {backend.kind !== "cpu" && (
-                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                  {backend.kind.toUpperCase()}{backend.rtFactor ? ` · ${backend.rtFactor.toFixed(1)}×` : ""}
-                </Badge>
-              )}
+
+            <div className="mt-auto" />
+            <div className="mx-2 h-px bg-border" />
+
+            {/* Delete */}
+            <div className="p-2">
+              <SidebarButton
+                icon={Trash2}
+                label="Delete"
+                destructive
+                onClick={() => void deleteOpened()}
+              />
             </div>
-          )}
-        </DialogHeader>
-        <div className="flex items-center justify-end gap-1">
-        {session && sessionKind(session) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void resumeOpened()}
-            disabled={!engineIdle || resuming}
-            title={!engineIdle ? "Stop the current recording first" : undefined}
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            {resuming ? "Resuming" : "Resume"}
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void copyTranscript()}
-          disabled={!lines || lines.length === 0}
-        >
-          <Copy className="h-3.5 w-3.5" />
-          Copy
-        </Button>
-        {/* B2 fix: once summarized, there was no way to see the raw transcript
-         * again without closing and reopening. Now the Summarize button
-         * becomes a "Show original" toggle when a summary is active. */}
-        <Button
-          variant={viewMode === "summary" ? "secondary" : "ghost"}
-          size="sm"
-          onClick={() => {
-            if (viewMode === "summary") {
-              // Go back to transcript
-              setViewMode("transcript");
-              setSummary(null);
-              useEngineStore.setState({ summaryStream: null });
-            } else {
-              setViewMode("summary");
-              void summarizeOpened();
-            }
-          }}
-          disabled={!lines || summarizing}
-        >
-          {summarizing ? (
-            <Shimmer className="text-xs">Summarizing...</Shimmer>
-          ) : viewMode === "summary" ? (
-            "Show original"
-          ) : (
-            "Summarize"
-          )}
-        </Button>
-        <Button
-          variant={viewMode === "chat" ? "secondary" : "ghost"}
-          size="sm"
-          onClick={() => setViewMode(viewMode === "chat" ? "transcript" : "chat")}
-          disabled={!lines}
-        >
-          Chat
-        </Button>
-        {lines && lines.length > 0 && (
-          <OpenInChat
-            query={`Summarize this transcript:\n\n${lines.map((l) => l.text).join("\n")}`}
-            label="Open in chat"
-            className="h-7 text-xs"
-          />
-        )}
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-xs" aria-label="Session actions">
-                  <MoreHorizontal className="h-3.5 w-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Session actions</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end">
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <Download className="h-3.5 w-3.5" />
-                Export
-              </DropdownMenuSubTrigger>
-              <DropdownMenuPortal>
-                <DropdownMenuSubContent align="end">
-                  <DropdownMenuItem onSelect={() => void exportOpened()}>
-                    Markdown (.md)
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => void exportSrtOpened()}
-                    disabled={!canExportSrt}
-                    title={canExportSrt ? undefined : "This session has no timestamps"}
-                  >
-                    SRT subtitles (.srt)
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuPortal>
-            </DropdownMenuSub>
-            <DropdownMenuItem onSelect={() => void openSessionsFolder()}>
-              <FolderOpen className="h-3.5 w-3.5" />
-              Open sessions folder
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        </div>
-        <div className="h-[60vh] min-h-0 overflow-y-auto">
-          {loadError ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3">
-              <p className="text-sm text-muted-foreground">Couldn't load this transcript.</p>
-              <Button variant="outline" size="sm" onClick={() => openedSessionId && void engineService.getTranscript(openedSessionId).then(setLines).catch(() => setLoadError(true))}>
-                Try again
-              </Button>
-            </div>
-          ) : lines === null ? (
-            // Shimmer loading while transcript loads
-            <div className="flex flex-col gap-3 px-2 pt-2">
-              <Shimmer className="h-5 w-full">Loading transcript...</Shimmer>
-              <Shimmer className="h-5 w-11/12" duration={2.5} />
-              <Shimmer className="h-5 w-4/5" duration={3} />
-            </div>
-          ) : isStreaming ? (
-            // 0.5.4: streaming summary as an Artifact with AI Elements
-            <div className="px-2 pt-2">
-              <Artifact>
-                <ArtifactHeader>
-                  <ArtifactTitle>AI Summary</ArtifactTitle>
-                  <ArtifactDefaultActions
-                    onCopy={() => {
-                      void navigator.clipboard.writeText(summaryStream.text);
-                      toast.success("Summary copied");
-                    }}
-                  />
-                </ArtifactHeader>
-                <ArtifactContent>
-                  <Message from="assistant">
-                    <MessageContent>
-                      {summaryStream.text.length === 0 ? (
-                        <Shimmer className="h-16 w-full">Generating summary...</Shimmer>
-                      ) : (
-                        <>
-                          {/* Show reasoning if the model exposed it */}
-                          {summaryStream.json && typeof summaryStream.json === "object" && "reasoning" in summaryStream.json && (summaryStream.json as Record<string, unknown>).reasoning && (
-                            <Reasoning duration={2}>
-                              {String((summaryStream.json as Record<string, unknown>).reasoning)}
-                            </Reasoning>
-                          )}
-                          <MessageResponse>{summaryStream.text}</MessageResponse>
-                          {/* Show citations/sources from the structured JSON */}
-                          {summaryStream.json && typeof summaryStream.json === "object" && "citations" in summaryStream.json && Array.isArray((summaryStream.json as Record<string, unknown>).citations) && (() => {
-                            const citations = (summaryStream.json as Record<string, unknown>).citations as Array<{text: string; start_sec?: number | null; end_sec?: number | null}>;
-                            return citations.length > 0 ? (
-                              <>
-                                <div className="flex flex-wrap gap-1 mt-2">
-                                  {citations.map((c, i) => (
-                                    <InlineCitation key={i}>
-                                      <InlineCitationCard>
-                                        <InlineCitationCardTrigger
-                                          sources={[c.text]}
-                                          label={`[${i + 1}]`}
-                                        />
-                                      </InlineCitationCard>
-                                    </InlineCitation>
-                                  ))}
-                                </div>
-                                <Sources sources={citations.map((c, i) => ({
-                                  href: `#cite-${i}`,
-                                  title: c.text,
-                                }))} />
-                              </>
-                            ) : null;
-                          })()}
-                        </>
-                      )}
-                    </MessageContent>
-                  </Message>
-                </ArtifactContent>
-              </Artifact>
-            </div>
-          ) : summary ? (
-            // Batch summary (non-streaming mode) as Artifact
-            <div className="px-2 pt-2">
-              <Artifact>
-                <ArtifactHeader>
-                  <ArtifactTitle>AI Summary</ArtifactTitle>
-                  <ArtifactDefaultActions
-                    onCopy={() => {
-                      void navigator.clipboard.writeText(summary);
-                      toast.success("Summary copied");
-                    }}
-                  />
-                </ArtifactHeader>
-                <ArtifactContent>
-                  <Message from="assistant">
-                    <MessageContent>
-                      <MessageResponse>{summary}</MessageResponse>
-                    </MessageContent>
-                  </Message>
-                </ArtifactContent>
-              </Artifact>
-            </div>
-          ) : viewMode === "chat" ? (
-            // Chat with transcript
-            <TranscriptChat
-              transcript={lines.map((l) => l.text).join("\n")}
-              sessionId={openedSessionId}
-              className="h-full"
-            />
-          ) : (
-            <TranscriptPanel segments={segments} />
-          )}
+          </aside>
+
+          {/* Right content -- wraps rendering in an ErrorBoundary so a bad
+              transcript/segment/chat payload surfaces visibly instead of
+              nuking the whole dialog. */}
+          <main className="flex flex-1 flex-col overflow-hidden">
+            <ErrorBoundaryWrapper>
+              <div className="flex-1 overflow-y-auto px-4 py-3">
+                {renderContent()}
+              </div>
+            </ErrorBoundaryWrapper>
+          </main>
         </div>
       </DialogContent>
+    </Dialog>
 
+    {confirmDelete ? (
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -521,12 +496,113 @@ export function SessionViewer() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => void deleteOpened()}>
+            <AlertDialogAction variant="destructive" onClick={() => void confirmDeleteSession()}>
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Dialog>
+    ) : null}
+    </>
   );
+}
+
+/** Thin wrapper around the class-based boundary so the JSX reads naturally and
+ * we can swap in a fallback / reset hook later without touching call sites. */
+function ErrorBoundaryWrapper({ children }: { children: ReactNode }) {
+  return <ContentErrorBoundary>{children}</ContentErrorBoundary>;
+}
+
+interface EBState {
+  error: Error | null;
+}
+
+/** Catches render-time crashes inside the right pane and surfaces them inline
+ * instead of nuking the whole dialog. Logs the message + stack + React
+ * component stack so we can grep the console after a crash report. */
+class ContentErrorBoundary extends Component<{ children: ReactNode }, EBState> {
+  state: EBState = { error: null };
+
+  static getDerivedStateFromError(error: Error): EBState {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("[SessionViewer] render crash:", error.message, error.stack);
+    console.error("[SessionViewer] component stack:", info.componentStack);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="flex flex-col gap-2 p-4">
+          <p className="text-sm font-semibold text-destructive">Render error caught</p>
+          <pre className="whitespace-pre-wrap rounded-md bg-destructive/10 p-3 text-xs text-destructive">
+            {this.state.error.message}
+          </pre>
+          <p className="text-xs text-muted-foreground">
+            Check DevTools console for full stack.
+          </p>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+interface SidebarButtonProps {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  active?: boolean;
+  streaming?: boolean;
+  badge?: number | string | undefined;
+  destructive?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+/** Plain button styled to fit the sidebar nav/action list. Keeps icon + label
+ * + optional badge on one row, with active/streaming/destructive variants. */
+function SidebarButton({
+  icon: Icon,
+  label,
+  active,
+  streaming,
+  badge,
+  destructive,
+  disabled,
+  onClick,
+}: SidebarButtonProps) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium transition-colors",
+        active
+          ? "bg-accent text-accent-foreground"
+          : "hover:bg-accent/50 text-muted-foreground",
+        destructive && "text-destructive hover:bg-destructive/10",
+        disabled && "pointer-events-none opacity-50"
+      )}
+    >
+      {streaming ? (
+        <Loader2 className="h-4 w-4 animate-spin" />
+      ) : (
+        <Icon className="h-4 w-4" />
+      )}
+      <span className="flex-1 text-left">{label}</span>
+      {badge != null && (
+        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+          {badge}
+        </Badge>
+      )}
+    </button>
+  );
+}
+
+/** Tiny classnames helper. Filters falsy values, joins the rest with spaces. */
+function cn(...classes: (string | boolean | undefined | null)[]) {
+  return classes.filter(Boolean).join(" ");
 }

@@ -12,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { useEngineEvents } from "@/hooks/useEngineEvents";
 import * as engineService from "@/services/engine";
 import { useEngineStore } from "@/stores/useEngineStore";
+import { useViewerStore } from "@/stores/useViewerStore";
 import { createLogger } from "../shared/logger";
 
 const log = createLogger("App");
@@ -29,6 +30,10 @@ export function App() {
   const setSelectedDeviceIndex = useEngineStore((s) => s.setSelectedDeviceIndex);
   const setSelectedMicDeviceIndex = useEngineStore((s) => s.setSelectedMicDeviceIndex);
   const setTranscribeIncludeMic = useEngineStore((s) => s.setTranscribeIncludeMic);
+  // SessionViewer mount toggle -- subscribe so re-renders when the user
+  // opens a session. Must be a hook subscription (not getState()) or App
+  // won't re-render when openedSessionId changes.
+  const hasOpenSession = useViewerStore((s) => s.openedSessionId !== null);
 
   useEffect(() => {
     // Loaded once at startup (not only when the Settings dialog opens) so
@@ -99,9 +104,14 @@ export function App() {
           <ModelDownloadBanner />
           <DictationSurface />
         </SidebarInset>
-        <SessionViewer />
-        <Toaster position="bottom-center" />
       </SidebarProvider>
+      {/* SessionViewer must be mounted OUTSIDE SidebarProvider to avoid
+       * context nesting conflicts, AND only when needed to avoid the
+       * React 19 + Radix Dialog "always-mounted Dialog causes infinite
+       * render loop" bug (Portal + Dialog + nested Popover all conflict
+       * when co-mounted unconditionally). */}
+      {hasOpenSession && <SessionViewer />}
+      <Toaster position="bottom-center" />
     </TooltipProvider>
   );
 }
