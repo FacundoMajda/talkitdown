@@ -1,5 +1,80 @@
 # Changelog
 
+## v0.5.5 (2026-08-24) — LLM Pipeline Stabilization
+
+Follow-up to v0.5.4: a security audit pass, three live-API bugs that were
+silently breaking chat/summarize for every non-local provider, a rewrite of
+the chat transport onto Vercel AI SDK v7, and a stream deadlock + render
+crash found while integrating it.
+
+### Security fixes
+- `will-navigate` and `setWindowOpenHandler` now route external links through
+  `shell.openExternal` instead of loading them in the app's own
+  `BrowserWindow` — closes an XSS pivot into the IPC bridge (TDK-002).
+- `sandbox: true` added to `BrowserWindow` webPreferences, layering OS-level
+  sandboxing on top of `contextIsolation` (TDK-007).
+- `OPEN_FOLDER` / `REVEAL_IN_FOLDER` now validate the target path against
+  known-safe directories (`userData` + home) and reject anything else
+  (TDK-006).
+- `delete_session` now removes the session's `.srt` file alongside its
+  `.md`, so transcript exports don't linger on disk after deletion (TDK-004).
+
+### LLM / BYOK fixes
+- Fixed the root cause of persistent 401s against routed providers: an
+  empty `llm_api_key` in `settings.json` (empty by design) was shadowing the
+  `TALKITDOWN_LLM_API_KEY` env var Electron injects at engine spawn, so
+  every request went out keyless even with a valid key in `safeStorage`.
+- Fixed a plaintext key leak (TDK-005): `set_settings()` wrote an empty key
+  first, then a later `dict.update()` re-introduced the caller's plain key
+  before it was stripped. The key is now stripped after the merge, so it
+  never reaches disk.
+- Fixed wrong provider model IDs (HTTP 400 `unsupported_model` on chat,
+  summarize, and health checks) — IDs are namespaced and case-sensitive
+  (e.g. `xiaomi/mimo-v2.5`, `moonshotai/Kimi-K3`, `zai-org/GLM-5.3`); the
+  list is now rebuilt from `GET /provider/v1/models`.
+- Fixed a `NameError` in `list_llm_models` (missing `os` import) that broke
+  model listing outright since it shipped.
+- Raised the health-check probe timeout from 6s to 12s — routed providers
+  can have multi-second cold starts, and reasoning models spend hidden
+  tokens even on a `max_tokens=1` probe, causing false-negative "Test
+  Connection" results.
+
+### Chat pipeline rewrite (Vercel AI SDK v7)
+- Rewrote the chat/summarize pipeline onto Vercel AI SDK v7 contracts:
+  `convertToModelMessages` + `toUIMessageStream` in the main process,
+  `UIMessageChunk` streamed over IPC (replacing the old `{delta, done}`
+  shape), and a proper `ChatTransport<UIMessage>` in the renderer.
+- Added AI Elements components (`Conversation`, `PromptInput`, etc.) and
+  rewrote `TranscriptChat` on top of `useElectronChat`.
+
+### Chat transport stability
+- Fixed a deadlock in `IpcChatTransport`: piping the response stream
+  through `pipeTo()` locked it and blocked `useChat` from reading it. The
+  stream now cleans up via its own `cancel()` and the terminal-chunk/abort
+  handlers instead.
+- The preload bridge and main-process handler now forward `trigger` and
+  `messageId`, matching the AI SDK v7 transport contract.
+- Renderer `console.error`/`console.warn` output and `render-process-gone`
+  crashes are now logged to `renderer-errors.log` in the userData dir, so
+  white-screen crashes can be diagnosed without attaching DevTools.
+
+### SessionViewer stabilization
+- `SessionViewer` is now mounted outside `SidebarProvider` and only while a
+  session is open, instead of always-mounted — fixes an infinite render
+  loop caused by an always-mounted Dialog conflicting with React 19 +
+  Radix's Portal/Popover nesting.
+- Added an `ErrorBoundary` around the transcript/summary/chat content pane,
+  so a rendering crash there shows a fallback instead of taking down the
+  whole window.
+- Summary streaming now goes through the `useAiSummarize` hook (AI SDK v7
+  transport) instead of the old AI Elements reasoning/sources/citation
+  rendering.
+
+### Housekeeping
+- `build/` and `dist/` (PyInstaller output, ~100MB+, machine-specific) are
+  now gitignored; artifacts that had been accidentally committed were
+  removed from the tree.
+
 ## v0.5.4 (2026-08-21) — The AI Update
 
 Streaming summaries, template-aware summaries, BYOK with safe key storage,
