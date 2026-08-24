@@ -168,6 +168,8 @@ const bridge: TalkitdownBridge = {
     streamId: args.streamId,
     transcript: args.transcript,
     messages: args.messages,
+    ...(args.trigger ? { trigger: args.trigger } : {}),
+    ...(args.messageId ? { messageId: args.messageId } : {}),
   }),
   aiSummarize: (args) => ipcRenderer.invoke(IPC_AI_SUMMARIZE, args),
   aiCancel: (args) => ipcRenderer.invoke(IPC_AI_CANCEL, args),

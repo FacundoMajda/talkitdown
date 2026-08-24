@@ -1,6 +1,8 @@
 // Entrypoint: wires window + overlay + engine + ipc + tray together.
 import { app, BrowserWindow } from "electron";
 import started from "electron-squirrel-startup";
+import { appendFileSync } from "node:fs";
+import path from "node:path";
 import { createDictationPauseController } from "./dictationPause";
 import { EngineProcess } from "./engine";
 import { forwardEngineMessage, registerIpcHandlers } from "./ipc";
@@ -68,6 +70,22 @@ app.on("ready", () => {
   const bootState = bootSafeUpdate();
 
   mainWindow = createMainWindow();
+
+  // Pipe renderer console.error/warn to a file so we can debug
+  // white-screen / runtime crashes without requiring DevTools.
+  const rendererLogPath = path.join(app.getPath("userData"), "renderer-errors.log");
+  mainWindow.webContents.on("console-message", (_event, level, message) => {
+    // level 0=info, 1=warning, 2=error
+    if (level >= 1) {
+      const line = `${new Date().toISOString()} [${level === 2 ? "ERROR" : "WARN"}] ${message}\n`;
+      try { appendFileSync(rendererLogPath, line); } catch { /* ignore */ }
+    }
+  });
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    const line = `${new Date().toISOString()} [CRASH] reason=${details.reason} exitCode=${details.exitCode}\n`;
+    try { appendFileSync(rendererLogPath, line); } catch { /* ignore */ }
+  });
+
   overlayWindow = createOverlayWindow(); // hidden by default; shown whenever the main window isn't
   tray = createTray(mainWindow, overlayWindow);
   registerIpcHandlers(

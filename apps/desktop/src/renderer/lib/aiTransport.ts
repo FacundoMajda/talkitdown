@@ -15,6 +15,10 @@
  *   useChat({ transport }) → transport.sendMessages() → IPC → main process
  *   main process → streamText → toUIMessageStream → IPC chunks → ReadableStream
  *   ReadableStream → useChat → UIMessage[] → AI Elements render message.parts[]
+ *
+ * IMPORTANT: Do NOT use pipeTo() on the returned ReadableStream — it locks
+ * the stream and prevents processUIMessageStream from reading it. Cleanup
+ * happens in the terminal chunk handler and abort handler.
  */
 import type { ChatTransport, UIMessage, UIMessageChunk } from "ai";
 
@@ -43,8 +47,9 @@ export class IpcChatTransport implements ChatTransport<UIMessage> {
    * The main process runs streamText() → toUIMessageStream() and sends chunks
    * back via IPC ai:stream events.
    *
-   * IMPORTANT: The ReadableStream stays open until a terminal chunk (finish/error/abort)
-   * arrives. The pipeTo cleanup only fires after useChat has fully consumed the stream.
+   * CRITICAL: Do NOT call pipeTo() on this stream. useChat's processUIMessageStream
+   * needs to read from it directly. pipeTo() locks the stream and causes a deadlock.
+   * Cleanup is handled by unsubscribing in the terminal chunk handler.
    */
   async sendMessages(options: {
     trigger: "submit-message" | "regenerate-message";
@@ -52,17 +57,25 @@ export class IpcChatTransport implements ChatTransport<UIMessage> {
     messageId: string | undefined;
     messages: UIMessage[];
     abortSignal: AbortSignal | undefined;
-    // ChatRequestOptions spread (headers, body, metadata) — we ignore these
-    // since our IPC bridge doesn't use HTTP headers/body
     [key: string]: unknown;
   }): Promise<ReadableStream<UIMessageChunk>> {
     const { chatId, messages, abortSignal } = options;
 
     let controller: ReadableStreamDefaultController<UIMessageChunk> | null = null;
+    let subscribed = true;
 
     const stream = new ReadableStream<UIMessageChunk>({
       start: (c) => {
         controller = c;
+      },
+      cancel: () => {
+        // useChat calls stream.cancel() when it stops reading (e.g. user presses stop).
+        // Unsubscribe IPC listener and cancel main process stream.
+        if (subscribed) {
+          subscribed = false;
+          unsubscribe();
+          window.talkitdown.aiCancel({ streamId: chatId }).catch(() => {});
+        }
       },
     });
 
@@ -80,7 +93,8 @@ export class IpcChatTransport implements ChatTransport<UIMessage> {
       // processUIMessageStream in useChat requires this exact ordering.
       controller.enqueue(chunk as UIMessageChunk);
 
-      // Close on terminal chunks — this signals useChat that the stream is done
+      // Close on terminal chunks — this signals useChat that the stream is done.
+      // Also unsubscribe the IPC listener since no more chunks will arrive.
       if (
         chunk.type === "finish" ||
         chunk.type === "error" ||
@@ -92,6 +106,10 @@ export class IpcChatTransport implements ChatTransport<UIMessage> {
           // Already closed — ignore
         }
         controller = null;
+        if (subscribed) {
+          subscribed = false;
+          unsubscribe();
+        }
       }
     });
 
@@ -127,22 +145,13 @@ export class IpcChatTransport implements ChatTransport<UIMessage> {
           // Already closed
         }
         controller = null;
-        unsubscribe();
+        if (subscribed) {
+          subscribed = false;
+          unsubscribe();
+        }
       },
       { once: true },
     );
-
-    // Cleanup IPC listener when the stream is fully consumed.
-    // pipeTo fires close/abort AFTER useChat finishes reading.
-    stream.pipeTo(
-      new WritableStream({
-        close: () => unsubscribe(),
-        abort: () => {
-          window.talkitdown.aiCancel({ streamId: chatId }).catch(() => {});
-          unsubscribe();
-        },
-      }),
-    ).catch(() => {});
 
     return stream;
   }
