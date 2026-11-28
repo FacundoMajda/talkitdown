@@ -23,8 +23,9 @@ describe("providerCategory", () => {
     expect(providerCategory("some_future_provider")).toBe("custom");
   });
 
-  it("classifies commandcode as third-party", () => {
-    expect(providerCategory("commandcode")).toBe("third-party");
+  it("does not offer commandcode (removed by user request)", () => {
+    expect(LLM_PROVIDERS.map((p) => p.value)).not.toContain("commandcode");
+    expect(providerCategory("commandcode")).toBe("custom");
   });
 });
 
@@ -37,8 +38,8 @@ describe("defaultBaseUrl", () => {
     expect(defaultBaseUrl("openai")).toBe("https://api.openai.com/v1");
   });
 
-  it("returns commandcode URL", () => {
-    expect(defaultBaseUrl("commandcode")).toBe("https://api.commandcode.ai/provider/v1");
+  it("returns empty string for removed providers like commandcode", () => {
+    expect(defaultBaseUrl("commandcode")).toBe("");
   });
 
   it("returns empty string for unknown provider", () => {
@@ -58,7 +59,7 @@ describe("LLM_PROVIDERS", () => {
     expect(values).toContain("groq");
     expect(values).toContain("minimax");
     expect(values).toContain("deepseek");
-    expect(values).toContain("commandcode");
+    expect(values).not.toContain("commandcode");
     expect(values).toContain("openrouter");
     expect(values).toContain("mistral");
     expect(values).toContain("google");
@@ -82,8 +83,8 @@ describe("LLM_PROVIDERS", () => {
 });
 
 describe("PROVIDER_MODELS", () => {
-  it("has models for commandcode", () => {
-    expect((PROVIDER_MODELS.commandcode ?? []).length).toBeGreaterThan(0);
+  it("does not have commandcode models (provider removed)", () => {
+    expect(PROVIDER_MODELS.commandcode).toBeUndefined();
   });
 
   it("has models for ollama", () => {

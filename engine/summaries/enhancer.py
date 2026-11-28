@@ -437,7 +437,6 @@ _KNOWN_BASE_URLS = {
     "google": "https://generativelanguage.googleapis.com/v1beta",
     "cohere": "https://api.cohere.com/v1",
     "xai": "https://api.x.ai/v1",
-    "commandcode": "https://api.commandcode.ai/provider/v1",
     "ollama": "",  # resolved by OllamaProvider from OLLAMA_HOST / default
     "anyscale": "https://api.endpoints.anyscale.com/v1",
     "openai_compat": "",  # user-supplied base_url required
@@ -483,8 +482,8 @@ def check_provider_health(timeout: float = 12.0) -> dict:
     - server error (5xx)
     - unreachable (timeout / connect error)
 
-    Default 12s (raised from 6s): routed providers like Command Code can add
-    multi-second cold-start latency before first byte, and reasoning models
+    Default 12s (raised from 6s): routed providers can add multi-second
+    cold-start latency before first byte, and reasoning models
     may spend a moment on hidden tokens even for a max_tokens=1 probe --
     at 6s the Test Connection button reported false "broken connection"
     negatives on a perfectly healthy provider.

@@ -3,7 +3,7 @@
  *
  * Replaces the Python enhancer.py provider resolution with a single, typed,
  * testable layer. Every provider goes through `createOpenAICompatible()` so
- * Command Code, MiniMax, OpenRouter, and any other OpenAI-compatible gateway
+ * MiniMax, OpenRouter, and any other OpenAI-compatible gateway
  * work out of the box. Direct providers (OpenAI, Anthropic) can be added
  * later as dedicated `@ai-sdk/*` adapters.
  */
@@ -18,7 +18,6 @@ import type { LanguageModelV4 } from "@ai-sdk/provider";
 const KNOWN_BASE_URLS: Record<string, string> = {
   openai: "https://api.openai.com/v1",
   anthropic: "https://api.anthropic.com/v1",
-  commandcode: "https://api.commandcode.ai/provider/v1",
   deepseek: "https://api.deepseek.com/v1",
   groq: "https://api.groq.com/openai/v1",
   mistral: "https://api.mistral.ai/v1",
@@ -57,7 +56,7 @@ export function createModel(settings: ProviderSettings): LanguageModelV4 {
   });
 
   // OpenAI-compatible providers expect the full model ID (e.g.
-  // "xiaomi/mimo-v2.5" for Command Code). The `client()` function
+  // "deepseek/deepseek-v4-flash" on OpenRouter). The `client()` function
   // returns a LanguageModelV4 that the AI SDK can use directly.
   return client(settings.model);
 }
