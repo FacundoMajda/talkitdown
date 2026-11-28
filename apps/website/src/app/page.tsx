@@ -3,6 +3,9 @@ import { Navbar } from "@/components/site/navbar";
 import { SiteFooter } from "@/components/site/footer";
 import { Hero } from "@/components/site/hero";
 import { StatsStrip, WorksMarquee } from "@/components/site/social-proof";
+import { HowItWorks } from "@/components/site/how-it-works";
+import { Features } from "@/components/site/features";
+import { UseCases } from "@/components/site/use-cases";
 
 export default function Home() {
   return (
@@ -13,6 +16,9 @@ export default function Home() {
         <Hero />
         <StatsStrip />
         <WorksMarquee />
+        <HowItWorks />
+        <Features />
+        <UseCases />
       </main>
       <SiteFooter />
     </div>
