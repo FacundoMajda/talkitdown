@@ -43,6 +43,21 @@ def test_non_ollama_provider_has_no_hardcoded_model_default(monkeypatch, tmp_pat
     assert settings["llm_model"] is None
 
 
+def test_settings_file_with_utf8_bom_loads_cleanly(monkeypatch, tmp_path):
+    """A settings.json saved with a UTF-8 BOM (e.g. by an external editor)
+    must not crash settings loading -- historical engine.log:
+    `json.decoder.JSONDecodeError: Unexpected UTF-8 BOM (decode using utf-8-sig)`."""
+    _isolate_settings_file(monkeypatch, tmp_path)
+    for var in config._ENV_VARS.values():
+        monkeypatch.delenv(var, raising=False)
+    target = tmp_path / "settings.json"
+    target.write_bytes(b"\xef\xbb\xbf" + b'{"llm_provider": "groq"}')
+
+    settings = config.get_settings()
+
+    assert settings["llm_provider"] == "groq"
+
+
 def test_env_var_overrides_default(monkeypatch, tmp_path):
     _isolate_settings_file(monkeypatch, tmp_path)
     monkeypatch.setenv("TALKITDOWN_LLM_PROVIDER", "groq")
