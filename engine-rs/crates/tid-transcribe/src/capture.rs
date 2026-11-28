@@ -558,9 +558,7 @@ mod linux_impl {
         context
             .connect(None, ContextFlags::NOAUTOSPAWN, None)
             .map_err(|error| {
-                CaptureError::Format(
-                    error.unwrap_or_else(|| "audio server refused".to_owned()),
-                )
+                CaptureError::Format(format!("{error:?} audio server refused"))
             })?;
         let deadline = Instant::now() + CONNECT_TIMEOUT;
         while context.get_state() != ContextState::Ready {
@@ -890,9 +888,7 @@ mod linux_impl {
         stream
             .connect_record(Some(select_name), Some(&attributes), FlagSet::DONT_MOVE)
             .map_err(|error| {
-                CaptureError::Format(
-                    error.unwrap_or_else(|| "cannot open audio device".to_owned()),
-                )
+                CaptureError::Format(format!("{error:?} cannot open audio device"))
             })?;
         let deadline = Instant::now() + CONNECT_TIMEOUT;
         while stream.get_state() != StreamState::Ready {
