@@ -350,6 +350,7 @@ def main() -> None:
 
     hotkey_shutdown.set()
     ptt_shutdown.set()
+    api.shutdown_streams()
     api.stop_transcription()
 
 

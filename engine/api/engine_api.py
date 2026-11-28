@@ -5,6 +5,7 @@ logic beyond wiring.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import threading
@@ -26,6 +27,79 @@ logger = logging.getLogger(__name__)
 # duplicated across both methods' signatures independently.
 DEFAULT_BUFFER_DURATION = 5.0
 DEFAULT_OVERLAP_DURATION = 2.0
+
+# LLM stream lifecycle guards. Poll interval: how often the emitter
+# re-checks the cancel event even when the provider has not produced a
+# chunk. Stall timeout: how long a stream may go without ANY provider data
+# before it self-terminates -- previously cancel was only checked between
+# chunks, so a provider that hung mid-response wedged the stream forever,
+# and daemon-killed runner threads at shutdown left the historical
+# `Task was destroyed but it is pending!` spam in engine.log.
+STREAM_POLL_INTERVAL = 0.25
+STREAM_STALL_TIMEOUT = 60.0
+
+
+class StreamCancelled(Exception):
+    """Raised by _guarded_stream when the user cancelled the stream."""
+
+
+class StreamStalled(Exception):
+    """Raised by _guarded_stream when the provider stops producing data."""
+
+
+async def _guarded_stream(agen, cancel_event, *, poll_interval=None, stall_timeout=None):
+    """Iterate ``agen`` while staying responsive to ``cancel_event`` even
+    when the provider never yields again, and self-terminating when the
+    provider stalls longer than ``stall_timeout`` seconds.
+
+    The provider is consumed by a dedicated task feeding an asyncio.Queue;
+    the polling loop waits on that queue with a short timeout, so a hung
+    provider cannot wedge the stream. Cancellation unwinds the provider
+    generator properly (its cleanup runs) instead of leaving the task
+    pending.
+    """
+    poll = STREAM_POLL_INTERVAL if poll_interval is None else poll_interval
+    stall = STREAM_STALL_TIMEOUT if stall_timeout is None else stall_timeout
+    q: asyncio.Queue = asyncio.Queue()
+
+    async def _consume():
+        try:
+            async for chunk in agen:
+                await q.put(("chunk", chunk))
+            q.put_nowait(("done", None))
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001 -- forwarded to the polling loop
+            q.put_nowait(("error", e))
+
+    consumer = asyncio.create_task(_consume())
+    loop = asyncio.get_running_loop()
+    last_activity = loop.time()
+    try:
+        while True:
+            try:
+                kind, payload = await asyncio.wait_for(q.get(), timeout=poll)
+            except asyncio.TimeoutError:
+                if cancel_event.is_set():
+                    raise StreamCancelled() from None
+                if loop.time() - last_activity >= stall:
+                    raise StreamStalled(f"no provider data for {stall:.0f}s")
+                continue
+            if kind == "error":
+                raise payload
+            if kind == "done":
+                return
+            last_activity = loop.time()
+            yield payload
+            if cancel_event.is_set():
+                raise StreamCancelled() from None
+    finally:
+        if not consumer.done():
+            consumer.cancel()
+        try:
+            await consumer
+        except BaseException:  # noqa: BLE001 -- cancellation / provider cleanup races
+            pass
 
 
 class EngineAPI:
@@ -78,6 +152,11 @@ class EngineAPI:
         # stop yielding chunks. Cooperative cancellation; the generator
         # checks the event between chunks.
         self._stream_cancel_events: dict[str, threading.Event] = {}
+        # Runner threads for in-flight LLM streams (summarize/chat), tracked
+        # so shutdown can join them instead of daemon-killing pending
+        # event-loop tasks at interpreter exit.
+        self._stream_threads: set[threading.Thread] = set()
+        self._stream_threads_lock = threading.Lock()
 
     @property
     def db(self):
@@ -667,34 +746,47 @@ class EngineAPI:
             self._stream_cancel_events[stream_id] = cancel_event
             try:
                 if hasattr(provider, "enhance_stream_async"):
-                    async for chunk in provider.enhance_stream_async(
-                        messages, max_tokens=max_tokens
-                    ):
-                        # Check for cancellation between chunks
-                        if cancel_event.is_set():
-                            logger.info("stream %s cancelled by user", stream_id)
+                    agen = provider.enhance_stream_async(messages, max_tokens=max_tokens)
+                    try:
+                        async for chunk in _guarded_stream(agen, cancel_event):
+                            accumulated += chunk
                             bus.publish(
                                 event_types.SUMMARIZE_STREAM,
                                 {
                                     "stream_id": stream_id,
-                                    "delta": "",
-                                    "done": True,
+                                    "delta": chunk,
+                                    "done": False,
                                     "template_id": template.id,
-                                    "error": "cancelled",
                                 },
                             )
-                            provider.close()
-                            return {"text": accumulated, "json": None, "format": "markdown", "template_id": template.id}
-                        accumulated += chunk
+                    except StreamCancelled:
+                        logger.info("stream %s cancelled by user", stream_id)
                         bus.publish(
                             event_types.SUMMARIZE_STREAM,
                             {
                                 "stream_id": stream_id,
-                                "delta": chunk,
-                                "done": False,
+                                "delta": "",
+                                "done": True,
                                 "template_id": template.id,
+                                "error": "cancelled",
                             },
                         )
+                        provider.close()
+                        return {"text": accumulated, "json": None, "format": "markdown", "template_id": template.id}
+                    except StreamStalled as e:
+                        logger.warning("stream %s stalled: %s", stream_id, e)
+                        bus.publish(
+                            event_types.SUMMARIZE_STREAM,
+                            {
+                                "stream_id": stream_id,
+                                "delta": "",
+                                "done": True,
+                                "template_id": template.id,
+                                "error": f"provider stalled ({e})",
+                            },
+                        )
+                        provider.close()
+                        return {"text": accumulated, "json": None, "format": "markdown", "template_id": template.id}
                 else:
                     # Provider without async streaming (e.g. Ollama). Emit the
                     # full result as a single chunk so the renderer still
@@ -762,15 +854,19 @@ class EngineAPI:
             loop = asyncio.new_event_loop()
         except RuntimeError:
             loop = asyncio.new_event_loop()
-        import threading
 
         def _runner():
             try:
                 loop.run_until_complete(_emit())
             finally:
                 loop.close()
+                with self._stream_threads_lock:
+                    self._stream_threads.discard(runner)
 
-        threading.Thread(target=_runner, name=f"summarize-stream-{stream_id}", daemon=True).start()
+        runner = threading.Thread(target=_runner, name=f"summarize-stream-{stream_id}", daemon=True)
+        with self._stream_threads_lock:
+            self._stream_threads.add(runner)
+        runner.start()
 
         # Return an immediate ack so the renderer knows the stream started.
         return {"stream_id": stream_id, "started": True, "template_id": template.id}
@@ -787,6 +883,24 @@ class EngineAPI:
             return {"cancelled": False, "reason": "stream not found or already finished"}
         cancel.set()
         return {"cancelled": True, "stream_id": stream_id}
+
+    def shutdown_streams(self, timeout: float = 3.0) -> int:
+        """Cancel every in-flight LLM stream and wait for its runner thread
+        to exit, so process shutdown never leaves pending event-loop tasks
+        behind (the historical `Task was destroyed but it is pending!`
+        engine.log spam). Returns how many runner threads exited in time.
+        """
+        for cancel in list(self._stream_cancel_events.values()):
+            cancel.set()
+        with self._stream_threads_lock:
+            threads = list(self._stream_threads)
+        deadline = time.monotonic() + timeout
+        exited = 0
+        for t in threads:
+            t.join(max(0.05, deadline - time.monotonic()))
+            if not t.is_alive():
+                exited += 1
+        return exited
 
     def chat_stream(
         self,
@@ -844,19 +958,29 @@ class EngineAPI:
             self._stream_cancel_events[stream_id] = cancel_event
             try:
                 if hasattr(provider, "enhance_stream_async"):
-                    async for chunk in provider.enhance_stream_async(messages, max_tokens=2000):
-                        if cancel_event.is_set():
+                    agen = provider.enhance_stream_async(messages, max_tokens=2000)
+                    try:
+                        async for chunk in _guarded_stream(agen, cancel_event):
+                            accumulated += chunk
                             bus.publish(
                                 event_types.SUMMARIZE_STREAM,
-                                {"stream_id": stream_id, "delta": "", "done": True, "error": "cancelled"},
+                                {"stream_id": stream_id, "delta": chunk, "done": False},
                             )
-                            provider.close()
-                            return {"text": accumulated, "cancelled": True}
-                        accumulated += chunk
+                    except StreamCancelled:
                         bus.publish(
                             event_types.SUMMARIZE_STREAM,
-                            {"stream_id": stream_id, "delta": chunk, "done": False},
+                            {"stream_id": stream_id, "delta": "", "done": True, "error": "cancelled"},
                         )
+                        provider.close()
+                        return {"text": accumulated, "cancelled": True}
+                    except StreamStalled as e:
+                        logger.warning("chat stream %s stalled: %s", stream_id, e)
+                        bus.publish(
+                            event_types.SUMMARIZE_STREAM,
+                            {"stream_id": stream_id, "delta": "", "done": True, "error": f"provider stalled ({e})"},
+                        )
+                        provider.close()
+                        return {"text": accumulated, "error": f"provider stalled ({e})"}
                 else:
                     # Non-streaming provider
                     raw = provider._chat_raw(messages, max_tokens=2000, temperature=0.3)
@@ -894,8 +1018,13 @@ class EngineAPI:
                 loop.run_until_complete(_emit())
             finally:
                 loop.close()
+                with self._stream_threads_lock:
+                    self._stream_threads.discard(runner)
 
-        threading.Thread(target=_runner, name=f"chat-stream-{stream_id}", daemon=True).start()
+        runner = threading.Thread(target=_runner, name=f"chat-stream-{stream_id}", daemon=True)
+        with self._stream_threads_lock:
+            self._stream_threads.add(runner)
+        runner.start()
         return {"stream_id": stream_id, "started": True}
 
     def set_llm_api_key(self, key: str) -> dict:
