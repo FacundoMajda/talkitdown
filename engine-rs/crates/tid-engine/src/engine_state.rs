@@ -750,6 +750,30 @@ impl EngineState {
         }
     }
 
+    pub fn export_session(&self, args: &Value) -> Result<Value, StateError> {
+        let session_id = string_arg(args, "session_id")
+            .ok_or_else(|| StateError::BadArgs("session_id required"))?;
+        let path = self
+            .store
+            .lock()
+            .expect("store mutex poisoned")
+            .export_session_markdown(&session_id)
+            .map_err(|error| StateError::Message(error.to_string()))?;
+        Ok(json!({ "path": path }))
+    }
+
+    pub fn export_session_srt(&self, args: &Value) -> Result<Value, StateError> {
+        let session_id = string_arg(args, "session_id")
+            .ok_or_else(|| StateError::BadArgs("session_id required"))?;
+        let path = self
+            .store
+            .lock()
+            .expect("store mutex poisoned")
+            .export_session_srt(&session_id)
+            .map_err(|error| StateError::Message(error.to_string()))?;
+        Ok(json!({ "path": path }))
+    }
+
     pub fn check_llm_health(&self) -> Result<Value, StateError> {
         let map = self.settings.lock().expect("settings mutex poisoned").clone();
         let name = settings::string_setting(&map, "llm_provider", "ollama");

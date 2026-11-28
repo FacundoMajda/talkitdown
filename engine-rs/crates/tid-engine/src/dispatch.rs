@@ -148,6 +148,14 @@ impl Registry {
                 let state = Arc::clone(&state);
                 Box::new(move |_args| state.check_llm_health().map_err(|e| e.to_string()))
             })
+            .with_handler("export_session", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.export_session(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("export_session_srt", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.export_session_srt(args).map_err(|e| e.to_string()))
+            })
     }
 
     fn handler(&self, cmd: &str) -> Option<&Handler> {

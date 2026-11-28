@@ -1,4 +1,7 @@
-﻿use std::path::Path;
+﻿pub mod markdown;
+pub mod srt;
+
+use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use thiserror::Error;
@@ -46,6 +49,8 @@ pub enum StorageError {
     Sqlite(#[from] rusqlite::Error),
     #[error("io failure: {0}")]
     Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Export(String),
 }
 
 pub struct SessionRow {
@@ -87,6 +92,7 @@ pub struct TranscriptLine {
 
 pub struct SessionStore {
     conn: Connection,
+    db_path: PathBuf,
 }
 
 impl SessionStore {
@@ -97,7 +103,10 @@ impl SessionStore {
         let conn = Connection::open(db_path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        let store = SessionStore { conn };
+        let store =         SessionStore {
+            conn,
+            db_path: db_path.to_path_buf(),
+        };
         store.run_migrations()?;
         Ok(store)
     }
