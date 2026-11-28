@@ -168,9 +168,10 @@ const en = {
     yearly: "Yearly",
     noteUsd: "Prices in USD, billed monthly.",
     noteYearly: "Yearly billing pays the same monthly rate in one annual payment.",
-    noteArs: (rateName: string) => `Precios en pesos · cotización dólar ${rateName} de hoy · Pagás con Mercado Pago`,
+    noteArs: (rateName: string) =>
+      `De un argentino, para argentinos — precios preferenciales, redondeados en pesos. Cotización dólar ${rateName} de hoy · Pagás con Mercado Pago.`,
     noteArsPending: "Precios en pesos · cotizándose…",
-    mpTag: "Mercado Pago · en pesos",
+    mpTag: "Mercado Pago",
     mpPending: "Actualizando cotización…",
     mpCta: "Pagar con Mercado Pago",
     footer: "No credit card required to start.",
@@ -222,7 +223,6 @@ const en = {
     source: "Source",
     reqTitle: "System requirements",
     req: [
-      ["RAM", "4 GB"],
       ["GPU", "None — CPU-only"],
       ["Internet", "Not required"],
       ["Account", "Not required"],
@@ -375,9 +375,10 @@ const es: typeof en = {
     yearly: "Anual",
     noteUsd: "Precios en USD, facturación mensual.",
     noteYearly: "La facturación anual paga la misma tarifa mensual en un solo pago anual.",
-    noteArs: (rateName: string) => `Precios en pesos · cotización dólar ${rateName} de hoy · Pagás con Mercado Pago`,
+    noteArs: (rateName: string) =>
+      `De un argentino, para argentinos — precios preferenciales, redondeados en pesos. Cotización dólar ${rateName} de hoy · Pagás con Mercado Pago.`,
     noteArsPending: "Precios en pesos · cotizándose…",
-    mpTag: "Mercado Pago · en pesos",
+    mpTag: "Mercado Pago",
     mpPending: "Actualizando cotización…",
     mpCta: "Pagar con Mercado Pago",
     footer: "No se necesita tarjeta de crédito para empezar.",
@@ -429,7 +430,6 @@ const es: typeof en = {
     source: "Código fuente",
     reqTitle: "Requisitos del sistema",
     req: [
-      ["RAM", "4 GB"],
       ["GPU", "Ninguna — solo CPU"],
       ["Internet", "No se necesita"],
       ["Cuenta", "No se necesita"],

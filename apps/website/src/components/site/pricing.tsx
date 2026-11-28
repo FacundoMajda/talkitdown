@@ -67,7 +67,7 @@ function TierCard({
         tier.featured && "border-foreground"
       )}
     >
-      <div className="p-6 pb-0">
+      <div className="p-5 pb-0">
         <div className="flex items-start justify-between gap-2">
           <h3 className="t-title min-w-0 flex-1 text-xs text-foreground">
             {tier.name}
@@ -83,11 +83,13 @@ function TierCard({
             </span>
           )}
         </div>
-        <div className="mt-4 flex flex-col">
+        <div className="mt-4 flex min-w-0 flex-col">
           <span
-            className={`font-mono tabular-nums text-foreground ${
-              tier.per ? "text-3xl xl:text-4xl" : "text-2xl"
-            }`}
+            className={cn(
+              "font-mono tabular-nums text-foreground",
+              tier.per ? "text-2xl xl:text-3xl" : "text-xl",
+              !tier.per && "break-words"
+            )}
           >
             {price}
           </span>
@@ -106,7 +108,7 @@ function TierCard({
           {tier.tagline}
         </p>
       </div>
-      <div className="flex-1 p-6">
+      <div className="flex-1 p-5">
         <ul className="space-y-2.5">
           {tier.features.map((feature) => (
             <li
@@ -119,7 +121,7 @@ function TierCard({
           ))}
         </ul>
       </div>
-      <div className="p-6 pt-0">
+      <div className="p-5 pt-0">
         {tier.soon ? (
           <span className="t-label inline-flex h-10 w-full items-center justify-center border border-border text-muted-foreground">
             {tier.cta}

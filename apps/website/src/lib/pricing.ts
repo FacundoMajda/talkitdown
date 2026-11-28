@@ -39,9 +39,9 @@ export async function fetchArsRate(): Promise<ArsRate | null> {
   }
 }
 
-/** Round UP to the nearest 10 pesos, so the live rate never shows a stale-looking number. */
+/** Round UP to the nearest 100 pesos: clean numbers for a live rate. */
 export function arsFromUsd(usd: number, rate: number): number {
-  return Math.ceil((usd * rate) / 10) * 10;
+  return Math.ceil((usd * rate) / 100) * 100;
 }
 
 export function formatArs(value: number): string {
