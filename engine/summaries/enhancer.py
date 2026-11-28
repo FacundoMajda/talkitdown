@@ -154,6 +154,18 @@ class LLMProvider(ABC):
         """Release HTTP resources. Override if needed."""
 
 
+_THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_reasoning(text: str) -> tuple[str, bool]:
+    if not text:
+        return text, False
+    stripped, count = _THINK_RE.subn("", text)
+    if count:
+        return stripped.strip(), True
+    return text, False
+
+
 def _post_with_retry(
     client: httpx.Client,
     url: str,
@@ -201,6 +213,9 @@ class OpenAICompatProvider(LLMProvider):
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
+        parsed = urlparse(self.base_url)
+        self._is_ollama_host = parsed.port == 11434
+        self.reasoning_stripped = False
         self._client = httpx.Client(timeout=timeout)
 
     def _build_headers(self) -> dict:
@@ -243,25 +258,42 @@ class OpenAICompatProvider(LLMProvider):
         max_tokens: int,
         temperature: float,
     ) -> str:
-        response = _post_with_retry(
-            self._client,
-            f"{self.base_url}/chat/completions",
-            json={
-                "model": self.model,
-                "messages": messages,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-            },
-            headers=self._build_headers(),
-        )
+        payload = self._chat_completion_payload(messages, max_tokens=max_tokens, temperature=temperature)
+        headers = self._build_headers()
+        response = self._post_chat_completion(payload, headers)
+        if response is None and "reasoning_effort" in payload:
+            payload.pop("reasoning_effort", None)
+            response = self._post_chat_completion(payload, headers)
         if response is None:
             return ""
         try:
             data = response.json()
-            return (data["choices"][0]["message"]["content"] or "").strip()
+            content, stripped = _strip_reasoning((data["choices"][0]["message"]["content"] or ""))
+            self.reasoning_stripped = stripped
+            return content.strip()
         except (KeyError, IndexError, ValueError) as e:
             logger.error("Unexpected LLM response format: %s", e)
             return ""
+
+    def _chat_completion_payload(self, messages, *, max_tokens, temperature):
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if self._is_ollama_host:
+            payload["reasoning_effort"] = "none"
+        return payload
+
+    def _post_chat_completion(self, payload, headers):
+        return _post_with_retry(
+            self._client,
+            f"{self.base_url}/chat/completions",
+            json=payload,
+            headers=headers,
+            max_retries=0,
+        )
 
     def _chat_stream_unsafe(
         self,
@@ -356,6 +388,7 @@ class OllamaProvider(LLMProvider):
         self.model = model
         raw = (base_url or os.environ.get("OLLAMA_HOST", "http://localhost:11434")).rstrip("/")
         self.base_url = raw
+        self.reasoning_stripped = False
         self._client = httpx.Client(timeout=timeout)
 
     def _chat_raw_unsafe(
@@ -386,7 +419,9 @@ class OllamaProvider(LLMProvider):
             return ""
         try:
             data = response.json()
-            return (data.get("response") or "").strip()
+            text, stripped = _strip_reasoning(data.get("response") or "")
+            self.reasoning_stripped = stripped
+            return text.strip()
         except ValueError as e:
             logger.error("Unexpected Ollama response format: %s", e)
             return ""
