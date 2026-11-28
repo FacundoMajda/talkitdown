@@ -74,7 +74,7 @@ const TIERS: Tier[] = [
   },
   {
     name: "Teams",
-    monthly: "$15.99",
+    monthly: "$10",
     per: "/seat/mo",
     tagline: "For teams that live in meetings.",
     features: [

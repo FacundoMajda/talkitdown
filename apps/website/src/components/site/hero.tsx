@@ -89,23 +89,13 @@ export function Hero() {
           </div>
 
           <Reveal delay={300}>
-            <div className="flex gap-12 lg:flex-col lg:items-end lg:text-right">
-              <div>
-                <h5 className="font-mono text-5xl tabular-nums text-primary md:text-6xl">
-                  0
-                </h5>
-                <p className="t-label mt-1 text-muted-foreground">
-                  bytes uploaded — ever
-                </p>
-              </div>
-              <div>
-                <h5 className="font-mono text-5xl tabular-nums text-foreground md:text-6xl">
-                  4 GB
-                </h5>
-                <p className="t-label mt-1 text-muted-foreground">
-                  RAM, no GPU needed
-                </p>
-              </div>
+            <div className="lg:text-right">
+              <h5 className="font-mono text-5xl tabular-nums text-primary md:text-6xl">
+                0
+              </h5>
+              <p className="t-label mt-1 text-muted-foreground">
+                bytes uploaded — ever
+              </p>
             </div>
           </Reveal>
         </div>
