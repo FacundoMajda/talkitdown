@@ -1,0 +1,11 @@
+[package]
+name = "tid-transcribe"
+description = "Zero-loss transcription queue and transcript update types"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tid-protocol = { path = "../tid-protocol" }
+serde.workspace = true
+serde_json.workspace = true

@@ -1,25 +1,14 @@
-//! Command dispatch — the Rust mirror of `engine/main.py`'s
-//! `build_commands` + `dispatch_line`.
-
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 use tid_protocol::{Event, Reply, Request, RequestError};
 
-/// Where replies and events go (stdout in production; a Vec in tests).
 pub trait Sink {
     fn emit(&mut self, line: &str);
 }
 
-/// A command handler receives the request's `args` object and returns the
-/// JSON-serializable result, or an error message (serialized exactly like
-/// Python's `str(exc)` in the error reply).
 pub type Handler = Box<dyn Fn(&Value) -> Result<Value, String> + Send + Sync>;
 
-/// The 26 command names of the current Python contract
-/// (`engine/main.py::build_commands`). The Rust engine must accept every
-/// one of them; a name missing here would break the desktop app the moment
-/// it flips to this binary.
 pub const COMMAND_NAMES: &[&str] = &[
     "start_transcription",
     "stop_transcription",
@@ -50,9 +39,6 @@ pub const COMMAND_NAMES: &[&str] = &[
     "transcribe_file",
 ];
 
-/// Command registry. The scaffold registers every contract name as
-/// "not implemented yet" so the wire surface is complete from day one;
-/// subsequent slices bind real handlers one command at a time.
 pub struct Registry {
     handlers: BTreeMap<String, Handler>,
 }
@@ -67,7 +53,6 @@ impl Registry {
         self
     }
 
-    /// Scaffold registry: every contract command present, none implemented.
     pub fn scaffold() -> Registry {
         let mut registry = Registry::new();
         for name in COMMAND_NAMES {
@@ -91,11 +76,6 @@ impl Default for Registry {
     }
 }
 
-/// Dispatch one request line, mirroring `dispatch_line`:
-/// - success + id present -> `{"id", "result"}` reply
-/// - failure              -> ERROR event always; `{"id", "error"}` reply
-///                             only when an id was recoverable
-/// - the raw line is never echoed anywhere
 pub fn dispatch_line(line: &str, registry: &Registry, sink: &mut impl Sink) {
     let request = Request::parse(line);
     match request {
@@ -122,7 +102,6 @@ pub fn dispatch_line(line: &str, registry: &Registry, sink: &mut impl Sink) {
             }
         },
         Err(RequestError::InvalidJson) => {
-            // No id recoverable: ERROR event only, never an error reply.
             sink.emit(&Event::error("invalid JSON on stdin").to_line());
         }
         Err(RequestError::Malformed(id)) => {

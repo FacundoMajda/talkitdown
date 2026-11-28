@@ -1,26 +1,6 @@
-//! Wire types for talkitdown's engine stdio JSON IPC contract.
-//!
-//! Mirrors `engine/main.py` exactly so the Rust engine is a drop-in
-//! replacement for the Python one:
-//!
-//! - Requests arrive on stdin, one JSON object per line:
-//!   `{"cmd": "...", "args": {...}, "id": <any JSON>}` — `args` and `id`
-//!   are optional (`args` defaults to `{}`).
-//! - Replies go to stdout, one JSON object per line:
-//!   `{"id": ..., "result": ...}` on success, `{"id": ..., "error": "..."}`
-//!   on failure. Replies are only emitted when the request carried an `id`.
-//! - Events go to stdout, one JSON object per line:
-//!   `{"event": "<EventName>", "data": {...}}`.
-//!
-//! Bytes in, bytes out: no length prefixes, no framing beyond the newline,
-//! and every write must be flushed immediately (the Python side uses
-//! `print(..., flush=True)`).
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// One request line from a client. `args` defaults to an empty object,
-/// matching Python's `msg.get("args") or {}`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Request {
     pub cmd: String,
@@ -28,16 +8,10 @@ pub struct Request {
     pub id: Option<Value>,
 }
 
-/// Parse failure modes for a request line.
 #[derive(Debug, thiserror::Error, PartialEq)]
 pub enum RequestError {
-    /// The line is not valid JSON at all — no `id` can be recovered, so the
-    /// caller may only emit an ERROR event (never an error reply).
     #[error("invalid JSON")]
     InvalidJson,
-    /// Valid JSON but not shaped like a request (missing `cmd`, not an
-    /// object, ...). The raw `id` is preserved for an error reply when
-    /// present, matching `dispatch_line`'s behavior.
     #[error("not a request: {0:?}")]
     Malformed(Option<Value>),
 }
@@ -60,7 +34,6 @@ impl Request {
     }
 }
 
-/// One reply line to stdout. Only emitted for requests that carried an `id`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Reply {
@@ -74,8 +47,6 @@ impl Reply {
     }
 }
 
-/// Bus event names, mirroring `engine/events/event_types.py` verbatim.
-/// The wire spelling is what clients subscribe to; do not reword these.
 pub mod event_names {
     pub const AUDIO_STARTED: &str = "AudioStarted";
     pub const PARTIAL_TRANSCRIPT: &str = "PartialTranscript";
@@ -91,7 +62,6 @@ pub mod event_names {
     pub const SUMMARIZE_STREAM: &str = "SummarizeStream";
 }
 
-/// One event line to stdout: `{"event": name, "data": {...}}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Event {
     pub event: String,
