@@ -1,6 +1,6 @@
 ﻿[package]
 name = "tid-engine"
-description = "talkitdown's Rust engine â€” drop-in replacement for the Python engine process"
+description = "talkitdown's Rust engine - drop-in replacement for the Python engine process"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,8 +14,10 @@ tid-protocol = { path = "../tid-protocol" }
 tid-storage = { path = "../tid-storage" }
 tid-llm = { path = "../tid-llm" }
 ureq.workspace = true
-windows = { version = "0.62", features = ["Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_System_Com"] }
 tid-transcribe = { path = "../tid-transcribe" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.62", features = ["Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_UI_Input_KeyboardAndMouse", "Win32_Foundation", "Win32_System_Com"] }
