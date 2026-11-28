@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/tid-protocol", "crates/tid-engine", "crates/tid-transcribe", "crates/tid-storage"]
+members = ["crates/tid-protocol", "crates/tid-engine", "crates/tid-transcribe", "crates/tid-storage", "crates/tid-llm"]
 
 [workspace.package]
 edition = "2021"

@@ -1,0 +1,13 @@
+[package]
+name = "tid-llm"
+description = "LLM enhancement layer: provider resolution, templates, chat client with guarded streaming"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tid-protocol = { path = "../tid-protocol" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
