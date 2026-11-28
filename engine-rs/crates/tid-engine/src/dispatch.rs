@@ -108,6 +108,46 @@ impl Registry {
                 let state = Arc::clone(&state);
                 Box::new(move |args| state.set_settings(args).map_err(|e| e.to_string()))
             })
+            .with_handler("summarize", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.summarize(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("summarize_structured", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.summarize_structured(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("summarize_stream", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.summarize_stream(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("cancel_summarize", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.cancel_summarize(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("chat_stream", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.chat_stream(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("list_templates", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.list_templates().map_err(|e| e.to_string()))
+            })
+            .with_handler("list_llm_models", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.list_llm_models().map_err(|e| e.to_string()))
+            })
+            .with_handler("set_llm_api_key", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.set_llm_api_key(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("check_llm_provider", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.check_llm_provider().map_err(|e| e.to_string()))
+            })
+            .with_handler("check_llm_health", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.check_llm_health().map_err(|e| e.to_string()))
+            })
     }
 
     fn handler(&self, cmd: &str) -> Option<&Handler> {

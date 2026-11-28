@@ -14,10 +14,22 @@ pub struct LiveHandle {
     pub transcriber: Mutex<Option<LiveTranscriber>>,
 }
 
+pub struct LlmRuntime {
+    pub api_key: String,
+    pub cancels: std::collections::BTreeMap<String, Arc<std::sync::atomic::AtomicBool>>,
+}
+
+impl LlmRuntime {
+    fn new() -> LlmRuntime {
+        LlmRuntime { api_key: String::new(), cancels: std::collections::BTreeMap::new() }
+    }
+}
+
 pub struct EngineState {
     pub store: Mutex<SessionStore>,
     pub settings: Mutex<BTreeMap<String, Value>>,
     pub live: Mutex<Option<LiveHandle>>,
+    pub llm: Mutex<LlmRuntime>,
     pub emit: Arc<dyn Fn(&tid_protocol::Event) + Send + Sync>,
 }
 
@@ -41,6 +53,8 @@ pub enum StateError {
     NotRunning,
     #[error("{0}")]
     BadArgs(&'static str),
+    #[error("{0}")]
+    Message(String),
 }
 
 impl EngineState {
@@ -54,6 +68,7 @@ impl EngineState {
             store: Mutex::new(store),
             settings: Mutex::new(settings_map),
             live: Mutex::new(None),
+            llm: Mutex::new(LlmRuntime::new()),
             emit,
         })
     }
@@ -315,6 +330,510 @@ impl EngineState {
         self.store.lock().expect("store mutex poisoned").update_session_meta(session_id, Some(title), None, Some(false))?;
         Ok(json!({ "renamed": true }))
     }
+
+    fn llm_config(&self) -> Result<tid_llm::provider::ProviderConfig, StateError> {
+        let map = self.settings.lock().expect("settings mutex poisoned").clone();
+        let runtime_key = self
+            .llm
+            .lock()
+            .expect("llm mutex poisoned")
+            .api_key
+            .clone();
+        let env_key = std::env::var("TALKITDOWN_LLM_API_KEY").unwrap_or_default();
+        let key = if !runtime_key.is_empty() {
+            runtime_key
+        } else if !env_key.is_empty() {
+            env_key
+        } else {
+            settings::string_setting(&map, "llm_api_key", "")
+        };
+        let timeout = settings::number_setting(&map, "llm_timeout", 15.0).max(1.0) as u64;
+        tid_llm::provider::ProviderConfig::resolve(
+            &settings::string_setting(&map, "llm_provider", "ollama"),
+            &settings::string_setting(&map, "llm_model", ""),
+            &settings::string_setting(&map, "llm_base_url", ""),
+            &key,
+            timeout,
+        )
+        .map_err(|error| StateError::Message(error.to_string()))
+    }
+
+    fn resolved_language(&self) -> Option<String> {
+        let map = self.settings.lock().expect("settings mutex poisoned").clone();
+        let language = settings::string_setting(&map, "transcription_language", "auto");
+        if language == "auto" { None } else { Some(language) }
+    }
+
+    pub fn summarize(&self, args: &Value) -> Result<Value, StateError> {
+        let transcript = string_arg(args, "transcript").unwrap_or_default();
+        let notes = string_arg(args, "notes").unwrap_or_default();
+        let language = self.resolved_language();
+        let mut messages = tid_llm::templates::build_messages(&transcript, &notes, Some("clean"), None);
+        if let Some(code) = &language {
+            messages.push(tid_llm::client::Message::new(
+                "system",
+                format!("Respond in language code {code}."),
+            ));
+        }
+        let client = tid_llm::client::ChatClient::new(self.llm_config()?)
+            .map_err(|error| StateError::Message(error.to_string()))?;
+        let output = client
+            .chat_raw(&messages, 2000, 0.1)
+            .map_err(|error| StateError::Message(error.to_string()))?;
+        Ok(json!({ "text": if output.text.is_empty() { transcript } else { output.text } }))
+    }
+
+    pub fn summarize_structured(&self, args: &Value) -> Result<Value, StateError> {
+        let transcript = string_arg(args, "transcript").unwrap_or_default();
+        let notes = string_arg(args, "notes").unwrap_or_default();
+        let template_id = string_arg(args, "template_id").unwrap_or_else(|| "clean".to_owned());
+        let custom = args
+            .get("custom_template")
+            .and_then(tid_llm::templates::parse_custom_template);
+        let template = tid_llm::templates::resolve_template(Some(&template_id), custom.as_ref());
+        let output_format = template.output_format().to_owned();
+        let max_tokens = template.max_output_tokens();
+        let language = self.resolved_language();
+        let fallback = || {
+            json!({
+                "text": transcript,
+                "json": Value::Null,
+                "format": "markdown",
+                "template_id": template_id,
+            })
+        };
+        let config = match self.llm_config() {
+            Ok(config) => config,
+            Err(_) => return Ok(fallback()),
+        };
+        let mut messages = tid_llm::templates::build_messages(&transcript, &notes, Some(&template_id), custom.as_ref());
+        if let Some(code) = &language {
+            messages.push(tid_llm::client::Message::new(
+                "system",
+                format!("Respond in language code {code}."),
+            ));
+        }
+        let Ok(client) = tid_llm::client::ChatClient::new(config) else {
+            return Ok(fallback());
+        };
+        let Ok(output) = client.chat_raw(&messages, max_tokens, 0.1) else {
+            return Ok(fallback());
+        };
+        let raw = if output.text.is_empty() { transcript.clone() } else { output.text };
+        if output_format == "json" {
+            match serde_json::from_str::<Value>(&raw) {
+                Ok(parsed) => {
+                    return Ok(json!({
+                        "text": raw,
+                        "json": parsed,
+                        "format": "json",
+                        "template_id": template_id,
+                    }));
+                }
+                Err(_) => return Ok(fallback()),
+            }
+        }
+        Ok(json!({
+            "text": raw,
+            "json": Value::Null,
+            "format": "markdown",
+            "template_id": template_id,
+        }))
+    }
+
+    pub fn list_templates(&self) -> Result<Value, StateError> {
+        let templates: Vec<Value> = tid_llm::templates::BUILTIN_TEMPLATES
+            .iter()
+            .map(|template| {
+                json!({
+                    "id": template.id,
+                    "label": template.label,
+                    "description": template.description,
+                    "output_format": template.output_format,
+                    "system_prompt": template.system_prompt,
+                    "user_instructions": template.user_instructions,
+                    "max_output_tokens": template.max_output_tokens,
+                    "built_in": true,
+                })
+            })
+            .collect();
+        Ok(Value::Array(templates))
+    }
+
+    pub fn set_llm_api_key(&self, args: &Value) -> Result<Value, StateError> {
+        let key = string_arg(args, "key").unwrap_or_default();
+        self.llm.lock().expect("llm mutex poisoned").api_key = key;
+        Ok(json!({ "set": true }))
+    }
+
+    pub fn cancel_summarize(&self, args: &Value) -> Result<Value, StateError> {
+        let stream_id = string_arg(args, "stream_id")
+            .ok_or_else(|| StateError::BadArgs("stream_id required"))?;
+        let flag = self
+            .llm
+            .lock()
+            .expect("llm mutex poisoned")
+            .cancels
+            .get(&stream_id)
+            .cloned();
+        match flag {
+            Some(flag) => {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                Ok(json!({ "cancelled": true, "stream_id": stream_id }))
+            }
+            None => Ok(json!({
+                "cancelled": false,
+                "reason": "stream not found or already finished"
+            })),
+        }
+    }
+
+    pub fn summarize_stream(&self, args: &Value) -> Result<Value, StateError> {
+        let transcript = string_arg(args, "transcript").unwrap_or_default();
+        let notes = string_arg(args, "notes").unwrap_or_default();
+        let template_id = string_arg(args, "template_id").unwrap_or_else(|| "clean".to_owned());
+                let custom = args
+            .get("custom_template")
+            .and_then(tid_llm::templates::parse_custom_template);
+                let template = tid_llm::templates::resolve_template(Some(&template_id), custom.as_ref());
+        let output_format = template.output_format().to_owned();
+        let max_tokens = template.max_output_tokens();
+        let stream_id = format!("sv-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.llm
+            .lock()
+            .expect("llm mutex poisoned")
+            .cancels
+            .insert(stream_id.clone(), Arc::clone(&cancel));
+
+        let language = self.resolved_language();
+        let mut messages = tid_llm::templates::build_messages(&transcript, &notes, Some(&template_id), custom.as_ref());
+        if let Some(code) = &language {
+            messages.push(tid_llm::client::Message {
+                role: "system".to_owned(),
+                content: format!("Respond in language code {code}."),
+            });
+        }
+        let config = match self.llm_config() {
+            Ok(config) => config,
+            Err(error) => {
+                self.llm.lock().expect("llm mutex poisoned").cancels.remove(&stream_id);
+                self.emit_stream_done(&stream_id, &output_format.clone(), &error.to_string(), None);
+                return Ok(json!({ "stream_id": stream_id, "started": true, "template_id": template_id, "error": error.to_string() }));
+            }
+        };
+
+        let emitter = Arc::clone(&self.emit);
+        let done_stream_id = stream_id.clone();
+        let done_format = output_format.clone();
+        let done_template_id = template_id.clone();
+        let expects_json = output_format == "json";
+        std::thread::Builder::new()
+            .name(format!("summarize-stream-{stream_id}"))
+            .spawn(move || {
+                let run = || -> Result<String, String> {
+                    let client = tid_llm::client::ChatClient::new(config.clone()).map_err(|e| e.to_string())?;
+                    let mut guard = client.stream(&messages, max_tokens, 0.1, Arc::clone(&cancel)).map_err(|e| e.to_string())?;
+                    let mut accumulated = String::new();
+                    loop {
+                        match guard.next_chunk() {
+                            Ok(Some(tid_llm::client::StreamItem::Delta(delta))) => {
+                                accumulated.push_str(&delta);
+                                emitter(&tid_protocol::Event::new(
+                                    tid_protocol::event_names::SUMMARIZE_STREAM,
+                                    json!({ "stream_id": done_stream_id, "delta": delta, "done": false, "template_id": done_template_id }),
+                                ));
+                            }
+                            Ok(Some(tid_llm::client::StreamItem::Stalled)) => {
+                                return Err("provider stalled".to_owned());
+                            }
+                            Ok(None) => return Ok(accumulated),
+                            Err(error) => return Err(error.to_string()),
+                        }
+                    }
+                };
+                match run() {
+                    Ok(text) => {
+                        let parsed = if expects_json {
+                            serde_json::from_str::<Value>(&text).ok()
+                        } else {
+                            None
+                        };
+                        emitter(&tid_protocol::Event::new(
+                            tid_protocol::event_names::SUMMARIZE_STREAM,
+                            json!({
+                                "stream_id": done_stream_id,
+                                "delta": "",
+                                "done": true,
+                                "template_id": done_template_id,
+                                "json": parsed,
+                                "format": done_format,
+                            }),
+                        ));
+                    }
+                    Err(error) => {
+                        emitter(&tid_protocol::Event::new(
+                            tid_protocol::event_names::SUMMARIZE_STREAM,
+                            json!({
+                                "stream_id": done_stream_id,
+                                "delta": "",
+                                "done": true,
+                                "template_id": done_template_id,
+                                "format": done_format,
+                                "error": error,
+                            }),
+                        ));
+                    }
+                }
+            })
+            .map_err(|error| StateError::Message(error.to_string()))?;
+
+        Ok(json!({ "stream_id": stream_id, "started": true, "template_id": template_id }))
+    }
+
+    fn emit_stream_done(&self, stream_id: &str, format: &str, error: &str, template_id: Option<&str>) {
+        (self.emit)(&tid_protocol::Event::new(
+            tid_protocol::event_names::SUMMARIZE_STREAM,
+            json!({
+                "stream_id": stream_id,
+                "delta": "",
+                "done": true,
+                "template_id": template_id,
+                "format": format,
+                "error": error,
+            }),
+        ));
+    }
+
+    pub fn chat_stream(&self, args: &Value) -> Result<Value, StateError> {
+        let stream_id = string_arg(args, "stream_id").unwrap_or_else(|| format!("chat-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+        let transcript = string_arg(args, "transcript").unwrap_or_default();
+        let question = string_arg(args, "question").unwrap_or_default();
+        let mut messages = vec![tid_llm::client::Message {
+            role: "system".to_owned(),
+            content: format!(
+                "You are a helpful assistant that answers questions about a transcript. The transcript is provided below. Answer the user's questions based ONLY on the content of the transcript. If the transcript doesn't contain enough information to answer, say so. Be concise and direct. When you reference something from the transcript, quote the relevant part.\n\nTranscript:\n{transcript}"
+            ),
+        }];
+        if let Some(history) = args.get("history").and_then(Value::as_array) {
+            for entry in history {
+                let role = entry.get("role").and_then(Value::as_str).unwrap_or("user");
+                let content = entry.get("content").and_then(Value::as_str).unwrap_or("");
+                messages.push(tid_llm::client::Message { role: role.to_owned(), content: content.to_owned() });
+            }
+        }
+        messages.push(tid_llm::client::Message { role: "user".to_owned(), content: question });
+
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.llm
+            .lock()
+            .expect("llm mutex poisoned")
+            .cancels
+            .insert(stream_id.clone(), Arc::clone(&cancel));
+
+        let config = match self.llm_config() {
+            Ok(config) => config,
+            Err(error) => {
+                self.llm.lock().expect("llm mutex poisoned").cancels.remove(&stream_id);
+                self.emit_stream_done(&stream_id, "markdown", &error.to_string(), None);
+                return Ok(json!({ "stream_id": stream_id, "started": true, "error": error.to_string() }));
+            }
+        };
+
+        let emitter = Arc::clone(&self.emit);
+        let done_stream_id = stream_id.clone();
+        std::thread::Builder::new()
+            .name(format!("chat-stream-{stream_id}"))
+            .spawn(move || {
+                let run = || -> Result<String, String> {
+                    let client = tid_llm::client::ChatClient::new(config.clone()).map_err(|e| e.to_string())?;
+                    let mut guard = client.stream(&messages, 2000, 0.3, Arc::clone(&cancel)).map_err(|e| e.to_string())?;
+                    let mut accumulated = String::new();
+                    loop {
+                        match guard.next_chunk() {
+                            Ok(Some(tid_llm::client::StreamItem::Delta(delta))) => {
+                                accumulated.push_str(&delta);
+                                emitter(&tid_protocol::Event::new(
+                                    tid_protocol::event_names::SUMMARIZE_STREAM,
+                                    json!({ "stream_id": done_stream_id, "delta": delta, "done": false }),
+                                ));
+                            }
+                            Ok(Some(tid_llm::client::StreamItem::Stalled)) => {
+                                return Err("provider stalled".to_owned());
+                            }
+                            Ok(None) => return Ok(accumulated),
+                            Err(error) => return Err(error.to_string()),
+                        }
+                    }
+                };
+                match run() {
+                    Ok(_) => {
+                        emitter(&tid_protocol::Event::new(
+                            tid_protocol::event_names::SUMMARIZE_STREAM,
+                            json!({ "stream_id": done_stream_id, "delta": "", "done": true }),
+                        ));
+                    }
+                    Err(error) => {
+                        emitter(&tid_protocol::Event::new(
+                            tid_protocol::event_names::SUMMARIZE_STREAM,
+                            json!({ "stream_id": done_stream_id, "delta": "", "done": true, "error": error }),
+                        ));
+                    }
+                }
+            })
+            .map_err(|error| StateError::Message(error.to_string()))?;
+
+        Ok(json!({ "stream_id": stream_id, "started": true }))
+    }
+
+    pub fn list_llm_models(&self) -> Result<Value, StateError> {
+        let config = match self.llm_config() {
+            Ok(config) => config,
+            Err(_) => return Ok(json!([])),
+        };
+        let url = format!("{}/models", config.base_url.trim_end_matches('/'));
+        let mut request = ureq::get(&url);
+        if !config.api_key.is_empty() {
+            request = request.set("Authorization", &format!("Bearer {}", config.api_key));
+        }
+        let models: Vec<Value> = request
+            .call()
+            .ok()
+            .and_then(|response| response.into_json::<Value>().ok())
+            .and_then(|body| {
+                body.get("data")
+                    .and_then(Value::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| {
+                                let id = item.get("id").and_then(Value::as_str)?;
+                                Some(json!({ "id": id, "name": id }))
+                            })
+                            .collect()
+                    })
+            })
+            .unwrap_or_default();
+        Ok(Value::Array(models))
+    }
+
+    pub fn check_llm_provider(&self) -> Result<Value, StateError> {
+        let map = self.settings.lock().expect("settings mutex poisoned").clone();
+        let name = settings::string_setting(&map, "llm_provider", "ollama");
+        let base_url = {
+            let explicit = settings::string_setting(&map, "llm_base_url", "");
+            if !explicit.is_empty() {
+                explicit
+            } else {
+                match tid_llm::provider::ProviderConfig::resolve(
+                    &name,
+                    "",
+                    "",
+                    "",
+                    15,
+                ) {
+                    Ok(config) => config.base_url,
+                    Err(_) => String::new(),
+                }
+            }
+        };
+        if base_url.is_empty() {
+            return Ok(json!({ "available": false, "provider": name }));
+        }
+        let host_port = split_host_port(&base_url);
+        match std::net::TcpStream::connect_timeout(
+            &host_port,
+            std::time::Duration::from_millis(1500),
+        ) {
+            Ok(_) => Ok(json!({ "available": true, "provider": name })),
+            Err(_) => Ok(json!({ "available": false, "provider": name })),
+        }
+    }
+
+    pub fn check_llm_health(&self) -> Result<Value, StateError> {
+        let map = self.settings.lock().expect("settings mutex poisoned").clone();
+        let name = settings::string_setting(&map, "llm_provider", "ollama");
+        if name == "ollama" {
+            let reachable = self.check_llm_provider()?;
+            if reachable["available"].as_bool().unwrap_or(false) {
+                return Ok(json!({ "available": true, "provider": "ollama", "status_code": 200, "hint": "Ollama is running" }));
+            }
+            return Ok(json!({ "available": false, "provider": "ollama", "status_code": Value::Null, "hint": "Ollama is not running" }));
+        }
+        let config = match self.llm_config() {
+            Ok(config) => config,
+            Err(_) => {
+                return Ok(json!({
+                    "available": false,
+                    "provider": name,
+                    "status_code": Value::Null,
+                    "hint": "No base URL configured for this provider",
+                }));
+            }
+        };
+        let client = match tid_llm::client::ChatClient::new(config.clone()) {
+            Ok(client) => client,
+            Err(error) => {
+                return Ok(json!({
+                    "available": false,
+                    "provider": name,
+                    "status_code": Value::Null,
+                    "hint": error.to_string(),
+                }));
+            }
+        };
+        let probe = vec![tid_llm::client::Message { role: "user".to_owned(), content: "hi".to_owned() }];
+        match client.chat_raw(&probe, 1, 0.0) {
+            Ok(_) => Ok(json!({ "available": true, "provider": name, "status_code": 200, "hint": "OK" })),
+            Err(error) => {
+                let text = error.to_string();
+                let status = extract_status(&text);
+                let hint = match status {
+                    Some(401) => "API key rejected",
+                    Some(403) => "Key lacks permission",
+                    Some(404) => "Endpoint not found (check base URL)",
+                    Some(429) => "Rate limited (provider is up)",
+                    Some(code) if code >= 500 => "Provider server error",
+                    _ => "Unreachable",
+                };
+                Ok(json!({
+                    "available": status.map(|code| code == 429 || code >= 500).unwrap_or(false),
+                    "provider": name,
+                    "status_code": status,
+                    "hint": hint,
+                }))
+            }
+        }
+    }
+}
+
+fn string_arg(args: &Value, key: &str) -> Option<String> {
+    args.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn split_host_port(base_url: &str) -> std::net::SocketAddr {
+    let trimmed = base_url
+        .trim_start_matches("http://")
+        .trim_start_matches("https://");
+    let host_part = trimmed.split('/').next().unwrap_or("localhost:80");
+    let (host, port) = match host_part.rsplit_once(':') {
+        Some((host, port)) => (host.to_owned(), port.parse().unwrap_or(80)),
+        None => (host_part.to_owned(), if base_url.starts_with("https") { 443 } else { 80 }),
+    };
+    use std::net::ToSocketAddrs;
+    (host.as_str(), port)
+        .to_socket_addrs()
+        .map(|mut addrs| addrs.next().unwrap_or_else(|| "127.0.0.1:80".parse().unwrap()))
+        .unwrap_or_else(|_| "127.0.0.1:80".parse().unwrap())
+}
+
+fn extract_status(error_text: &str) -> Option<u16> {
+    let marker = error_text.find("status ")?;
+    let digits: String = error_text[marker + 7..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits.parse().ok()
 }
 
 fn json_list_devices(devices: Vec<capture::DeviceInfo>) -> Value {
@@ -449,5 +968,129 @@ mod tests {
         let (state, _rx) = state_with_events();
         let result = state.stop_transcription();
         assert!(matches!(result, Err(StateError::NotRunning)));
+    }
+
+    #[test]
+    fn list_templates_matches_the_python_shape() {
+        let _guard = test_lock().lock().unwrap();
+        let _dir = TempAppData::new("templates");
+        let (state, _rx) = state_with_events();
+        let templates = state.list_templates().expect("templates");
+        let list = templates.as_array().unwrap();
+        assert_eq!(list.len(), 4);
+        let first = &list[0];
+        assert_eq!(first["id"], "clean");
+        assert_eq!(first["built_in"], true);
+        assert!(first["system_prompt"].as_str().unwrap().contains("filler words"));
+        for template in list {
+            assert!(template["max_output_tokens"].as_u64().unwrap() > 0);
+        }
+    }
+
+    #[test]
+    fn summarize_structured_falls_back_gracefully_without_a_provider() {
+        let _guard = test_lock().lock().unwrap();
+        let _dir = TempAppData::new("fallback");
+        let (state, _rx) = state_with_events();
+        let result = state
+            .summarize_structured(&json!({
+                "transcript": "palabras dichas en la reunion",
+                "template_id": "clean",
+            }))
+            .expect("fallback shape");
+        assert_eq!(result["text"], "palabras dichas en la reunion");
+        assert_eq!(result["template_id"], "clean");
+        assert!(result["json"].is_null());
+    }
+
+    #[test]
+    fn cancel_summarize_reports_unknown_streams() {
+        let _guard = test_lock().lock().unwrap();
+        let _dir = TempAppData::new("cancel");
+        let (state, _rx) = state_with_events();
+        let result = state
+            .cancel_summarize(&json!({"stream_id": "sv-nonexistent"}))
+            .expect("cancel");
+        assert_eq!(result["cancelled"], false);
+    }
+
+    #[test]
+    fn summarize_stream_emits_done_event_through_the_real_path() {
+        let _guard = test_lock().lock().unwrap();
+        let _dir = TempAppData::new("stream");
+        let (state, rx) = state_with_events();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (stream, _) = match listener.accept() {
+                Ok(pair) => pair,
+                Err(_) => return,
+            };
+            let mut reader = std::io::BufReader::new(&stream);
+            use std::io::{BufRead, Read};
+            let mut line = String::new();
+            let mut content_length = 0usize;
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if line.trim().is_empty() {
+                            break;
+                        }
+                        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                            content_length = value.trim().parse().unwrap_or(0);
+                        }
+                    }
+                }
+            }
+            let mut body = vec![0u8; content_length];
+            let _ = reader.read_exact(&mut body);
+            let mut writer = std::io::BufWriter::new(stream.try_clone().unwrap());
+            use std::io::Write;
+            let body = "data: {\"choices\":[{\"delta\":{\"content\":\"hola \"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"mundo\"}}]}\n\ndata: [DONE]\n\n";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            writer.write_all(response.as_bytes()).unwrap();
+            writer.flush().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        });
+        std::env::set_var("TALKITDOWN_LLM_BASE_URL", &format!("http://127.0.0.1:{port}/v1"));
+        state
+            .set_settings(&json!({"settings": {"llm_provider": "openai_compat", "llm_base_url": format!("http://127.0.0.1:{port}/v1"), "llm_model": "test"}}))
+            .unwrap();
+
+        let ack = state
+            .summarize_stream(&json!({"transcript": "texto de prueba", "template_id": "clean"}))
+            .expect("stream must start");
+        assert_eq!(ack["started"], true);
+        let stream_id = ack["stream_id"].as_str().unwrap().to_owned();
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut done = false;
+        let mut deltas = String::new();
+        while std::time::Instant::now() < deadline {
+            match rx.recv_timeout(std::time::Duration::from_millis(100)) {
+                Ok(event) if event.event == tid_protocol::event_names::SUMMARIZE_STREAM => {
+                    if event.data["stream_id"].as_str() == Some(stream_id.as_str()) {
+                        if let Some(delta) = event.data["delta"].as_str() {
+                            deltas.push_str(delta);
+                        }
+                        if event.data["done"].as_bool().unwrap_or(false) {
+                            done = true;
+                            break;
+                        }
+                    }
+                }
+                Ok(_) => {}
+                Err(_) => {}
+            }
+        }
+        assert!(done, "stream never finished");
+        assert!(deltas.contains("hola") && deltas.contains("mundo"), "deltas: {deltas}");
+        std::env::remove_var("TALKITDOWN_LLM_BASE_URL");
     }
 }

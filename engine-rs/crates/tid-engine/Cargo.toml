@@ -12,6 +12,8 @@ path = "src/main.rs"
 [dependencies]
 tid-protocol = { path = "../tid-protocol" }
 tid-storage = { path = "../tid-storage" }
+tid-llm = { path = "../tid-llm" }
+ureq.workspace = true
 tid-transcribe = { path = "../tid-transcribe" }
 serde.workspace = true
 serde_json.workspace = true

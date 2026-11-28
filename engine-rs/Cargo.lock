@@ -612,9 +612,11 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tid-llm",
  "tid-protocol",
  "tid-storage",
  "tid-transcribe",
+ "ureq",
 ]
 
 [[package]]
