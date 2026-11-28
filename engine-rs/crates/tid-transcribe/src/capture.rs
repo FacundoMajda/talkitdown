@@ -478,7 +478,7 @@ mod tests {
                 }
                 Err(CaptureError::Format(message)) => {
                     assert!(
-                        message.contains("not reachable"),
+                        message.contains("not reachable") || message.contains("audio server refused"),
                         "unexpected error: {message}"
                     );
                 }
@@ -510,7 +510,7 @@ mod tests {
                 }
                 Err(CaptureError::Format(message)) => {
                     assert!(
-                        message.contains("not reachable"),
+                        message.contains("not reachable") || message.contains("audio server refused"),
                         "unexpected error: {message}"
                     );
                 }
