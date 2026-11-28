@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "tid-transcribe"
 description = "Zero-loss transcription queue and transcript update types"
 version.workspace = true
@@ -13,3 +13,5 @@ ndarray.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+[dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_System_Com"] }
