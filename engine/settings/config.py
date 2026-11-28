@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 from engine.locations import app_data_dir
@@ -28,6 +29,7 @@ _ENV_VARS = {
     "dictation_audio_feedback": "TALKITDOWN_DICTATION_AUDIO_FEEDBACK",
     "dictation_activation_mode": "TALKITDOWN_DICTATION_ACTIVATION_MODE",
     "active_mode": "TALKITDOWN_ACTIVE_MODE",
+    "transcription_language": "TALKITDOWN_TRANSCRIPTION_LANGUAGE",
     "toggle_hotkey": "TALKITDOWN_TOGGLE_HOTKEY",
     "push_to_talk_key": "TALKITDOWN_PUSH_TO_TALK_KEY",
     "vad_energy_threshold": "TALKITDOWN_VAD_ENERGY_THRESHOLD",
@@ -76,6 +78,16 @@ _DICTATION_ACTIVATION_MODES = ("toggle", "push_to_talk")
 # toggle) persists here as the single source of truth all three surfaces
 # read from.
 _ACTIVE_MODES = ("dictate", "transcribe")
+
+_LANGUAGE_RE = re.compile(r"^(auto|[a-z]{2,3})$")
+
+
+def _validate_language(value) -> str:
+    """A language hint for transcription: "auto" (model self-detects) or an
+    ISO 639 code. Anything else falls back to "auto" -- callers that need the
+    real supported set validate against the loaded model's vocab."""
+    text = str(value or "").strip().lower()
+    return text if _LANGUAGE_RE.match(text) else "auto"
 
 # toggle_hotkey is a free-form "mod+mod+...+key" combo the user records in
 # Settings (see SettingsSheet.tsx's HotkeyRecorder) -- e.g. "ctrl+shift+space"
@@ -269,6 +281,8 @@ def get_settings() -> dict:
             _resolve("dictation_activation_mode", "toggle"), _DICTATION_ACTIVATION_MODES, "toggle"
         ),
         "active_mode": _clamp(_resolve("active_mode", "transcribe"), _ACTIVE_MODES, "transcribe"),
+        "transcription_language": _validate_language(_resolve("transcription_language", "auto")),
+        "transcription_language": _validate_language(_resolve("transcription_language", "auto")),
         "toggle_hotkey": toggle_hotkey if _is_valid_hotkey(toggle_hotkey) else DEFAULT_TOGGLE_HOTKEY,
         "push_to_talk_key": _clamp(push_to_talk_key, _PUSH_TO_TALK_KEYS, DEFAULT_PUSH_TO_TALK_KEY),
         "vad_energy_threshold": (

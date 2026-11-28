@@ -55,6 +55,18 @@ def test_settings_file_with_utf8_bom_loads_cleanly(monkeypatch, tmp_path):
     assert settings["llm_provider"] == "groq"
 
 
+def test_transcription_language_accepts_auto_and_iso_codes(monkeypatch, tmp_path):
+    target = _isolate_settings_file(monkeypatch, tmp_path)
+    target.write_text('{"transcription_language": "ES"}', encoding="utf-8")
+    assert config.get_settings()["transcription_language"] == "es"
+
+    target.write_text('{"transcription_language": "auto"}', encoding="utf-8")
+    assert config.get_settings()["transcription_language"] == "auto"
+
+    target.write_text('{"transcription_language": "not a language"}', encoding="utf-8")
+    assert config.get_settings()["transcription_language"] == "auto"
+
+
 def test_env_var_overrides_default(monkeypatch, tmp_path):
     _isolate_settings_file(monkeypatch, tmp_path)
     monkeypatch.setenv("TALKITDOWN_LLM_PROVIDER", "groq")

@@ -16,6 +16,8 @@ pub enum ModelError {
     Io(#[from] std::io::Error),
     #[error("invalid model shape: {detail}")]
     InvalidShape { detail: String },
+    #[error("unsupported language: {code}")]
+    UnsupportedLanguage { code: String },
 }
 
 const ENCODER_FILE: &str = "encoder-model.int8.onnx";

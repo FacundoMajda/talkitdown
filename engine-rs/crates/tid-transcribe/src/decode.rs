@@ -69,9 +69,32 @@ fn detokenize(vocab: &[String], tokens: &[(u32, u64)]) -> String {
 }
 
 impl ParakeetModel {
-    pub fn transcribe(&mut self, samples: &[f32]) -> Result<Transcript, DecodeError> {
+    pub fn supported_language(&self, code: &str) -> bool {
+        self.vocab.iter().any(|token| token == &format!("<|{code}|>"))
+    }
+
+    pub fn transcribe(
+        &mut self,
+        samples: &[f32],
+        language_hint: Option<&str>,
+    ) -> Result<Transcript, DecodeError> {
+        if let Some(code) = language_hint {
+            if !self.supported_language(code) {
+                return Err(DecodeError::Model(ModelError::UnsupportedLanguage {
+                    code: code.to_owned(),
+                }));
+            }
+        }
+        self.decode(samples)
+    }
+
+    fn decode(&mut self, samples: &[f32]) -> Result<Transcript, DecodeError> {
         if samples.is_empty() {
-            return Ok(Transcript { text: String::new(), tokens: Vec::new(), detected_language: None });
+            return Ok(Transcript {
+                text: String::new(),
+                tokens: Vec::new(),
+                detected_language: None,
+            });
         }
         let wave = Tensor::from_array(([1i64, samples.len() as i64], samples.to_vec()))?;
         let wave_lens = Tensor::from_array(([1i64], vec![samples.len() as i64]))?;
@@ -188,7 +211,7 @@ mod tests {
         let samples =
             crate::audio::decode_wav_16k(std::path::Path::new(&wav)).expect("wav must decode");
         let mut model = ParakeetModel::load(&paths).expect("model must load");
-        let transcript = model.transcribe(&samples).expect("decode must not fail");
+        let transcript = model.transcribe(&samples, None).expect("decode must not fail");
         println!("TRANSCRIPT: {}", transcript.text);
         assert!(!transcript.text.is_empty(), "speech must produce text");
     }
@@ -199,7 +222,7 @@ mod tests {
         let paths = real_model().expect("model files must exist");
         let mut model = ParakeetModel::load(&paths).expect("model must load");
         let silence = vec![0f32; 16_000];
-        let transcript = model.transcribe(&silence).expect("decode must not fail");
+        let transcript = model.transcribe(&silence, None).expect("decode must not fail");
         assert!(
             transcript.text.is_empty(),
             "silence must not produce text: {:?}",
