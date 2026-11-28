@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import * as React from "react";
 
@@ -168,17 +168,17 @@ const en = {
     yearly: "Yearly",
     noteUsd: "Prices in USD, billed monthly.",
     noteYearly: "Yearly billing pays the same monthly rate in one annual payment.",
-    noteArs: (rateName: string) =>
-      `De un argentino, para argentinos — precios preferenciales, redondeados en pesos. Cotización dólar ${rateName} de hoy · Pagás con Mercado Pago.`,
+    noteArs: "Precios en pesos · Pagás con Mercado Pago.",
     noteArsPending: "Precios en pesos · cotizándose…",
     mpTag: "Mercado Pago",
     mpPending: "Actualizando cotización…",
     mpCta: "Pagar con Mercado Pago",
     footer: "No credit card required to start.",
-    slots: " Early Adopter slots left — lock in the lowest price forever and shape the product directly.",
+    slotsLead: "Early Adopter — 50 spots",
+    slots: " — lock in the lowest price forever and help shape the product directly.",
     tiers: {
       free: { name: "Free", tagline: "Enough to see if it fits your day.", features: ["Full dictation and transcription", "7-day transcript history", "100% offline"], cta: "Download free" },
-      earlyAdopter: { name: "Early Adopter", tagline: "Lock in the lowest price. Shape what comes next.", features: ["Unlimited dictation and transcription", "Unlimited transcript history", "AI meeting summaries", "AI action items", "Watermark-free export", "Price locked in forever"], cta: "Join the 150" },
+      earlyAdopter: { name: "Early Adopter", tagline: "Lock in the lowest price. Shape what comes next.", features: ["Unlimited dictation and transcription", "Unlimited transcript history", "AI meeting summaries", "AI action items", "Watermark-free export", "Price locked in forever"], cta: "Join the 50" },
       pro: { name: "Pro", tagline: "For anyone who talks more than they type.", features: ["Unlimited dictation and transcription", "Unlimited transcript history", "AI meeting summaries", "AI action items", "Watermark-free export"], cta: "Get Pro" },
       teams: { name: "Teams", tagline: "For teams that live in meetings.", features: ["Everything in Pro, per seat", "AI meeting summaries", "Centralized billing, per-seat privacy", "Priority support"], cta: "Contact us" },
       enterprise: { name: "Enterprise", tagline: "For companies that need it locked down.", features: ["SSO and admin controls", "Custom deployment", "Dedicated support"], cta: "Talk to us" },
@@ -375,17 +375,17 @@ const es: typeof en = {
     yearly: "Anual",
     noteUsd: "Precios en USD, facturación mensual.",
     noteYearly: "La facturación anual paga la misma tarifa mensual en un solo pago anual.",
-    noteArs: (rateName: string) =>
-      `De un argentino, para argentinos — precios preferenciales, redondeados en pesos. Cotización dólar ${rateName} de hoy · Pagás con Mercado Pago.`,
+    noteArs: "Precios en pesos · Pagás con Mercado Pago.",
     noteArsPending: "Precios en pesos · cotizándose…",
     mpTag: "Mercado Pago",
     mpPending: "Actualizando cotización…",
     mpCta: "Pagar con Mercado Pago",
     footer: "No se necesita tarjeta de crédito para empezar.",
-    slots: " lugares de Early Adopter disponibles — congela el precio más bajo para siempre y moldea el producto directamente.",
+    slotsLead: "Early Adopter — 50 lugares",
+    slots: " — congelá el precio más bajo para siempre y ayudá a moldear el producto.",
     tiers: {
       free: { name: "Free", tagline: "Suficiente para saber si entra en tu día.", features: ["Dictado y transcripción completos", "Historial de transcripciones de 7 días", "100% offline"], cta: "Descargar gratis" },
-      earlyAdopter: { name: "Early Adopter", tagline: "Congela el precio más bajo. Moldea lo que viene.", features: ["Dictado y transcripción ilimitados", "Historial de transcripciones ilimitado", "Resúmenes de reuniones con IA", "Tareas accionables con IA", "Exportación sin marca de agua", "Precio congelado para siempre"], cta: "Únete a los 150" },
+      earlyAdopter: { name: "Early Adopter", tagline: "Congela el precio más bajo. Moldea lo que viene.", features: ["Dictado y transcripción ilimitados", "Historial de transcripciones ilimitado", "Resúmenes de reuniones con IA", "Tareas accionables con IA", "Exportación sin marca de agua", "Precio congelado para siempre"], cta: "Sumate a los 50" },
       pro: { name: "Pro", tagline: "Para los que hablan más de lo que tipean.", features: ["Dictado y transcripción ilimitados", "Historial de transcripciones ilimitado", "Resúmenes de reuniones con IA", "Tareas accionables con IA", "Exportación sin marca de agua"], cta: "Obtener Pro" },
       teams: { name: "Teams", tagline: "Para equipos que viven en reuniones.", features: ["Todo lo de Pro, por puesto", "Resúmenes de reuniones con IA", "Facturación centralizada, privacidad por puesto", "Soporte prioritario"], cta: "Contactanos" },
       enterprise: { name: "Enterprise", tagline: "Para empresas que necesitan todo bajo llave.", features: ["SSO y controles de administrador", "Despliegue personalizado", "Soporte dedicado"], cta: "Hablanos" },

@@ -53,7 +53,9 @@ function mdFor(locale: Locale): string {
 
   lines.push(isEs ? "## Privacidad" : "## Privacy");
   lines.push(
-    c.privacy.lines.map((l) => `${t(l.a)}${t(l.b)}`).join(" ")
+    c.privacy.lines
+      .map((l: { a: string; b: string }) => `${t(l.a)}${t(l.b)}`)
+      .join(" ")
   );
   for (const p of c.privacy.pillars) lines.push(`- **${p.title}**: ${p.body}`);
   lines.push("");

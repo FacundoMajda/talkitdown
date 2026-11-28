@@ -13,7 +13,6 @@ import {
   setMode,
   subscribeMode,
   subscribeRate,
-  ARS_RATE_NAME,
   type PricingMode,
 } from "@/lib/pricing";
 import { useCopy, useLocale } from "@/lib/i18n";
@@ -292,7 +291,7 @@ export function Pricing() {
         <p className="t-meta mb-10 text-muted-foreground">
           {ars
             ? rate
-              ? copy.pricing.noteArs(ARS_RATE_NAME)
+              ? copy.pricing.noteArs
               : copy.pricing.noteArsPending
             : yearly
               ? copy.pricing.noteYearly
@@ -311,7 +310,9 @@ export function Pricing() {
             {copy.pricing.footer}
           </p>
           <p className="t-body text-sm text-muted-foreground">
-            <span className="font-mono text-primary">150 of 150</span>
+            <span className="font-mono text-primary">
+              {copy.pricing.slotsLead}
+            </span>
             {copy.pricing.slots}
           </p>
         </div>
