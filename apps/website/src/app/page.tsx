@@ -10,6 +10,8 @@ import { Comparison } from "@/components/site/comparison";
 import { Privacy } from "@/components/site/privacy";
 import { Pricing } from "@/components/site/pricing";
 import { Faq } from "@/components/site/faq";
+import { Updates } from "@/components/site/updates";
+import { DownloadCta } from "@/components/site/cta";
 
 export default function Home() {
   return (
@@ -27,6 +29,8 @@ export default function Home() {
         <Privacy />
         <Pricing />
         <Faq />
+        <Updates />
+        <DownloadCta />
       </main>
       <SiteFooter />
     </div>
