@@ -19,7 +19,7 @@ function MarqueeRow({
   items,
   reverse,
 }: {
-  items: { name: string; icon?: string; lucide?: boolean }[];
+  items: { name: string; icon?: string; lucide?: boolean; color?: boolean }[];
   reverse?: boolean;
 }) {
   return (
@@ -43,8 +43,14 @@ function MarqueeRow({
           >
             {item.icon ? (
               // Brand marks are static local assets; next/image adds nothing here.
+              // Monochrome marks (Simple Icons) need inversion on dark backgrounds.
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={item.icon} alt="" aria-hidden className="size-4" />
+              <img
+                src={item.icon}
+                alt=""
+                aria-hidden
+                className={`size-4 ${item.color ? "" : "dark:invert"}`}
+              />
             ) : (
               <AudioLines className="size-4" aria-hidden />
             )}

@@ -14,6 +14,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { GithubIcon } from "@/components/site/icons";
+import { ThemeToggle } from "@/components/site/theme-toggle";
 import { useCopy, useLocale, type Locale } from "@/lib/i18n";
 
 function localeRoot(locale: Locale): string {
@@ -91,6 +92,7 @@ export function Navbar() {
           >
             {other === "es" ? "ES" : "EN"}
           </Link>
+          <ThemeToggle />
           <Button size="sm" className="h-9 rounded-lg px-4" asChild>
             <a href="#download">
               <Download className="size-4" />
@@ -122,15 +124,18 @@ export function Navbar() {
                   </a>
                 ))}
                 <Separator />
-                <a
-                  href="https://github.com/FacundoMajda/talkitdown"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-2 rounded-md px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-                >
-                  <GithubIcon className="size-4" />
-                  GitHub
-                </a>
+                <div className="flex items-center justify-between px-3 py-2">
+                  <a
+                    href="https://github.com/FacundoMajda/talkitdown"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    <GithubIcon className="size-4" />
+                    GitHub
+                  </a>
+                  <ThemeToggle />
+                </div>
               </nav>
             </SheetContent>
           </Sheet>

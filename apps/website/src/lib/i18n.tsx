@@ -56,8 +56,8 @@ const en = {
     appsLabel: "Dictation — writes into any app",
     sourcesLabel: "Transcription — hears anything your speakers play",
     apps: [
-      { name: "VS Code", icon: "/icons/vscode.svg" },
-      { name: "Slack", icon: "/icons/slack.svg" },
+      { name: "VS Code", icon: "/icons/vscode.svg", color: true },
+      { name: "Slack", icon: "/icons/slack.svg", color: true },
       { name: "Gmail", icon: "/icons/gmail.svg" },
       { name: "Notion", icon: "/icons/notion.svg" },
       { name: "Obsidian", icon: "/icons/obsidian.svg" },
