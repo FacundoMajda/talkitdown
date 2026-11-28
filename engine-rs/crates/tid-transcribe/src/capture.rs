@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+﻿use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -533,7 +533,7 @@ mod linux_impl {
     use libpulse_binding::mainloop::standard::{IterateResult, Mainloop};
     use libpulse_binding::sample::{Format, Spec};
     use libpulse_binding::stream::{FlagSet, PeekResult, State as StreamState, Stream};
-    use libpulse_binding::Operation;
+    use libpulse_binding::operation::Operation;
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -616,10 +616,10 @@ mod linux_impl {
     }
 
     fn with_introspection<T>(
-        gather: impl FnOnce(&Context) -> Result<T, CaptureError>,
+        gather: impl FnOnce(&mut Mainloop, &Context) -> Result<T, CaptureError>,
     ) -> Result<T, CaptureError> {
         let (mut mainloop, context) = connect()?;
-        let result = gather(&context);
+        let result = gather(&mut mainloop, &context);
         let _ = context.disconnect();
         result
     }
@@ -643,7 +643,7 @@ mod linux_impl {
     }
 
     pub(super) fn list_sinks() -> Result<Vec<DeviceInfo>, CaptureError> {
-        with_introspection(|context| {
+        with_introspection(|mainloop, context| {
             let entries = Rc::new(RefCell::new(Ok(Vec::new())));
             let callback_entries = Rc::clone(&entries);
             let operation = context.introspect().get_sink_info_list(move |result| {
@@ -668,7 +668,7 @@ mod linux_impl {
                     })
                 });
             });
-            let status = run_to_completion(&mut mainloop, &operation);
+            let status = run_to_completion(&mut *mainloop, &operation);
             drop(operation);
             let list = entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
                 CaptureError::Format("audio device listing failed".to_owned())
@@ -688,7 +688,7 @@ mod linux_impl {
     }
 
     pub(super) fn list_sources() -> Result<Vec<DeviceInfo>, CaptureError> {
-        with_introspection(|context| {
+        with_introspection(|mainloop, context| {
             let entries = Rc::new(RefCell::new(Ok(Vec::new())));
             let callback_entries = Rc::clone(&entries);
             let operation = context.introspect().get_source_info_list(move |result| {
@@ -713,7 +713,7 @@ mod linux_impl {
                     })
                 });
             });
-            let status = run_to_completion(&mut mainloop, &operation);
+            let status = run_to_completion(&mut *mainloop, &operation);
             drop(operation);
             let list = entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
                 CaptureError::Format("audio device listing failed".to_owned())
@@ -739,7 +739,7 @@ mod linux_impl {
                 let Some(device) = devices.iter().find(|device| device.index == *index) else {
                     return Err(CaptureError::DeviceNotFound);
                 };
-                let monitors = with_introspection(|context| {
+                let monitors = with_introspection(|mainloop, context| {
                     let entries = Rc::new(RefCell::new(Ok(Vec::new())));
                     let callback_entries = Rc::clone(&entries);
                     let operation = context.introspect().get_sink_info_list(move |result| {
@@ -756,7 +756,7 @@ mod linux_impl {
                             Some((display, monitor.to_owned()))
                         });
                     });
-                    let status = run_to_completion(&mut mainloop, &operation);
+                    let status = run_to_completion(&mut *mainloop, &operation);
                     drop(operation);
                     status?;
                     entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
@@ -775,7 +775,7 @@ mod linux_impl {
                 let Some(device) = devices.iter().find(|device| device.index == *index) else {
                     return Err(CaptureError::DeviceNotFound);
                 };
-                let names = with_introspection(|context| {
+                let names = with_introspection(|mainloop, context| {
                     let entries = Rc::new(RefCell::new(Ok(Vec::new())));
                     let callback_entries = Rc::clone(&entries);
                     let operation = context.introspect().get_source_info_list(move |result| {
@@ -792,7 +792,7 @@ mod linux_impl {
                             Some((display, name.to_owned()))
                         });
                     });
-                    let status = run_to_completion(&mut mainloop, &operation);
+                    let status = run_to_completion(&mut *mainloop, &operation);
                     drop(operation);
                     status?;
                     entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
