@@ -1,6 +1,6 @@
-[package]
+﻿[package]
 name = "tid-engine"
-description = "talkitdown's Rust engine — drop-in replacement for the Python engine process"
+description = "talkitdown's Rust engine â€” drop-in replacement for the Python engine process"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,5 +11,8 @@ path = "src/main.rs"
 
 [dependencies]
 tid-protocol = { path = "../tid-protocol" }
+tid-storage = { path = "../tid-storage" }
+tid-transcribe = { path = "../tid-transcribe" }
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true

@@ -1,4 +1,6 @@
-pub mod dispatch;
+﻿pub mod dispatch;
+pub mod engine_state;
+pub mod settings;
 
 use std::io::{BufRead, Write};
 
@@ -32,7 +34,28 @@ impl<W: Write> dispatch::Sink for LineSink<'_, W> {
 }
 
 fn main() -> std::io::Result<()> {
+    let emitter: std::sync::Arc<dyn Fn(&tid_protocol::Event) + Send + Sync> =
+        std::sync::Arc::new(|event| {
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(event.to_line().as_bytes());
+            let _ = out.write_all(b"\n");
+            let _ = out.flush();
+        });
+    let state = match crate::engine_state::EngineState::open(emitter) {
+        Ok(state) => std::sync::Arc::new(state),
+        Err(error) => {
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(
+                tid_protocol::Event::error(&format!("engine state failed: {error}"))
+                    .to_line()
+                    .as_bytes(),
+            );
+            let _ = out.write_all(b"\n");
+            let _ = out.flush();
+            return Ok(());
+        }
+    };
     let stdin = std::io::stdin().lock();
     let stdout = std::io::stdout().lock();
-    run(stdin, stdout, &dispatch::Registry::scaffold())
+    run(stdin, stdout, &dispatch::Registry::production(state))
 }

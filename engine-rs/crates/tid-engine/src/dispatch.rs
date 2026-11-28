@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+﻿use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use serde_json::Value;
 use tid_protocol::{Event, Reply, Request, RequestError};
@@ -63,6 +64,50 @@ impl Registry {
             );
         }
         registry
+    }
+
+    pub fn production(state: crate::engine_state::StateRef) -> Registry {
+        Registry::scaffold()
+            .with_handler("start_transcription", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.start_transcription(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("stop_transcription", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.stop_transcription().map_err(|e| e.to_string()))
+            })
+            .with_handler("search", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.search(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("get_transcript", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.get_transcript(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("delete_session", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.delete_session(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("rename_session", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.rename_session(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("list_devices", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.list_devices().map_err(|e| e.to_string()))
+            })
+            .with_handler("list_input_devices", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.list_input_devices().map_err(|e| e.to_string()))
+            })
+            .with_handler("get_settings", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.get_settings().map_err(|e| e.to_string()))
+            })
+            .with_handler("set_settings", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.set_settings(args).map_err(|e| e.to_string()))
+            })
     }
 
     fn handler(&self, cmd: &str) -> Option<&Handler> {
