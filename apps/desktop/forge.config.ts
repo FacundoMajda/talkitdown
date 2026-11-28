@@ -29,10 +29,10 @@ const config: ForgeConfig = {
     new MakerSquirrel({
       setupIcon: '../../build/icon.ico',
       setupExe: 'talkitdown-Setup.exe',
-    }),
+    }, ['win32']),
     new MakerZIP({}, ['darwin']),
-    new MakerRpm({}),
-    new MakerDeb({}),
+    new MakerRpm({}, ['linux']),
+    new MakerDeb({}, ['linux']),
   ],
   plugins: [
     new VitePlugin({

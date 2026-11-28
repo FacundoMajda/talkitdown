@@ -1,0 +1,81 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine-rs
+
+      - name: Engine tests
+        run: cargo test --manifest-path engine-rs/Cargo.toml
+
+      - name: Desktop typecheck
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          npm ci
+          npm run typecheck
+        working-directory: apps/desktop
+
+  release:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine-rs
+
+      - name: Download onnxruntime
+        shell: pwsh
+        run: |
+          $version = "1.24.4"
+          $url = "https://github.com/microsoft/onnxruntime/releases/download/v$version/onnxruntime-win-x64-$version.zip"
+          Invoke-WebRequest $url -OutFile ort.zip
+          Expand-Archive ort.zip -DestinationPath ort
+          $dll = "ort\onnxruntime-win-x64-$version\lib\onnxruntime.dll"
+          echo "ORT_DLL=$dll" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Install desktop dependencies
+        run: npm ci
+        working-directory: apps/desktop
+
+      - name: Package rust engine
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts/package_engine.ps1 -OnnxruntimeDll "${{ env.ORT_DLL }}"
+
+      - name: Build installers
+        run: npm run make
+        working-directory: apps/desktop
+
+      - name: Release
+        uses: ncipollo/release-action@v1
+        with:
+          artifacts: "apps/desktop/out/make/squirrel.windows/x64/*Setup.exe,apps/desktop/out/make/squirrel.windows/x64/RELEASES,apps/desktop/out/make/squirrel.windows/x64/*full.nupkg"
+          allowUpdates: true
+          generateReleaseNotes: true

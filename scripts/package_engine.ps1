@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
-& powershell -ExecutionPolicy Bypass -File "$root\scripts\build_engine_rs.ps1"
+& powershell -ExecutionPolicy Bypass -File "$root\scripts\build_engine_rs.ps1" -OnnxruntimeDll $OnnxruntimeDll
 if ($LASTEXITCODE -ne 0) { throw "rust engine build failed" }
 
 $releaseDir = "$root\engine-rs\target\release"
