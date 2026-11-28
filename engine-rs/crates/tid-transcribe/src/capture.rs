@@ -531,7 +531,7 @@ mod linux_impl {
     use libpulse_binding::context::{Context, FlagSet as ContextFlags, State as ContextState};
     use libpulse_binding::def::BufferAttr;
     use libpulse_binding::mainloop::standard::{IterateResult, Mainloop};
-    use libpulse_binding::operation::{Operation, OperationState};
+    use libpulse_binding::operation::{Operation, State as OperationState};
     use libpulse_binding::sample::{Format, Spec};
     use libpulse_binding::stream::{FlagSet, PeekResult, State as StreamState, Stream};
     use std::cell::RefCell;
@@ -927,13 +927,13 @@ mod linux_impl {
                 if stop.load(Ordering::SeqCst) {
                     break;
                 }
-                match stream.peek().map_err(|error| CaptureError::Format(error.to_string()))? {
+                match stream.peek().map_err(|error| CaptureError::Format(format!("{error:?}")))? {
                     PeekResult::Empty => break,
                     PeekResult::Hole(bytes) => {
                         interleaved.resize(bytes / 4, 0.0);
                         stream
                             .discard()
-                            .map_err(|error| CaptureError::Format(error.to_string()))?;
+                            .map_err(|error| CaptureError::Format(format!("{error:?}")))?;
                     }
                     PeekResult::Data(bytes) => {
                         interleaved.extend(
@@ -941,7 +941,7 @@ mod linux_impl {
                         );
                         stream
                             .discard()
-                            .map_err(|error| CaptureError::Format(error.to_string()))?;
+                            .map_err(|error| CaptureError::Format(format!("{error:?}")))?;
                     }
                 }
             }
