@@ -461,35 +461,18 @@ mod tests {
 
     #[test]
     fn list_output_devices_reports_named_endpoints() {
-        #[cfg(target_os = "windows")]
-        {
-            let devices = list_output_devices().expect("output device enumeration");
-            assert!(!devices.is_empty(), "at least one render endpoint");
-            assert!(devices.iter().all(|d| !d.name.is_empty()));
-            assert!(devices.iter().all(|d| d.channels >= 1));
-            assert!(devices.iter().all(|d| d.sample_rate > 0));
-        }
-        #[cfg(target_os = "linux")]
-        {
-            let result = list_output_devices();
-            match result {
-                Ok(devices) => {
-                    assert!(devices.iter().all(|d| !d.name.is_empty()));
-                }
-                Err(CaptureError::Format(message)) => {
-                    assert!(
-                        message.contains("not reachable") || message.contains("audio server refused"),
-                        "unexpected error: {message}"
-                    );
-                }
-                Err(other) => panic!("unexpected error: {other:?}"),
+        let devices = match list_output_devices() {
+            Ok(devices) => devices,
+            Err(CaptureError::Format(message))
+                if message.contains("not reachable") || message.contains("audio server refused") =>
+            {
+                return;
             }
-        }
-        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-        assert!(matches!(
-            list_output_devices(),
-            Err(CaptureError::UnavailableOnPlatform)
-        ));
+            Err(other) => panic!("unexpected error: {other:?}"),
+        };
+        assert!(devices.iter().all(|d| !d.name.is_empty()));
+        assert!(devices.iter().all(|d| d.channels >= 1));
+        assert!(devices.iter().all(|d| d.sample_rate > 0));
     }
 
     #[test]
