@@ -2,8 +2,6 @@
 
 import * as React from "react";
 import { Check } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -108,33 +106,43 @@ function TierCard({ tier }: { tier: Tier }) {
   return (
     <Card
       className={cn(
-        "relative flex flex-col border-border/70 bg-card/60",
-        tier.featured && "border-primary/50 bg-primary/8 card-glow"
+        "flex flex-col border-border bg-card transition-colors hover:border-foreground/30",
+        tier.featured && "border-foreground"
       )}
     >
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold tracking-tight">{tier.name}</h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="t-title min-w-0 flex-1 text-xs text-foreground">
+            {tier.name}
+          </h3>
           {tier.featured && (
-            <Badge className="bg-primary text-primary-foreground">
+            <span className="t-label shrink-0 bg-primary px-1.5 py-0.5 text-primary-foreground">
               Best value
-            </Badge>
+            </span>
           )}
           {tier.soon && (
-            <Badge variant="secondary" className="font-medium">
-              Coming soon
-            </Badge>
+            <span className="t-label shrink-0 border border-border px-1.5 py-0.5 text-muted-foreground">
+              Soon
+            </span>
           )}
         </div>
-        <div className="mt-3 flex items-baseline gap-1">
-          <span className="text-4xl font-semibold tracking-tight">
+        <div className="mt-4 flex flex-col">
+          <span
+            className={`font-mono tabular-nums text-foreground ${
+              tier.per ? "text-3xl xl:text-4xl" : "text-2xl"
+            }`}
+          >
             {tier.monthly}
           </span>
           {tier.per && (
-            <span className="text-muted-foreground">{tier.per}</span>
+            <span className="t-meta mt-1 text-muted-foreground">
+              {tier.per}
+            </span>
           )}
         </div>
-        <p className="mt-2 text-sm text-muted-foreground">{tier.tagline}</p>
+        <p className="t-body mt-2 text-sm text-muted-foreground">
+          {tier.tagline}
+        </p>
       </CardHeader>
       <CardContent className="flex-1">
         <ul className="space-y-2.5">
@@ -143,7 +151,7 @@ function TierCard({ tier }: { tier: Tier }) {
               key={feature}
               className="flex items-start gap-2 text-sm text-muted-foreground"
             >
-              <Check className="mt-0.5 size-4 shrink-0 text-emerald-400" />
+              <Check className="mt-0.5 size-4 shrink-0 text-primary" />
               {feature}
             </li>
           ))}
@@ -151,13 +159,16 @@ function TierCard({ tier }: { tier: Tier }) {
       </CardContent>
       <CardFooter>
         {tier.soon ? (
-          <Button variant="outline" className="w-full" disabled>
+          <span className="t-label inline-flex h-10 w-full items-center justify-center border border-border text-muted-foreground">
             {tier.cta}
-          </Button>
+          </span>
         ) : (
-          <Button className="w-full" asChild>
-            <a href={tier.href}>{tier.cta}</a>
-          </Button>
+          <a
+            href={tier.href}
+            className="t-label inline-flex h-10 w-full items-center justify-center bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            {tier.cta}
+          </a>
         )}
       </CardFooter>
     </Card>
@@ -168,20 +179,17 @@ export function Pricing() {
   const [yearly, setYearly] = React.useState(false);
 
   return (
-    <section id="pricing" className="scroll-mt-20 border-y border-border/60 bg-card/30 py-24">
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Pricing
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            Start free. Upgrade when the voice outgrows the keyboard.
-          </p>
-
-          <div className="mt-8 flex items-center justify-center gap-3">
+    <section
+      id="pricing"
+      className="scroll-mt-20 border-b border-border bg-card py-24"
+    >
+      <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
+        <div className="mb-10 flex items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
+          <p className="t-label text-muted-foreground">[ Pricing ]</p>
+          <div className="flex items-center gap-3">
             <Label
               htmlFor="billing-toggle"
-              className={cn(!yearly && "text-foreground")}
+              className={cn("t-label", !yearly ? "text-foreground" : "text-muted-foreground")}
             >
               Monthly
             </Label>
@@ -192,32 +200,36 @@ export function Pricing() {
             />
             <Label
               htmlFor="billing-toggle"
-              className={cn(yearly && "text-foreground")}
+              className={cn("t-label", yearly ? "text-foreground" : "text-muted-foreground")}
             >
               Yearly
             </Label>
           </div>
-          {yearly && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Yearly billing pays the same monthly rate in one annual payment.
-            </p>
-          )}
         </div>
 
-        <div className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-5">
+        <h2 className="t-display mb-6 max-w-[26ch] text-balance text-[clamp(1.75rem,4vw,3.5rem)] text-foreground">
+          Start free. Upgrade when the voice outgrows the keyboard.
+        </h2>
+        {yearly && (
+          <p className="t-meta mb-10 text-muted-foreground">
+            Yearly billing pays the same monthly rate in one annual payment.
+          </p>
+        )}
+
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
           {TIERS.map((tier) => (
             <TierCard key={tier.name} tier={tier} />
           ))}
         </div>
 
-        <div className="mx-auto mt-10 flex max-w-2xl flex-col items-center gap-3 text-center">
+        <div className="mt-10 flex flex-col items-center gap-3 text-center">
           <Separator className="mb-2" />
-          <p className="text-sm text-muted-foreground">
+          <p className="t-meta text-muted-foreground">
             No credit card required to start.
           </p>
-          <p className="text-sm font-medium">
-            <span className="text-primary">150 of 150</span> Early Adopter
-            slots left — lock in the lowest price forever and shape the
+          <p className="t-body text-sm text-muted-foreground">
+            <span className="font-mono text-primary">150 of 150</span> Early
+            Adopter slots left — lock in the lowest price forever and shape the
             product directly.
           </p>
         </div>

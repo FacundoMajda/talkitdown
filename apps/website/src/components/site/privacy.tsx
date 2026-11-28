@@ -1,18 +1,13 @@
-import { CloudOff, Cpu, ShieldCheck } from "lucide-react";
-
 const PILLARS = [
   {
-    icon: CloudOff,
     title: "No upload path",
     body: "There is no server to send anything to. The network code that would carry your voice away simply does not exist.",
   },
   {
-    icon: Cpu,
     title: "Runs on your CPU",
     body: "The speech model lives on your disk and runs on your processor. No GPU, no cluster, no queue in someone else's datacenter.",
   },
   {
-    icon: ShieldCheck,
     title: "No account, no telemetry",
     body: "Install it and it works. No sign-up, no analytics beacon, no crash reporter phoning home with your words.",
   },
@@ -20,38 +15,34 @@ const PILLARS = [
 
 export function Privacy() {
   return (
-    <section id="privacy" className="relative scroll-mt-20 overflow-hidden py-28">
-      <div className="absolute inset-0 glow-primary" aria-hidden />
-      <div className="relative mx-auto max-w-5xl px-6">
-        <p className="text-center text-sm font-medium uppercase tracking-widest text-primary">
-          Nothing leaves this machine
-        </p>
-
-        <div className="mt-10 space-y-4 text-center">
-          <p className="text-balance text-4xl font-semibold tracking-tight sm:text-6xl">
-            Said. <span className="text-gradient">It appears.</span>
+    <section id="privacy" className="scroll-mt-20 border-b border-border py-28">
+      <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
+        <div className="mb-10 flex items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
+          <p className="t-label text-muted-foreground">
+            [ Nothing leaves this machine ]
           </p>
-          <p className="text-balance text-4xl font-semibold tracking-tight sm:text-6xl">
-            Heard. <span className="text-gradient">It is kept.</span>
-          </p>
-          <p className="text-balance text-4xl font-semibold tracking-tight sm:text-6xl">
-            Yours. <span className="text-gradient">Only yours.</span>
+          <p className="t-meta hidden text-muted-foreground sm:block">
+            privacy by architecture
           </p>
         </div>
 
-        <div className="mt-16 grid gap-5 md:grid-cols-3">
-          {PILLARS.map(({ icon: Icon, title, body }) => (
-            <div
-              key={title}
-              className="rounded-xl border border-border/70 bg-card/60 p-6"
-            >
-              <span className="flex size-10 items-center justify-center rounded-lg bg-primary/12 ring-1 ring-primary/25">
-                <Icon className="size-5 text-primary" />
-              </span>
-              <h3 className="mt-4 font-semibold tracking-tight">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                {body}
-              </p>
+        <div className="space-y-3">
+          <p className="t-display text-[clamp(1.75rem,5vw,4rem)] text-foreground">
+            Said. <span className="text-primary">It appears.</span>
+          </p>
+          <p className="t-display text-[clamp(1.75rem,5vw,4rem)] text-foreground">
+            Heard. <span className="text-primary">It is kept.</span>
+          </p>
+          <p className="t-display text-[clamp(1.75rem,5vw,4rem)] text-foreground">
+            Yours. <span className="text-primary">Only yours.</span>
+          </p>
+        </div>
+
+        <div className="systems-grid mt-16 grid gap-5 md:grid-cols-3">
+          {PILLARS.map(({ title, body }) => (
+            <div key={title}>
+              <h3 className="t-title mb-3 text-sm text-foreground">{title}</h3>
+              <p className="t-body text-sm text-muted-foreground">{body}</p>
             </div>
           ))}
         </div>

@@ -1,79 +1,113 @@
-import { CloudOff, Cpu, Download, ShieldCheck, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { DictationDemo } from "@/components/site/dictation-demo";
+import { ArrowUpRight, Download } from "lucide-react";
+import { Reveal } from "@/utils";
+import { GithubIcon } from "@/components/site/icons";
 
-const TRUST = [
-  { icon: ShieldCheck, label: "100% offline" },
-  { icon: Cpu, label: "CPU-only" },
-  { icon: CloudOff, label: "Zero data collected" },
-];
+const MARQUEE =
+  "works with vs code · slack · gmail · notion · obsidian · chrome · discord · word · terminal · figma · linear · whatsapp · ";
 
 export function Hero() {
   return (
-    <section className="relative overflow-hidden">
-      <div className="absolute inset-0 bg-grid" aria-hidden />
-      <div className="absolute inset-0 glow-primary" aria-hidden />
-      <div
-        className="absolute -top-24 left-1/2 -z-10 size-[36rem] -translate-x-1/2 rounded-full bg-primary/10 blur-3xl"
-        aria-hidden
-      />
+    <section
+      id="banner"
+      className="relative overflow-hidden border-b border-border"
+    >
+      <div className="absolute inset-0 z-0 bg-grid-faint" aria-hidden />
 
-      <div className="mx-auto max-w-7xl px-6 pt-20 pb-24 sm:pt-28">
-        <div className="mx-auto max-w-3xl text-center">
-          <Badge
-            variant="outline"
-            className="mb-6 gap-1.5 border-primary/30 bg-primary/10 px-3 py-1 text-primary"
-          >
-            <Sparkles className="size-3.5" />
-            Privacy-first voice engine
-          </Badge>
+      <div className="relative z-10 mx-auto w-full max-w-7xl px-6 pb-16 pt-20 md:px-[6vw] md:pt-24">
+        <div className="flex flex-col gap-12 lg:flex-row lg:items-end lg:justify-between">
+          <div className="w-full lg:max-w-[62%]">
+            <Reveal>
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <a
+                  href="https://github.com/FacundoMajda/talkitdown"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary"
+                >
+                  <GithubIcon className="size-4" />
+                  GitHub
+                  <ArrowUpRight className="size-3 text-muted-foreground" />
+                </a>
+                <span className="t-meta inline-flex h-9 items-center rounded-lg border border-border bg-background px-3 text-muted-foreground">
+                  v0.5.5 · Win / Mac / Linux
+                </span>
+              </div>
+            </Reveal>
 
-          <h1 className="text-balance text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl md:text-7xl">
-            Your voice, <span className="text-gradient">both ways</span>
-          </h1>
-
-          <p className="mx-auto mt-6 max-w-2xl text-balance text-lg leading-relaxed text-muted-foreground sm:text-xl">
-            Speak or hear — text appears. Dictate into any text field and
-            transcribe anything your computer plays. Everything runs locally on
-            your CPU.
-          </p>
-
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Button size="lg" className="h-12 px-6 text-base" asChild>
-              <a href="#download">
-                <Download className="size-4.5" />
-                Download for Windows
-              </a>
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              className="h-12 px-6 text-base"
-              asChild
-            >
-              <a href="#download">Mac / Linux</a>
-            </Button>
-          </div>
-          <p className="mt-3 text-sm text-muted-foreground">
-            Requires 4 GB RAM · No account · No credit card
-          </p>
-
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-            {TRUST.map(({ icon: Icon, label }) => (
-              <span
-                key={label}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground"
+            <Reveal delay={25}>
+              <h1
+                className="t-display text-foreground"
+                style={{ fontSize: "clamp(2.5rem, 7vw, 6.5rem)" }}
               >
-                <Icon className="size-4 text-emerald-400" />
-                {label}
-              </span>
-            ))}
-          </div>
-        </div>
+                Your voice, <span className="text-primary">both ways</span>
+              </h1>
+              <p className="t-label mt-3 text-muted-foreground md:text-[0.975rem]">
+                Dictate what you say. Transcribe what you hear.
+              </p>
+            </Reveal>
 
-        <div className="mx-auto mt-16 max-w-3xl">
-          <DictationDemo />
+            <Reveal delay={50}>
+              <p className="t-body mt-4 max-w-[58ch] text-lg text-muted-foreground md:text-xl">
+                Text appears at your cursor, from your mic or your speakers —{" "}
+                <span className="text-primary">100% offline, CPU-only</span>.
+                Audio never leaves this machine.
+              </p>
+            </Reveal>
+
+            <Reveal delay={100}>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <a
+                  href="#download"
+                  className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  <Download className="size-4" />
+                  Download for Windows
+                </a>
+                <a
+                  href="#download"
+                  className="inline-flex h-11 items-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary"
+                >
+                  Mac / Linux
+                </a>
+              </div>
+
+              <div
+                className="mt-8 overflow-hidden"
+                style={{
+                  maskImage:
+                    "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
+                  WebkitMaskImage:
+                    "linear-gradient(to right, transparent, black 5%, black 95%, transparent)",
+                }}
+              >
+                <div className="t-meta flex w-max animate-marquee whitespace-nowrap uppercase text-muted-foreground">
+                  <span>{MARQUEE}</span>
+                  <span>{MARQUEE}</span>
+                </div>
+              </div>
+            </Reveal>
+          </div>
+
+          <Reveal delay={300}>
+            <div className="flex gap-12 lg:flex-col lg:items-end lg:text-right">
+              <div>
+                <h5 className="font-mono text-5xl tabular-nums text-primary md:text-6xl">
+                  0
+                </h5>
+                <p className="t-label mt-1 text-muted-foreground">
+                  bytes uploaded — ever
+                </p>
+              </div>
+              <div>
+                <h5 className="font-mono text-5xl tabular-nums text-foreground md:text-6xl">
+                  4 GB
+                </h5>
+                <p className="t-label mt-1 text-muted-foreground">
+                  RAM, no GPU needed
+                </p>
+              </div>
+            </div>
+          </Reveal>
         </div>
       </div>
     </section>

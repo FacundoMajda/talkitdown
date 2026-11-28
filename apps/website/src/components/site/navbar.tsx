@@ -26,12 +26,10 @@ const NAV_LINKS = [
 export function Wordmark({ className }: { className?: string }) {
   return (
     <Link href="#" className={`flex items-center gap-2.5 ${className ?? ""}`}>
-      <span className="flex size-8 items-center justify-center rounded-lg bg-primary/15 ring-1 ring-primary/30">
-        <AudioLines className="size-4.5 text-primary" />
+      <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-card">
+        <AudioLines className="size-4.5 text-foreground" />
       </span>
-      <span className="text-lg font-semibold tracking-tight">
-        talkitdown
-      </span>
+      <span className="t-title text-sm text-foreground">talkitdown</span>
     </Link>
   );
 }
@@ -51,7 +49,7 @@ export function Navbar() {
     <header
       className={`sticky top-0 z-40 w-full transition-all duration-300 ${
         scrolled
-          ? "border-b border-border/60 bg-background/80 backdrop-blur-xl"
+          ? "border-b border-border bg-background/95 backdrop-blur"
           : "border-b border-transparent bg-transparent"
       }`}
     >

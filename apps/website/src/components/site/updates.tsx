@@ -1,11 +1,4 @@
-import { ArrowUpRight, Newspaper } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { ArrowUpRight } from "lucide-react";
 
 const RELEASES = [
   {
@@ -33,61 +26,35 @@ const RELEASES = [
 
 export function Updates() {
   return (
-    <section id="about" className="scroll-mt-20 py-24">
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <Badge
-              variant="outline"
-              className="mb-4 gap-1.5 border-primary/30 bg-primary/10 text-primary"
-            >
-              <Newspaper className="size-3.5" />
-              Changelog
-            </Badge>
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-              Latest updates
-            </h2>
-            <p className="mt-3 max-w-xl text-muted-foreground">
-              Shipped, not promised. Every release is documented in the public
-              changelog.
-            </p>
-          </div>
+    <section id="about" className="scroll-mt-20 border-b border-border bg-card py-24">
+      <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
+        <div className="mb-10 flex items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
+          <p className="t-label text-muted-foreground">[ Changelog ]</p>
           <a
             href="https://github.com/FacundoMajda/talkitdown/releases"
             target="_blank"
             rel="noreferrer"
-            className="group inline-flex items-center gap-1 text-sm font-medium text-primary"
+            className="t-label group inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-primary"
           >
             All releases
-            <ArrowUpRight className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </a>
         </div>
 
-        <div className="mt-10 grid gap-5 md:grid-cols-3">
-          {RELEASES.map((release) => (
-            <Card
-              key={release.version}
-              className="group border-border/70 bg-card/60 transition-colors hover:border-primary/40"
-            >
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <Badge variant="secondary" className="font-mono">
-                    {release.version}
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">
-                    {release.date}
-                  </span>
-                </div>
-                <CardTitle className="mt-3 text-lg">
-                  {release.title}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {release.summary}
-                </p>
-              </CardContent>
-            </Card>
+        <h2 className="t-display mb-16 max-w-[26ch] text-balance text-[clamp(1.75rem,4vw,3.5rem)] text-foreground">
+          Shipped, not promised.
+        </h2>
+
+        <div className="systems-grid grid gap-5 md:grid-cols-3">
+          {RELEASES.map(({ version, date, title, summary }) => (
+            <div key={version}>
+              <div className="mb-3 flex items-center justify-between">
+                <span className="t-meta text-primary">{version}</span>
+                <span className="t-meta text-muted-foreground">{date}</span>
+              </div>
+              <h3 className="t-title mb-3 text-sm text-foreground">{title}</h3>
+              <p className="t-body text-sm text-muted-foreground">{summary}</p>
+            </div>
           ))}
         </div>
       </div>

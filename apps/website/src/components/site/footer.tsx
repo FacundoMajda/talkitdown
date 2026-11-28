@@ -48,19 +48,19 @@ const COLUMNS: {
 
 export function SiteFooter() {
   return (
-    <footer className="border-t border-border/60 bg-card/40">
+    <footer className="border-t border-border bg-card">
       <div className="mx-auto max-w-7xl px-6 py-16">
         <div className="grid gap-12 lg:grid-cols-6">
           <div className="lg:col-span-2">
             <div className="flex items-center gap-2.5">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary/15 ring-1 ring-primary/30">
-                <AudioLines className="size-4.5 text-primary" />
+              <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-background">
+                <AudioLines className="size-4.5 text-foreground" />
               </span>
-              <span className="text-lg font-semibold tracking-tight">
+              <span className="t-title text-sm text-foreground">
                 talkitdown
               </span>
             </div>
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+            <p className="t-body mt-4 max-w-xs text-muted-foreground">
               Your voice, both ways. Speak or hear — text appears. Dictation
               and transcription that never leave your machine.
             </p>
@@ -68,9 +68,9 @@ export function SiteFooter() {
               {["100% offline", "CPU-only", "Zero data"].map((claim) => (
                 <span
                   key={claim}
-                  className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/60 px-2.5 py-1 text-xs font-medium text-muted-foreground"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 t-meta text-muted-foreground"
                 >
-                  <ShieldCheck className="size-3 text-emerald-400" />
+                  <ShieldCheck className="size-3 text-primary" />
                   {claim}
                 </span>
               ))}
@@ -79,9 +79,7 @@ export function SiteFooter() {
 
           {COLUMNS.map((col) => (
             <div key={col.title}>
-              <h3 className="text-sm font-semibold tracking-tight">
-                {col.title}
-              </h3>
+              <h3 className="t-label text-muted-foreground">{col.title}</h3>
               <ul className="mt-4 space-y-2.5">
                 {col.links.map((link) => (
                   <li key={link.label}>
@@ -90,7 +88,7 @@ export function SiteFooter() {
                       {...(link.external
                         ? { target: "_blank", rel: "noreferrer" }
                         : {})}
-                      className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+                      className="text-sm text-muted-foreground transition-colors hover:text-primary"
                     >
                       {link.label}
                     </a>
@@ -104,13 +102,13 @@ export function SiteFooter() {
         <Separator className="my-10" />
 
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <p className="text-sm text-muted-foreground">
+          <p className="t-meta text-muted-foreground">
             © 2026 talkitdown. Nothing leaves this machine.
           </p>
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
             <a
               href="mailto:hello@talkitdown.dev"
-              className="flex items-center gap-1.5 transition-colors hover:text-foreground"
+              className="flex items-center gap-1.5 transition-colors hover:text-primary"
             >
               <Mail className="size-4" />
               hello@talkitdown.dev

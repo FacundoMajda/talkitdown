@@ -50,29 +50,38 @@ const FAQS: { q: string; a: string }[] = [
 
 export function Faq() {
   return (
-    <section id="faq" className="scroll-mt-20 py-24">
-      <div className="mx-auto max-w-3xl px-6">
-        <div className="text-center">
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Frequently asked questions
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            Everything about private, local dictation and transcription.
+    <section id="faq" className="scroll-mt-20 border-b border-border py-24">
+      <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
+        <div className="mb-10 flex items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
+          <p className="t-label text-muted-foreground">[ FAQ ]</p>
+          <p className="t-meta hidden text-muted-foreground sm:block">
+            offline speech to text
           </p>
         </div>
 
-        <Accordion type="single" collapsible className="mt-12">
-          {FAQS.map((item, i) => (
-            <AccordionItem key={item.q} value={`item-${i}`}>
-              <AccordionTrigger className="text-left text-base font-medium">
-                {item.q}
-              </AccordionTrigger>
-              <AccordionContent className="leading-relaxed text-muted-foreground">
-                {item.a}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+        <div className="mx-auto max-w-3xl">
+          <h2 className="t-display mb-12 text-balance text-[clamp(1.75rem,4vw,3rem)] text-foreground">
+            Everything about private, local dictation and transcription.
+          </h2>
+
+          <Accordion type="single" collapsible>
+            {FAQS.map((item, i) => (
+              <AccordionItem key={item.q} value={`item-${i}`}>
+                <AccordionTrigger className="text-left">
+                  <span className="t-title mr-3 text-xs text-primary">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="t-body font-medium text-foreground">
+                    {item.q}
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent className="t-body text-muted-foreground">
+                  {item.a}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
       </div>
     </section>
   );

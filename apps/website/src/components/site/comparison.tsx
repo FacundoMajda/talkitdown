@@ -64,17 +64,13 @@ const ROWS: {
   },
 ];
 
-function CellValue({ value, highlight }: { value: string; highlight: boolean }) {
+function CellValue({ value }: { value: string }) {
   const isYes = value === "Yes" || value === "Yes, by design";
   const isNo = value.startsWith("No") || value === "Bot joins";
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 text-sm ${
-        highlight ? "font-medium text-foreground" : "text-muted-foreground"
-      }`}
-    >
-      {isYes && <Check className="size-4 shrink-0 text-emerald-400" />}
-      {isNo && <X className="size-4 shrink-0 text-rose-400/80" />}
+    <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+      {isYes && <Check className="size-4 shrink-0 text-primary" />}
+      {isNo && <X className="size-4 shrink-0 text-red-500" />}
       {value}
     </span>
   );
@@ -82,42 +78,51 @@ function CellValue({ value, highlight }: { value: string; highlight: boolean }) 
 
 export function Comparison() {
   return (
-    <section id="compare" className="scroll-mt-20 py-24">
-      <div className="mx-auto max-w-5xl px-6">
-        <div className="mx-auto max-w-2xl text-center">
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            How talkitdown compares
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            Against cloud transcription services and roll-your-own open source
-            setups.
+    <section id="compare" className="scroll-mt-20 border-b border-border bg-card py-24">
+      <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
+        <div className="mb-10 flex items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
+          <p className="t-label text-muted-foreground">[ Compare ]</p>
+          <p className="t-meta hidden text-muted-foreground sm:block">
+            vs cloud · vs diy
           </p>
         </div>
 
-        <div className="mt-12 overflow-x-auto rounded-xl border border-border/70">
+        <h2 className="t-display mb-16 max-w-[26ch] text-balance text-[clamp(1.75rem,4vw,3.5rem)] text-foreground">
+          How talkitdown compares.
+        </h2>
+
+        <div className="overflow-x-auto border border-border bg-background">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-[30%]">Feature</TableHead>
-                <TableHead className="bg-primary/10 text-primary">
+                <TableHead className="t-label w-[30%] text-muted-foreground">
+                  Feature
+                </TableHead>
+                <TableHead className="t-label bg-secondary text-foreground">
                   talkitdown
                 </TableHead>
-                <TableHead>Cloud services</TableHead>
-                <TableHead>DIY open-source</TableHead>
+                <TableHead className="t-label text-muted-foreground">
+                  Cloud services
+                </TableHead>
+                <TableHead className="t-label text-muted-foreground">
+                  DIY open-source
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {ROWS.map((row) => (
                 <TableRow key={row.feature}>
-                  <TableCell className="font-medium">{row.feature}</TableCell>
-                  <TableCell className="bg-primary/5">
-                    <CellValue value={row.tid} highlight />
+                  <TableCell className="font-medium text-foreground">
+                    {row.feature}
+                  </TableCell>
+                  <TableCell className="bg-secondary/60">
+                    <CellValue value={row.tid} />
                   </TableCell>
                   <TableCell>
-                    <CellValue value={row.cloud} highlight={false} />
+                    <CellValue value={row.cloud} />
                   </TableCell>
                   <TableCell>
-                    <CellValue value={row.diy} highlight={false} />
+                    <CellValue value={row.diy} />
                   </TableCell>
                 </TableRow>
               ))}
@@ -125,7 +130,7 @@ export function Comparison() {
           </Table>
         </div>
 
-        <p className="mt-4 text-center text-xs text-muted-foreground">
+        <p className="t-meta mt-4 text-muted-foreground">
           Cloud services include Otter.ai, Granola, Rev, etc. DIY includes
           Handy, Whisper-ui, Buzz, etc.
         </p>
