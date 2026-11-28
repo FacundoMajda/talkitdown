@@ -44,6 +44,10 @@ function resolveEngineCommand(): EngineProcessCommand {
     const exePath = path.join(process.resourcesPath, "talkitdown-engine", "talkitdown-engine.exe");
     return { command: exePath, args: [], cwd: path.dirname(exePath) };
   }
+  const rustEngine = path.join(REPO_ROOT, "engine-rs", "target", "release", "tid-engine.exe");
+  if (existsSync(rustEngine)) {
+    return { command: rustEngine, args: [], cwd: path.dirname(rustEngine) };
+  }
   return { command: resolvePythonPath(), args: ["-m", "engine"], cwd: REPO_ROOT };
 }
 

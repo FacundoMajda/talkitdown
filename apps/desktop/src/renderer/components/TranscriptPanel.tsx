@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderOpen, MoreHorizontal, Subtitles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,6 +10,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { EditableTitle } from "@/components/EditableTitle";
+import { useTypewriter } from "@/hooks/useTypewriter";
 import { formatSessionMoment, formatTimestamp } from "@/lib/sessionDisplay";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -19,6 +20,9 @@ import { createLogger } from "../../shared/logger";
 import type { TranscriptSource } from "../../shared/protocol";
 
 const log = createLogger("TranscriptPanel");
+
+const VIRTUALIZATION_THRESHOLD = 10;
+const RENDERED_TAIL = 60;
 
 /** Minimal shape both live TranscriptSegment and loaded TranscriptLine rows satisfy. */
 export interface DisplaySegment {
@@ -42,21 +46,37 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
   const currentSessionTitle = useEngineStore((s) => s.currentSessionTitle);
   const setCurrentSessionTitle = useEngineStore((s) => s.setCurrentSessionTitle);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottomRef = useRef(true);
   const readOnly = segments !== undefined;
   const transcript = segments ?? liveTranscript;
   const isLive = !readOnly && (status === "Recording" || status === "Listening");
+  const partialText = useTypewriter(readOnly ? "" : (partial?.text ?? ""), isLive);
+  const displayedPartial = partialText ? { ...partial, text: partialText } : null;
 
-  // Captured once per live session (not recomputed on every render) so the
-  // subtitle reads "when this recording started", not "the current time".
+  const virtualized = !readOnly && transcript.length > VIRTUALIZATION_THRESHOLD;
+  const hiddenCount = virtualized ? transcript.length - RENDERED_TAIL : 0;
+  const visibleTranscript = useMemo(
+    () => (virtualized ? transcript.slice(-RENDERED_TAIL) : transcript),
+    [virtualized, transcript],
+  );
+
+  useEffect(() => {
+    if (readOnly) return;
+    const viewport = viewportRef.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]") ?? null;
+    if (viewport) {
+      const distance = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+      stickToBottomRef.current = distance < 120;
+    }
+    if (stickToBottomRef.current) {
+      bottomRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [transcript, displayedPartial, readOnly]);
+
   const [sessionStartedAt, setSessionStartedAt] = useState<Date | null>(null);
   useEffect(() => {
     if (currentSessionId) setSessionStartedAt(new Date());
   }, [currentSessionId]);
-
-  useEffect(() => {
-    if (readOnly) return;
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [transcript, partial, readOnly]);
 
   const isEmpty = transcript.length === 0 && !(!readOnly && partial);
   // Only a Transcribe+Mic session ever has both sources -- everything else
@@ -107,7 +127,7 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
   }
 
   return (
-    <ScrollArea className="h-full">
+    <ScrollArea className="h-full" ref={viewportRef}>
       {isLive && currentSessionId && (
         // Status + title are one "attention group" (same question: what is
         // this and is it live) -- the eyebrow sits right above the title,
@@ -200,13 +220,18 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
         </div>
       ) : (
         <div className="flex flex-col gap-5 px-2">
+          {hiddenCount > 0 && (
+            <div className="text-center text-[11px] text-muted-foreground/50">
+              ▲ {hiddenCount} earlier segments
+            </div>
+          )}
           {mixedSources && (
             <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground/60">
               <span>◂ What you heard</span>
               <span>What you said ▸</span>
             </div>
           )}
-          {transcript.map((segment, i) => {
+          {visibleTranscript.map((segment, i) => {
             const isMic = mixedSources && segment.source === "microphone";
             return (
               <div
@@ -226,18 +251,21 @@ export function TranscriptPanel({ segments }: TranscriptPanelProps = {}) {
               </div>
             );
           })}
-          {!readOnly && partial && (
+          {!readOnly && displayedPartial && (
             <div
               className={cn(
                 "flex items-baseline gap-3",
                 mixedSources && "max-w-[82%]",
-                mixedSources && (partial.source === "microphone" ? "flex-row-reverse self-end text-right" : "self-start"),
+                mixedSources && (displayedPartial.source === "microphone" ? "flex-row-reverse self-end text-right" : "self-start"),
               )}
             >
               <span className="w-10 shrink-0 font-mono text-xs text-muted-foreground/60 tabular-nums">
-                {formatTimestamp(partial.start ?? 0)}
+                {formatTimestamp(displayedPartial.start ?? 0)}
               </span>
-              <p className="text-lg leading-relaxed italic text-muted-foreground">{partial.text}</p>
+              <p className="text-lg leading-relaxed italic text-muted-foreground">
+                {displayedPartial.text}
+                <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-muted-foreground/40 align-middle" aria-hidden="true" />
+              </p>
             </div>
           )}
           <div ref={bottomRef} />
