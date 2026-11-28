@@ -137,6 +137,11 @@ impl EngineState {
                 }
             },
         };
+        let paste_mode = crate::dictation::parse_paste_mode(&settings::string_setting(
+            &settings_map,
+            "dictation_paste_mode",
+            "auto",
+        ));
 
         let started_unix = Self::unix_now();
         self.store
@@ -146,7 +151,18 @@ impl EngineState {
 
         let transcriber = tid_transcribe::session::start(model, feeds, session_settings, {
             let emitter = Arc::clone(&self.emit);
-            move |event| emitter(&event)
+            move |event| {
+                if dictation
+                    && event.event == tid_protocol::event_names::FINAL_TRANSCRIPT
+                {
+                    if let Some(text) = event.data["text"].as_str() {
+                        if !text.trim().is_empty() {
+                            let _ = crate::dictation::inject_text(text, paste_mode);
+                        }
+                    }
+                }
+                emitter(&event);
+            }
         })?;
 
         (self.emit)(&tid_protocol::Event::new(
@@ -772,6 +788,73 @@ impl EngineState {
             .export_session_srt(&session_id)
             .map_err(|error| StateError::Message(error.to_string()))?;
         Ok(json!({ "path": path }))
+    }
+
+    pub fn start_dictation(&self, args: &Value) -> Result<Value, StateError> {
+        let mut dictation_args = args.clone();
+        if let Some(object) = dictation_args.as_object_mut() {
+            object.insert("dictation".to_owned(), json!(true));
+            object.insert("mic".to_owned(), json!(true));
+            object.insert("loopback".to_owned(), json!(false));
+        }
+        self.start_transcription(&dictation_args)
+    }
+
+    pub fn stop_dictation(&self) -> Result<Value, StateError> {
+        self.stop_transcription()
+    }
+
+    pub fn list_models(&self) -> Result<Value, StateError> {
+        let cached = tid_transcribe::parakeet::ModelPaths::resolve()
+            .map(|paths| {
+                let encoder = paths.dir.join("encoder-model.int8.onnx");
+                encoder.is_file()
+            })
+            .unwrap_or(false);
+        Ok(json!([{
+            "name": "parakeet-tdt-0.6b-v3",
+            "provider": "parakeet",
+            "cached": cached,
+        }]))
+    }
+
+    pub fn download_model(&self, args: &Value) -> Result<Value, StateError> {
+        let name = string_arg(args, "name").unwrap_or_else(|| "parakeet-tdt-0.6b-v3".to_owned());
+        if name != "parakeet-tdt-0.6b-v3" {
+            return Err(StateError::Message(format!("Unknown model: {name:?}")));
+        }
+        let dir = tid_transcribe::parakeet::ModelPaths::resolve()
+            .map(|paths| paths.dir)
+            .ok_or_else(|| StateError::Message("cannot resolve model directory".to_owned()))?;
+        let manager = tid_transcribe::model_manager::ModelManager::new(dir);
+        let emitter = Arc::clone(&self.emit);
+        manager
+            .ensure_downloaded(|progress| {
+                let percent = if progress.total_bytes > 0 {
+                    (progress.downloaded_bytes as f64 / progress.total_bytes as f64 * 100.0).round() as u64
+                } else {
+                    0
+                };
+                emitter(&tid_protocol::Event::new(
+                    tid_protocol::event_names::MODEL_DOWNLOADING,
+                    json!({
+                        "name": progress.artifact,
+                        "percent": percent,
+                    }),
+                ));
+            })
+            .map_err(|error| StateError::Message(error.to_string()))?;
+        (self.emit)(&tid_protocol::Event::new(
+            tid_protocol::event_names::MODEL_DOWNLOADED,
+            json!({ "name": "parakeet-tdt-0.6b-v3" }),
+        ));
+        Ok(json!({ "downloaded": true }))
+    }
+
+    pub fn transcribe_file(&self, _args: &Value) -> Result<Value, StateError> {
+        Err(StateError::Message(
+            "transcribe_file is not implemented yet \u{2014} see the architecture migration plan's 'out of scope' section (batch transcription is future work, not a regression)".to_owned(),
+        ))
     }
 
     pub fn check_llm_health(&self) -> Result<Value, StateError> {

@@ -59,3 +59,4 @@ fn main() -> std::io::Result<()> {
     let stdout = std::io::stdout().lock();
     run(stdin, stdout, &dispatch::Registry::production(state))
 }
+pub mod dictation;

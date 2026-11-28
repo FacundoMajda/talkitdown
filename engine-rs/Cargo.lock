@@ -617,6 +617,7 @@ dependencies = [
  "tid-storage",
  "tid-transcribe",
  "ureq",
+ "windows",
 ]
 
 [[package]]

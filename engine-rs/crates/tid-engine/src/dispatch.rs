@@ -156,6 +156,26 @@ impl Registry {
                 let state = Arc::clone(&state);
                 Box::new(move |args| state.export_session_srt(args).map_err(|e| e.to_string()))
             })
+            .with_handler("start_dictation", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.start_dictation(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("stop_dictation", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.stop_dictation().map_err(|e| e.to_string()))
+            })
+            .with_handler("list_models", {
+                let state = Arc::clone(&state);
+                Box::new(move |_args| state.list_models().map_err(|e| e.to_string()))
+            })
+            .with_handler("download_model", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.download_model(args).map_err(|e| e.to_string()))
+            })
+            .with_handler("transcribe_file", {
+                let state = Arc::clone(&state);
+                Box::new(move |args| state.transcribe_file(args).map_err(|e| e.to_string()))
+            })
     }
 
     fn handler(&self, cmd: &str) -> Option<&Handler> {
