@@ -16,6 +16,7 @@ import { Pricing } from "@/components/site/pricing";
 import { Faq } from "@/components/site/faq";
 import { Updates } from "@/components/site/updates";
 import { DownloadCta } from "@/components/site/cta";
+import { JsonLd } from "@/components/site/json-ld";
 
 function Body({ locale }: { locale: Locale }) {
   useLangEffect();
@@ -24,6 +25,7 @@ function Body({ locale }: { locale: Locale }) {
 
   return (
     <div className="flex min-h-svh flex-col">
+      <JsonLd locale={locale} />
       <AnnouncementBar />
       <Navbar />
       <main className="flex-1">

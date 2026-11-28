@@ -448,7 +448,10 @@ const es: typeof en = {
   },
 };
 
-const DICT = { en, es };
+/** Raw dictionaries, exported for build-time SEO generation (llms.txt, md mirrors). */
+export const COPY = { en, es };
+
+const DICT = COPY;
 
 interface LocaleContextValue {
   locale: Locale;

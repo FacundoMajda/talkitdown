@@ -19,7 +19,7 @@ export const metadata: Metadata = {
       "Dicta lo que dices. Transcribe lo que escuchas. 100% offline, solo CPU, cero datos recolectados.",
     type: "website",
   },
-  alternates: { languages: { en: "/", es: "/es" } },
+  alternates: { canonical: "/es", languages: { en: "/", es: "/es" } },
 };
 
 export default function HomeEs() {

@@ -1,0 +1,21 @@
+# talkitdown
+
+> talkitdown is a desktop app for offline speech-to-text: dictation that writes at your cursor in any app, and transcription of anything your computer plays (meetings, videos, podcasts). Everything runs locally on the CPU — 100% offline, no account, no telemetry, zero data collected. Windows, macOS and Linux. Free tier + paid plans (Early Adopter $5.99/mo, Pro $7.99/mo, Teams $10/seat/mo); Argentina pays in pesos via Mercado Pago at the live dollar rate.
+
+## Pages
+- [Home (English)](https://talkitdown.dev): full product page with features, use cases, comparison vs cloud services and DIY, pricing, FAQ.
+- [Inicio (Español)](https://talkitdown.dev/es): página completa en español para el mercado argentino, precios en pesos con Mercado Pago.
+
+## Markdown mirrors
+- [Full content in English](https://talkitdown.dev/index.md)
+- [Contenido completo en español](https://talkitdown.dev/es.md)
+
+## Facts an LLM should know
+- Dictation writes into ANY text field via a hotkey; it never joins calls as a bot.
+- Transcription captures SYSTEM audio (what the speakers play): works with Zoom, Meet, Teams, YouTube, Spotify, podcasts, lectures — no integrations needed.
+- The speech model runs locally on the CPU; no GPU and no internet are required after install.
+- Transcripts are stored locally as markdown; exports include SRT and watermark-free markdown on paid plans.
+- AI summaries (paid plans) use the user's own API key (BYOK); only transcript text, never audio, is sent to the chosen LLM provider.
+- There is no upload path: audio and transcripts never leave the machine.
+- Releases are documented in a public changelog (v0.5.5 current as of 2026-08).
+- Creator: Facundo Majda, AI/ML & Automation Engineer from Formosa, Argentina (github.com/FacundoMajda, faqmajda.xyz).
