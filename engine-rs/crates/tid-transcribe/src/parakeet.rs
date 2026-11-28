@@ -95,7 +95,8 @@ impl ParakeetModel {
             .collect();
         let session = |file: &str| -> Result<Session, ModelError> {
             Ok(Session::builder()?
-                .with_optimization_level(GraphOptimizationLevel::Level1)?
+                .with_optimization_level(GraphOptimizationLevel::Level3)?
+                .with_parallel_execution(true)?
                 .with_intra_threads(2)?
                 .commit_from_file(paths.dir.join(file))?)
         };

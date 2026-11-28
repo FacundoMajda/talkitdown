@@ -188,6 +188,8 @@ impl ModelManager {
             .open(&partial)?;
         file.seek(SeekFrom::End(0))?;
         let mut chunk = [0u8; 64 * 1024];
+        let mut last_emit = std::time::Instant::now();
+        let mut last_percent: u64 = u64::MAX;
         loop {
             if self.cancelled.load(Ordering::SeqCst) {
                 drop(file);
@@ -201,11 +203,22 @@ impl ModelManager {
             file.write_all(&chunk[..read])?;
             resume_from += read as u64;
             self.downloaded_bytes.fetch_add(read as u64, Ordering::SeqCst);
-            on_progress(DownloadProgress {
-                artifact: name.to_owned(),
-                downloaded_bytes: resume_from,
-                total_bytes: expected,
-            });
+            let capped_progress = resume_from.min(expected.saturating_sub(1));
+            let percent = if expected > 0 {
+                capped_progress * 100 / expected
+            } else {
+                0
+            };
+            let elapsed = last_emit.elapsed() >= std::time::Duration::from_millis(500);
+            if percent != last_percent || elapsed {
+                last_percent = percent;
+                last_emit = std::time::Instant::now();
+                on_progress(DownloadProgress {
+                    artifact: name.to_owned(),
+                    downloaded_bytes: capped_progress,
+                    total_bytes: expected,
+                });
+            }
         }
         if resume_from != expected {
             return Err(ManagerError::SizeMismatch {
@@ -215,6 +228,11 @@ impl ModelManager {
             });
         }
         fs::rename(&partial, self.dir.join(name))?;
+        on_progress(DownloadProgress {
+            artifact: name.to_owned(),
+            downloaded_bytes: expected,
+            total_bytes: expected,
+        });
         Ok(())
     }
 }
