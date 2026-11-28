@@ -58,11 +58,9 @@ jobs:
       - name: Download onnxruntime
         shell: pwsh
         run: |
-          $version = "1.24.4"
-          $url = "https://github.com/microsoft/onnxruntime/releases/download/v$version/onnxruntime-win-x64-$version.zip"
-          Invoke-WebRequest $url -OutFile ort.zip
-          Expand-Archive ort.zip -DestinationPath ort
-          $dll = "ort\onnxruntime-win-x64-$version\lib\onnxruntime.dll"
+          Invoke-WebRequest "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/1.24.4" -OutFile ort-nuget.zip
+          Expand-Archive ort-nuget.zip -DestinationPath ort
+          $dll = "ort\runtimes\win-x64\native\onnxruntime.dll"
           echo "ORT_DLL=$dll" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Install desktop dependencies
