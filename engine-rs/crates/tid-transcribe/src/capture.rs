@@ -469,7 +469,23 @@ mod tests {
             assert!(devices.iter().all(|d| d.channels >= 1));
             assert!(devices.iter().all(|d| d.sample_rate > 0));
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "linux")]
+        {
+            let result = list_output_devices();
+            match result {
+                Ok(devices) => {
+                    assert!(devices.iter().all(|d| !d.name.is_empty()));
+                }
+                Err(CaptureError::Format(message)) => {
+                    assert!(
+                        message.contains("not reachable"),
+                        "unexpected error: {message}"
+                    );
+                }
+                Err(other) => panic!("unexpected error: {other:?}"),
+            }
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         assert!(matches!(
             list_output_devices(),
             Err(CaptureError::UnavailableOnPlatform)
@@ -485,7 +501,23 @@ mod tests {
                 assert!(!device.name.is_empty());
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "linux")]
+        {
+            let result = list_input_devices();
+            match result {
+                Ok(devices) => {
+                    assert!(devices.iter().all(|d| !d.name.is_empty()));
+                }
+                Err(CaptureError::Format(message)) => {
+                    assert!(
+                        message.contains("not reachable"),
+                        "unexpected error: {message}"
+                    );
+                }
+                Err(other) => panic!("unexpected error: {other:?}"),
+            }
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
         assert!(matches!(
             list_input_devices(),
             Err(CaptureError::UnavailableOnPlatform)

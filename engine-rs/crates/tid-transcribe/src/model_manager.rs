@@ -354,16 +354,50 @@ mod tests {
 
     #[test]
     fn cancel_stops_midway_and_cleans_the_partial_file() {
+        struct SlowFetcher;
+
+        struct SlowReader {
+            data: Vec<u8>,
+            position: usize,
+        }
+
+        impl Read for SlowReader {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                let end = (self.position + 4096).min(self.data.len());
+                let count = end - self.position;
+                buf[..count].copy_from_slice(&self.data[self.position..end]);
+                self.position = end;
+                Ok(count)
+            }
+        }
+
+        impl ArtifactFetcher for SlowFetcher {
+            fn manifest(&self, _repo: &str) -> Result<Vec<RemoteArtifact>, ManagerError> {
+                Ok(vec![
+                    RemoteArtifact { path: "config.json".to_owned(), size: 2 },
+                    RemoteArtifact { path: "encoder-model.int8.onnx".to_owned(), size: 10_000_000 },
+                    RemoteArtifact { path: "decoder_joint-model.int8.onnx".to_owned(), size: 7 },
+                    RemoteArtifact { path: "nemo128.onnx".to_owned(), size: 3 },
+                    RemoteArtifact { path: "vocab.txt".to_owned(), size: 8 },
+                ])
+            }
+
+            fn fetch(&self, _repo: &str, path: &str, range_start: u64) -> Result<Box<dyn Read>, ManagerError> {
+                let data: Vec<u8> = match path {
+                    "config.json" => b"{}".to_vec(),
+                    "encoder-model.int8.onnx" => vec![7u8; 10_000_000],
+                    "decoder_joint-model.int8.onnx" => b"DECODER".to_vec(),
+                    "nemo128.onnx" => b"MEL".to_vec(),
+                    _ => b"token 0\n".to_vec(),
+                };
+                let mut reader = SlowReader { data, position: range_start as usize };
+                Ok(Box::new(reader))
+            }
+        }
+
         let dir = temp_dir("cancel");
-        let big_payload = vec![7u8; 1_000_000];
-        let fetcher = FakeFetcher::new(vec![
-            ("config.json", b"{}".to_vec()),
-            ("encoder-model.int8.onnx", big_payload.clone()),
-            ("decoder_joint-model.int8.onnx", b"DECODER".to_vec()),
-            ("nemo128.onnx", b"MEL".to_vec()),
-            ("vocab.txt", b"token 0\n".to_vec()),
-        ]);
-        let manager = Arc::new(ModelManager::with_fetcher(dir.clone(), Box::new(fetcher)));
+        let manager = Arc::new(ModelManager::with_fetcher(dir.clone(), Box::new(SlowFetcher)));
         let manager_for_cancel = Arc::clone(&manager);
         std::thread::spawn(move || {
             while manager_for_cancel.progress_bytes() < 100_000 {
