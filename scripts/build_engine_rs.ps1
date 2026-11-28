@@ -1,3 +1,5 @@
+param([string]$OnnxruntimeDll)
+
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\AppData\Local\msys64\mingw64\bin;$env:Path"

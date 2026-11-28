@@ -1,3 +1,5 @@
+param([string]$OnnxruntimeDll)
+
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
