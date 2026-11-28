@@ -1,3 +1,7 @@
+pub mod audio;
+pub mod decode;
+pub mod parakeet;
+
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
