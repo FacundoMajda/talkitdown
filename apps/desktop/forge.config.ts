@@ -28,6 +28,7 @@ const config: ForgeConfig = {
   makers: [
     new MakerSquirrel({
       setupIcon: '../../build/icon.ico',
+      setupExe: 'talkitdown-Setup.exe',
     }),
     new MakerZIP({}, ['darwin']),
     new MakerRpm({}),

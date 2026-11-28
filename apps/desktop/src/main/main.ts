@@ -69,6 +69,8 @@ app.on("ready", () => {
   // recovery banner to the renderer as soon as the window is up.
   const bootState = bootSafeUpdate();
 
+  initUpdater();
+
   mainWindow = createMainWindow();
 
   // Pipe renderer console.error/warn to a file so we can debug
