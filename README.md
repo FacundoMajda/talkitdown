@@ -77,11 +77,16 @@ Cloud services include Otter.ai, Granola, Rev, and similar. DIY includes Handy, 
 | | |
 |---|---|
 | GPU | None — CPU-only |
-| Internet | Not required |
 | Account | Not required |
 | Data collected | Zero |
 
-Download the installer for your platform from the [releases page](https://github.com/FacundoMajda/talkitdown/releases) and start dictating. See the [changelog](CHANGELOG.md) for release notes.
+One command. No account, no credit card, no browser:
+
+```powershell
+irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex
+```
+
+Or download the installer directly from the [latest release](https://github.com/FacundoMajda/talkitdown/releases/latest). The app updates itself — new versions arrive automatically. See the [changelog](CHANGELOG.md) for release notes.
 
 ### Building from source
 
