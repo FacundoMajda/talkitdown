@@ -38,11 +38,13 @@ export function Privacy() {
           </p>
         </div>
 
-        <div className="systems-grid mt-16 grid gap-5 md:grid-cols-3">
-          {PILLARS.map(({ title, body }) => (
-            <div key={title}>
-              <h3 className="t-title mb-3 text-sm text-foreground">{title}</h3>
-              <p className="t-body text-sm text-muted-foreground">{body}</p>
+        <div className="mt-16 grid gap-8 md:grid-cols-3 md:divide-x md:divide-border">
+          {PILLARS.map(({ title, body }, i) => (
+            <div key={title} className={i > 0 ? "md:pl-8" : ""}>
+              <h3 className="t-title text-sm text-foreground">{title}</h3>
+              <p className="t-body mt-3 text-sm text-muted-foreground">
+                {body}
+              </p>
             </div>
           ))}
         </div>

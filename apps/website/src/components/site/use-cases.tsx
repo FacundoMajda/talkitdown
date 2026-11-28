@@ -35,10 +35,16 @@ export function UseCases() {
           From shipping code to keeping a journal.
         </h2>
 
-        <div className="systems-grid grid gap-5 md:grid-cols-2">
-          {USE_CASES.map(({ title, body }) => (
-            <div key={title}>
-              <h3 className="t-title mb-3 text-sm text-foreground">{title}</h3>
+        <div className="border-t border-border">
+          {USE_CASES.map(({ title, body }, i) => (
+            <div
+              key={title}
+              className="group grid gap-3 border-b border-border py-8 md:grid-cols-[3rem_1fr_1.4fr] md:items-baseline"
+            >
+              <span className="font-mono text-sm text-primary transition-transform group-hover:translate-x-1">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <h3 className="t-title text-sm text-foreground">{title}</h3>
               <p className="t-body text-sm text-muted-foreground">{body}</p>
             </div>
           ))}

@@ -30,11 +30,16 @@ export function HowItWorks() {
           Install, pick a hotkey, talk.
         </h2>
 
-        <div className="systems-grid grid gap-5 md:grid-cols-3">
-          {STEPS.map(({ title, body }) => (
-            <div key={title}>
-              <h3 className="t-title mb-3 text-sm text-foreground">{title}</h3>
-              <p className="t-body text-sm text-muted-foreground">{body}</p>
+        <div className="grid gap-8 md:grid-cols-3 md:divide-x md:divide-border">
+          {STEPS.map(({ title, body }, i) => (
+            <div key={title} className={i > 0 ? "md:pl-8" : ""}>
+              <span className="font-mono text-sm text-primary">
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <h3 className="t-title mt-3 text-sm text-foreground">{title}</h3>
+              <p className="t-body mt-3 text-sm text-muted-foreground">
+                {body}
+              </p>
             </div>
           ))}
         </div>

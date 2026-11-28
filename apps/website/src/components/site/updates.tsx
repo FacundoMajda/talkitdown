@@ -45,14 +45,14 @@ export function Updates() {
           Shipped, not promised.
         </h2>
 
-        <div className="systems-grid grid gap-5 md:grid-cols-3">
+        <div className="border-t border-border">
           {RELEASES.map(({ version, date, title, summary }) => (
-            <div key={version}>
-              <div className="mb-3 flex items-center justify-between">
+            <div key={version} className="grid gap-2 border-b border-border py-7 md:grid-cols-[11rem_1fr_1.6fr] md:items-baseline md:gap-6">
+              <div className="flex items-baseline gap-3">
                 <span className="t-meta text-primary">{version}</span>
                 <span className="t-meta text-muted-foreground">{date}</span>
               </div>
-              <h3 className="t-title mb-3 text-sm text-foreground">{title}</h3>
+              <h3 className="t-title text-sm text-foreground">{title}</h3>
               <p className="t-body text-sm text-muted-foreground">{summary}</p>
             </div>
           ))}
