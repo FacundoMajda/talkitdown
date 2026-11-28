@@ -5,6 +5,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libpulse-binding = "2"
+
 [dependencies]
 tid-protocol = { path = "../tid-protocol" }
 ort = { version = "=2.0.0-rc.10", default-features = false, features = ["load-dynamic"] }

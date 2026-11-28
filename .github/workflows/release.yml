@@ -19,6 +19,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Linux audio build dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libpulse-dev pkg-config
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: engine-rs

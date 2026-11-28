@@ -146,17 +146,35 @@ pub fn open(
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub fn list_output_devices() -> Result<Vec<DeviceInfo>, CaptureError> {
+    linux_impl::list_sinks()
+}
+
+#[cfg(target_os = "linux")]
+pub fn list_input_devices() -> Result<Vec<DeviceInfo>, CaptureError> {
+    linux_impl::list_sources()
+}
+
+#[cfg(target_os = "linux")]
+pub fn open(
+    source: CaptureSource,
+    sink: impl FnMut(Vec<f32>) + Send + 'static,
+) -> Result<CaptureSession, CaptureError> {
+    linux_impl::open(source, sink)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn list_output_devices() -> Result<Vec<DeviceInfo>, CaptureError> {
     Err(CaptureError::UnavailableOnPlatform)
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn list_input_devices() -> Result<Vec<DeviceInfo>, CaptureError> {
     Err(CaptureError::UnavailableOnPlatform)
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn open(
     source: CaptureSource,
     sink: impl FnMut(Vec<f32>) + Send + 'static,
@@ -503,5 +521,439 @@ mod tests {
                 "channel mean expected, got {sample}"
             );
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux_impl {
+    use super::{to_mono_16k, CaptureError, CaptureSource, DeviceInfo, CHUNK_FRAMES};
+    use libpulse_binding::callbacks::ListResult;
+    use libpulse_binding::context::{Context, FlagSet as ContextFlags, State as ContextState};
+    use libpulse_binding::def::BufferAttr;
+    use libpulse_binding::mainloop::standard::{IterateResult, Mainloop};
+    use libpulse_binding::sample::{Format, Spec};
+    use libpulse_binding::stream::{FlagSet, PeekResult, State as StreamState, Stream};
+    use libpulse_binding::Operation;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::time::{Duration, Instant};
+
+    const CAPTURE_RATE: u32 = 48_000;
+    const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+    const OP_TIMEOUT: Duration = Duration::from_secs(5);
+
+    struct PulseEndpoint {
+        select_name: String,
+        display: String,
+        channels: u16,
+    }
+
+    fn connect() -> Result<(Mainloop, Context), CaptureError> {
+        let mut mainloop = Mainloop::new()
+            .ok_or_else(|| CaptureError::Format("cannot create audio mainloop".to_owned()))?;
+        let mut context = Context::new(&mainloop, "talkitdown")
+            .ok_or_else(|| CaptureError::Format("cannot create audio context".to_owned()))?;
+        context
+            .connect(None, ContextFlags::NOAUTOSPAWN, None)
+            .map_err(|error| CaptureError::Format(error.to_string()))?;
+        let deadline = Instant::now() + CONNECT_TIMEOUT;
+        while context.get_state() != ContextState::Ready {
+            if matches!(
+                context.get_state(),
+                ContextState::Failed | ContextState::Terminated
+            ) || Instant::now() >= deadline
+            {
+                return Err(CaptureError::Format(
+                    "PulseAudio/PipeWire is not reachable".to_owned(),
+                ));
+            }
+            pump(&mut mainloop)?;
+        }
+        Ok((mainloop, context))
+    }
+
+    fn pump(mainloop: &mut Mainloop) -> Result<(), CaptureError> {
+        for _ in 0..32 {
+            match mainloop.iterate(false) {
+                IterateResult::Success(0) => {
+                    std::thread::sleep(Duration::from_millis(10));
+                    return Ok(());
+                }
+                IterateResult::Success(_) => {}
+                IterateResult::Err(_) | IterateResult::Quit(_) => {
+                    return Err(CaptureError::Format("audio mainloop stopped".to_owned()));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn run_to_completion<T: ?Sized>(
+        mainloop: &mut Mainloop,
+        operation: &Operation<T>,
+    ) -> Result<(), CaptureError> {
+        let deadline = Instant::now() + OP_TIMEOUT;
+        loop {
+            if Instant::now() >= deadline {
+                return Err(CaptureError::Format("audio query timed out".to_owned()));
+            }
+            match mainloop.iterate(true) {
+                IterateResult::Quit(_) | IterateResult::Err(_) => {
+                    return Err(CaptureError::Format("audio mainloop stopped".to_owned()));
+                }
+                IterateResult::Success(_) => {}
+            }
+            match operation.get_state() {
+                OperationState::Done => return Ok(()),
+                OperationState::Cancelled => {
+                    return Err(CaptureError::Format("audio query cancelled".to_owned()));
+                }
+                OperationState::Running => continue,
+            }
+        }
+    }
+
+    fn with_introspection<T>(
+        gather: impl FnOnce(&Context) -> Result<T, CaptureError>,
+    ) -> Result<T, CaptureError> {
+        let (mut mainloop, context) = connect()?;
+        let result = gather(&context);
+        let _ = context.disconnect();
+        result
+    }
+
+    fn collect_list<T, U>(
+        result: ListResult<T>,
+        entries: &mut Result<Vec<U>, ()>,
+        map: impl FnOnce(T) -> Option<U>,
+    ) {
+        match result {
+            ListResult::Item(value) => {
+                if let Ok(list) = entries {
+                    if let Some(entry) = map(value) {
+                        list.push(entry);
+                    }
+                }
+            }
+            ListResult::Error => *entries = Err(()),
+            ListResult::End => {}
+        }
+    }
+
+    pub(super) fn list_sinks() -> Result<Vec<DeviceInfo>, CaptureError> {
+        with_introspection(|context| {
+            let entries = Rc::new(RefCell::new(Ok(Vec::new())));
+            let callback_entries = Rc::clone(&entries);
+            let operation = context.introspect().get_sink_info_list(move |result| {
+                collect_list(result, &mut callback_entries.borrow_mut(), |info| {
+                    let monitor = info.monitor_source_name.as_deref().unwrap_or_default();
+                    if monitor.is_empty() {
+                        return None;
+                    }
+                    let display = info
+                        .description
+                        .as_deref()
+                        .unwrap_or("Unknown output")
+                        .to_owned();
+                    Some(PulseEndpoint {
+                        select_name: monitor.to_owned(),
+                        display,
+                        channels: info
+                            .channel_map
+                            .length()
+                            .try_into()
+                            .unwrap_or(2),
+                    })
+                });
+            });
+            let status = run_to_completion(&mut mainloop, &operation);
+            drop(operation);
+            let list = entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
+                CaptureError::Format("audio device listing failed".to_owned())
+            })?;
+            status?;
+            Ok(list
+                .into_iter()
+                .enumerate()
+                .map(|(index, endpoint)| DeviceInfo {
+                    index,
+                    name: endpoint.display,
+                    channels: endpoint.channels,
+                    sample_rate: CAPTURE_RATE,
+                })
+                .collect())
+        })
+    }
+
+    pub(super) fn list_sources() -> Result<Vec<DeviceInfo>, CaptureError> {
+        with_introspection(|context| {
+            let entries = Rc::new(RefCell::new(Ok(Vec::new())));
+            let callback_entries = Rc::clone(&entries);
+            let operation = context.introspect().get_source_info_list(move |result| {
+                collect_list(result, &mut callback_entries.borrow_mut(), |info| {
+                    let name = info.name.as_deref().unwrap_or_default();
+                    if name.is_empty() || name.contains(".monitor") {
+                        return None;
+                    }
+                    let display = info
+                        .description
+                        .as_deref()
+                        .unwrap_or("Unknown input")
+                        .to_owned();
+                    Some(PulseEndpoint {
+                        select_name: name.to_owned(),
+                        display,
+                        channels: info
+                            .channel_map
+                            .length()
+                            .try_into()
+                            .unwrap_or(1),
+                    })
+                });
+            });
+            let status = run_to_completion(&mut mainloop, &operation);
+            drop(operation);
+            let list = entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
+                CaptureError::Format("audio device listing failed".to_owned())
+            })?;
+            status?;
+            Ok(list
+                .into_iter()
+                .enumerate()
+                .map(|(index, endpoint)| DeviceInfo {
+                    index,
+                    name: endpoint.display,
+                    channels: endpoint.channels,
+                    sample_rate: CAPTURE_RATE,
+                })
+                .collect())
+        })
+    }
+
+    fn resolve_capture_source(source: &CaptureSource) -> Result<(String, u16), CaptureError> {
+        match source {
+            CaptureSource::Output { index } => {
+                let devices = list_sinks()?;
+                let Some(device) = devices.iter().find(|device| device.index == *index) else {
+                    return Err(CaptureError::DeviceNotFound);
+                };
+                let monitors = with_introspection(|context| {
+                    let entries = Rc::new(RefCell::new(Ok(Vec::new())));
+                    let callback_entries = Rc::clone(&entries);
+                    let operation = context.introspect().get_sink_info_list(move |result| {
+                        collect_list(result, &mut callback_entries.borrow_mut(), |info| {
+                            let display = info
+                                .description
+                                .as_deref()
+                                .unwrap_or("Unknown output")
+                                .to_owned();
+                            let monitor = info.monitor_source_name.as_deref().unwrap_or_default();
+                            if monitor.is_empty() {
+                                return None;
+                            }
+                            Some((display, monitor.to_owned()))
+                        });
+                    });
+                    let status = run_to_completion(&mut mainloop, &operation);
+                    drop(operation);
+                    status?;
+                    entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
+                        CaptureError::Format("audio device listing failed".to_owned())
+                    })
+                })?;
+                let matched = monitors
+                    .iter()
+                    .find(|(display, _)| display == &device.name)
+                    .map(|(_, monitor)| monitor.clone())
+                    .ok_or(CaptureError::DeviceNotFound)?;
+                Ok((matched, 2))
+            }
+            CaptureSource::Input { index } => {
+                let devices = list_sources()?;
+                let Some(device) = devices.iter().find(|device| device.index == *index) else {
+                    return Err(CaptureError::DeviceNotFound);
+                };
+                let names = with_introspection(|context| {
+                    let entries = Rc::new(RefCell::new(Ok(Vec::new())));
+                    let callback_entries = Rc::clone(&entries);
+                    let operation = context.introspect().get_source_info_list(move |result| {
+                        collect_list(result, &mut callback_entries.borrow_mut(), |info| {
+                            let name = info.name.as_deref().unwrap_or_default();
+                            if name.is_empty() || name.contains(".monitor") {
+                                return None;
+                            }
+                            let display = info
+                                .description
+                                .as_deref()
+                                .unwrap_or("Unknown input")
+                                .to_owned();
+                            Some((display, name.to_owned()))
+                        });
+                    });
+                    let status = run_to_completion(&mut mainloop, &operation);
+                    drop(operation);
+                    status?;
+                    entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
+                        CaptureError::Format("audio device listing failed".to_owned())
+                    })
+                })?;
+                let matched = names
+                    .iter()
+                    .find(|(display, _)| display == &device.name)
+                    .map(|(_, name)| name.clone())
+                    .ok_or(CaptureError::DeviceNotFound)?;
+                Ok((matched, 1))
+            }
+        }
+    }
+
+    pub(super) fn open(
+        source: CaptureSource,
+        mut sink: impl FnMut(Vec<f32>) + Send + 'static,
+    ) -> Result<CaptureSession, CaptureError> {
+        let (select_name, channels) = resolve_capture_source(&source)?;
+        let started = Instant::now();
+        let stop = Arc::new(AtomicBool::new(false));
+        let delivered = Arc::new(AtomicU64::new(0));
+        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), CaptureError>>();
+        let reader_stop = Arc::clone(&stop);
+        let reader_delivered = Arc::clone(&delivered);
+        let reader = std::thread::Builder::new()
+            .name("tid-capture".to_owned())
+            .spawn(move || {
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let result = capture_loop(
+                        &select_name,
+                        channels,
+                        &mut sink,
+                        &reader_stop,
+                        &reader_delivered,
+                        &ready_tx,
+                    );
+                    if let Err(error) = result {
+                        let _ = ready_tx.send(Err(error));
+                    }
+                }));
+                if outcome.is_err() {
+                    let _ = ready_tx.send(Err(CaptureError::Thread(
+                        "capture thread panicked".to_owned(),
+                    )));
+                }
+            })
+            .map_err(|error| CaptureError::Thread(error.to_string()))?;
+        match ready_rx.recv() {
+            Ok(Ok(())) => Ok(CaptureSession {
+                started,
+                delivered,
+                stop,
+                reader: Some(reader),
+            }),
+            Ok(Err(error)) => {
+                stop.store(true, Ordering::SeqCst);
+                let _ = reader.join();
+                Err(error)
+            }
+            Err(_) => {
+                let _ = reader.join();
+                Err(CaptureError::Thread(
+                    "capture thread exited without signaling".to_owned(),
+                ))
+            }
+        }
+    }
+
+    fn capture_loop(
+        select_name: &str,
+        channels: u16,
+        sink: &mut dyn FnMut(Vec<f32>),
+        stop: &AtomicBool,
+        delivered: &AtomicU64,
+        ready: &mpsc::Sender<Result<(), CaptureError>>,
+    ) -> Result<(), CaptureError> {
+        let (mut mainloop, mut context) = connect()?;
+        let spec = Spec {
+            format: Format::FLOAT32NE,
+            channels: channels as u8,
+            rate: CAPTURE_RATE,
+        };
+        let mut stream = Stream::new(&mut context, "talkitdown-capture", &spec, None)
+            .ok_or_else(|| CaptureError::Format("cannot create audio stream".to_owned()))?;
+        let attributes = BufferAttr {
+            maxlength: u32::MAX,
+            tlength: u32::MAX,
+            prebuf: u32::MAX,
+            minreq: u32::MAX,
+            fragsize: CAPTURE_RATE / 50 * u32::from(channels) * 4,
+        };
+        stream
+            .connect_record(Some(select_name), Some(&attributes), FlagSet::DONT_MOVE)
+            .map_err(|error| CaptureError::Format(error.to_string()))?;
+        let deadline = Instant::now() + CONNECT_TIMEOUT;
+        while stream.get_state() != StreamState::Ready {
+            if matches!(
+                stream.get_state(),
+                StreamState::Failed | StreamState::Terminated
+            ) || Instant::now() >= deadline
+            {
+                return Err(CaptureError::Format(
+                    "audio device did not become ready".to_owned(),
+                ));
+            }
+            pump(&mut mainloop)?;
+        }
+        let _ = ready.send(Ok(()));
+
+        let mut pending: Vec<f32> = Vec::new();
+        while !stop.load(Ordering::SeqCst) {
+            pump(&mut mainloop)?;
+            if context.get_state() != ContextState::Ready {
+                return Err(CaptureError::Format(
+                    "PulseAudio/PipeWire is not reachable".to_owned(),
+                ));
+            }
+            if stream.get_state() != StreamState::Ready {
+                return Err(CaptureError::Format(
+                    "audio capture stopped unexpectedly".to_owned(),
+                ));
+            }
+            let mut interleaved: Vec<f32> = Vec::new();
+            loop {
+                if stop.load(Ordering::SeqCst) {
+                    break;
+                }
+                match stream.peek().map_err(|error| CaptureError::Format(error.to_string()))? {
+                    PeekResult::Empty => break,
+                    PeekResult::Hole(bytes) => {
+                        interleaved.resize(bytes / 4, 0.0);
+                        stream
+                            .discard()
+                            .map_err(|error| CaptureError::Format(error.to_string()))?;
+                    }
+                    PeekResult::Data(bytes) => {
+                        interleaved.extend(
+                            bytes.chunks_exact(4).map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]])),
+                        );
+                        stream
+                            .discard()
+                            .map_err(|error| CaptureError::Format(error.to_string()))?;
+                    }
+                }
+            }
+            if interleaved.is_empty() {
+                continue;
+            }
+            let mono = to_mono_16k(&interleaved, channels, CAPTURE_RATE);
+            pending.extend(mono);
+            for chunk in pending.chunks(CHUNK_FRAMES) {
+                sink(chunk.to_vec());
+                delivered.fetch_add(chunk.len() as u64, Ordering::SeqCst);
+            }
+            pending = pending.split_off(pending.len() - pending.len() % CHUNK_FRAMES);
+        }
+        let _ = stream.disconnect();
+        context.disconnect();
+        Ok(())
     }
 }
