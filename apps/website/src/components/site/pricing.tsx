@@ -3,27 +3,39 @@
 import * as React from "react";
 import { Check } from "lucide-react";
 import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-} from "@/components/ui/card";
+  arsFromUsd,
+  formatArs,
+  getModeServerSnapshot,
+  getModeSnapshot,
+  getRateServerSnapshot,
+  getRateSnapshot,
+  PLANS,
+  setMode,
+  subscribeMode,
+  subscribeRate,
+  ARS_RATE_NAME,
+  type PricingMode,
+} from "@/lib/pricing";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-type Tier = {
+interface Tier {
   name: string;
   monthly: string;
   per?: string;
   tagline: string;
   features: string[];
   cta: string;
-  href: string;
+  mailto: string;
   soon?: boolean;
   featured?: boolean;
-};
+  /** Mercado Pago payment link (Argentina mode). Empty while not created. */
+  mpLink?: string;
+  /** Numeric USD value used to derive the ARS placeholder. */
+  usdValue?: number;
+}
 
 const TIERS: Tier[] = [
   {
@@ -36,13 +48,15 @@ const TIERS: Tier[] = [
       "100% offline",
     ],
     cta: "Download free",
-    href: "#download",
+    mailto: "#download",
     soon: true,
   },
   {
     name: "Early Adopter",
-    monthly: "$5.99",
-    per: "/mo",
+    monthly: PLANS.earlyAdopter.usd,
+    per: PLANS.earlyAdopter.per,
+    usdValue: 5.99,
+    mpLink: PLANS.earlyAdopter.mpLink,
     tagline: "Lock in the lowest price. Shape what comes next.",
     features: [
       "Unlimited dictation and transcription",
@@ -53,13 +67,16 @@ const TIERS: Tier[] = [
       "Price locked in forever",
     ],
     cta: "Join the 150",
-    href: "mailto:hello@talkitdown.dev?subject=Early%20Adopter",
+    mailto:
+      "mailto:hello@talkitdown.dev?subject=Early%20Adopter",
     featured: true,
   },
   {
     name: "Pro",
-    monthly: "$7.99",
-    per: "/mo",
+    monthly: PLANS.pro.usd,
+    per: PLANS.pro.per,
+    usdValue: 7.99,
+    mpLink: PLANS.pro.mpLink,
     tagline: "For anyone who talks more than they type.",
     features: [
       "Unlimited dictation and transcription",
@@ -69,13 +86,15 @@ const TIERS: Tier[] = [
       "Watermark-free export",
     ],
     cta: "Get Pro",
-    href: "mailto:hello@talkitdown.dev?subject=Pro",
+    mailto: "mailto:hello@talkitdown.dev?subject=Pro",
     soon: true,
   },
   {
     name: "Teams",
-    monthly: "$10",
-    per: "/seat/mo",
+    monthly: PLANS.teams.usd,
+    per: PLANS.teams.per,
+    usdValue: 10,
+    mpLink: PLANS.teams.mpLink,
     tagline: "For teams that live in meetings.",
     features: [
       "Everything in Pro, per seat",
@@ -84,7 +103,7 @@ const TIERS: Tier[] = [
       "Priority support",
     ],
     cta: "Contact us",
-    href: "mailto:hello@talkitdown.dev?subject=Teams",
+    mailto: "mailto:hello@talkitdown.dev?subject=Teams",
     soon: true,
   },
   {
@@ -97,20 +116,42 @@ const TIERS: Tier[] = [
       "Dedicated support",
     ],
     cta: "Talk to us",
-    href: "mailto:hello@talkitdown.dev?subject=Enterprise",
+    mailto: "mailto:hello@talkitdown.dev?subject=Enterprise",
     soon: true,
   },
 ];
 
-function TierCard({ tier }: { tier: Tier }) {
+function tierPrice(tier: Tier, mode: PricingMode, rate: number | null): string {
+  if (mode === "ars") {
+    if (!tier.usdValue) return tier.monthly;
+    return rate ? formatArs(arsFromUsd(tier.usdValue, rate)) : "$ —";
+  }
+  return tier.monthly;
+}
+
+function TierCard({
+  tier,
+  mode,
+  rate,
+}: {
+  tier: Tier;
+  mode: PricingMode;
+  rate: number | null;
+}) {
+  const ars = mode === "ars";
+  const href =
+    ars && tier.usdValue
+      ? tier.mpLink ?? `${tier.mailto}&body=Quiero%20el%20plan%20${tier.name}%20(pago%20por%20Mercado%20Pago)`
+      : tier.mailto;
+
   return (
-    <Card
+    <div
       className={cn(
-        "flex flex-col border-border bg-card transition-colors hover:border-foreground/30",
+        "flex flex-col border-border bg-card transition-colors hover:border-foreground/30 border",
         tier.featured && "border-foreground"
       )}
     >
-      <CardHeader>
+      <div className="p-6 pb-0">
         <div className="flex items-start justify-between gap-2">
           <h3 className="t-title min-w-0 flex-1 text-xs text-foreground">
             {tier.name}
@@ -132,19 +173,24 @@ function TierCard({ tier }: { tier: Tier }) {
               tier.per ? "text-3xl xl:text-4xl" : "text-2xl"
             }`}
           >
-            {tier.monthly}
+            {tierPrice(tier, mode, rate)}
           </span>
           {tier.per && (
             <span className="t-meta mt-1 text-muted-foreground">
               {tier.per}
             </span>
           )}
+          {ars && tier.usdValue && (
+            <span className="t-meta mt-2 text-primary">
+              {rate ? "Mercado Pago · en pesos" : "Actualizando cotización…"}
+            </span>
+          )}
         </div>
         <p className="t-body mt-2 text-sm text-muted-foreground">
           {tier.tagline}
         </p>
-      </CardHeader>
-      <CardContent className="flex-1">
+      </div>
+      <div className="flex-1 p-6">
         <ul className="space-y-2.5">
           {tier.features.map((feature) => (
             <li
@@ -156,27 +202,41 @@ function TierCard({ tier }: { tier: Tier }) {
             </li>
           ))}
         </ul>
-      </CardContent>
-      <CardFooter>
+      </div>
+      <div className="p-6 pt-0">
         {tier.soon ? (
           <span className="t-label inline-flex h-10 w-full items-center justify-center border border-border text-muted-foreground">
             {tier.cta}
           </span>
         ) : (
           <a
-            href={tier.href}
+            href={href}
             className="t-label inline-flex h-10 w-full items-center justify-center bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            {tier.cta}
+            {ars && tier.usdValue && rate ? "Pagar con Mercado Pago" : tier.cta}
           </a>
         )}
-      </CardFooter>
-    </Card>
+      </div>
+    </div>
   );
 }
 
 export function Pricing() {
   const [yearly, setYearly] = React.useState(false);
+  const mode = React.useSyncExternalStore(
+    subscribeMode,
+    getModeSnapshot,
+    getModeServerSnapshot
+  );
+  const rate = React.useSyncExternalStore(
+    subscribeRate,
+    getRateSnapshot,
+    getRateServerSnapshot
+  );
+
+  const changeMode = (next: PricingMode) => setMode(next);
+
+  const ars = mode === "ars";
 
   return (
     <section
@@ -184,48 +244,88 @@ export function Pricing() {
       className="scroll-mt-20 border-b border-border bg-card py-24"
     >
       <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
-        <div className="mb-10 flex items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
+        <div className="mb-10 flex flex-wrap items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
           <p className="t-label text-muted-foreground">[ Pricing ]</p>
-          <div className="flex items-center gap-3">
-            <Label
-              htmlFor="billing-toggle"
-              className={cn("t-label", !yearly ? "text-foreground" : "text-muted-foreground")}
-            >
-              Monthly
-            </Label>
-            <Switch
-              id="billing-toggle"
-              checked={yearly}
-              onCheckedChange={setYearly}
-            />
-            <Label
-              htmlFor="billing-toggle"
-              className={cn("t-label", yearly ? "text-foreground" : "text-muted-foreground")}
-            >
-              Yearly
-            </Label>
+          <div className="flex flex-wrap items-center gap-5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => changeMode("usd")}
+                className={cn(
+                  "t-label border px-2.5 py-1 transition-colors",
+                  !ars
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                )}
+              >
+                USD
+              </button>
+              <button
+                type="button"
+                onClick={() => changeMode("ars")}
+                className={cn(
+                  "t-label border px-2.5 py-1 transition-colors",
+                  ars
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                )}
+              >
+                ARS
+              </button>
+            </div>
+            <div className="flex items-center gap-3">
+              <Label
+                htmlFor="billing-toggle"
+                className={cn(
+                  "t-label",
+                  !yearly ? "text-foreground" : "text-muted-foreground"
+                )}
+              >
+                Monthly
+              </Label>
+              <Switch
+                id="billing-toggle"
+                checked={yearly}
+                onCheckedChange={setYearly}
+              />
+              <Label
+                htmlFor="billing-toggle"
+                className={cn(
+                  "t-label",
+                  yearly ? "text-foreground" : "text-muted-foreground"
+                )}
+              >
+                Yearly
+              </Label>
+            </div>
           </div>
         </div>
 
         <h2 className="t-display mb-6 max-w-[26ch] text-balance text-[clamp(1.75rem,4vw,3.5rem)] text-foreground">
           Start free. Upgrade when the voice outgrows the keyboard.
         </h2>
-        {yearly && (
-          <p className="t-meta mb-10 text-muted-foreground">
-            Yearly billing pays the same monthly rate in one annual payment.
-          </p>
-        )}
+        <p className="t-meta mb-10 text-muted-foreground">
+          {ars
+            ? rate
+              ? `Precios en pesos · cotización dólar ${ARS_RATE_NAME} de hoy · Pagás con Mercado Pago`
+              : "Precios en pesos · cotizándose…"
+            : yearly
+              ? "Yearly billing pays the same monthly rate in one annual payment."
+              : "Prices in USD, billed monthly."}
+        </p>
 
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
           {TIERS.map((tier) => (
-            <TierCard key={tier.name} tier={tier} />
+            <TierCard key={tier.name} tier={tier} mode={mode} rate={rate} />
           ))}
         </div>
 
         <div className="mt-10 flex flex-col items-center gap-3 text-center">
           <Separator className="mb-2" />
           <p className="t-meta text-muted-foreground">
-            No credit card required to start.
+            {ars
+              ? "Sin dato personal en el pago · Todo el producto sigue 100% offline"
+              : "No credit card required to start."}
           </p>
           <p className="t-body text-sm text-muted-foreground">
             <span className="font-mono text-primary">150 of 150</span> Early
