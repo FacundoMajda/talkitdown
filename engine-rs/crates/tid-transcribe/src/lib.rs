@@ -1,6 +1,7 @@
 pub mod audio;
 pub mod capture;
 pub mod decode;
+pub mod model_manager;
 pub mod parakeet;
 pub mod pipeline;
 
