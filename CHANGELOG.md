@@ -2,43 +2,43 @@
 
 ## v0.6.0 (2026-11-28) — The Rust Engine Release
 
-The transcription engine is rewritten in Rust. The Python sidecar is gone from
-the runtime: every one of the 26 IPC commands the desktop app speaks is now
-served by a single self-contained binary, and the fragile Electron<->Python
-stdio boundary that produced most of this project's historical bugs is dead.
+The transcription engine is now a single native binary written in Rust. All
+26 IPC commands the desktop application uses are served by the new engine,
+and the Python runtime dependency is removed from the installer and the
+runtime.
 
-### The new engine (engine-rs/)
-- Full Parakeet TDT 0.6B v3 inference in Rust via onnxruntime (load-dynamic),
-  byte-identical transcripts to the previous Python engine, with per-token
-  timestamps for playback sync.
-- WASAPI loopback and microphone capture with device enumeration, replacing
-  the PyAudio stack.
-- Sliding-window pipeline (5s windows / 2s overlap), energy VAD, fuzzy
-  overlap dedup, and a zero-loss transcription queue with atomic accounting
-  and an explicit loss-detected event.
-- SQLite session storage (same index.db, same migrations) with FTS5 search
-  and Python-exact query sanitization.
+### Engine (engine-rs/)
+- Parakeet TDT 0.6B v3 inference via onnxruntime (load-dynamic), producing
+  transcripts identical to the previous engine, with per-token timestamps
+  for playback sync.
+- WASAPI loopback and microphone capture with device enumeration.
+- Sliding-window pipeline (5 s windows / 2 s overlap), energy VAD, fuzzy
+  overlap deduplication, and a zero-loss transcription queue that reports
+  any lost chunk explicitly.
+- SQLite session storage (same index.db and migrations) with FTS5 search.
 - LLM layer: OpenAI-compatible provider with SSE streaming, reasoning-block
-  stripping, Ollama reasoning_effort retry shim, and provider health probes.
-- Model download manager: exact-byte artifact validation, HTTP Range resume,
-  corruption repair, cancellation, throttled progress.
-- SRT and Markdown exports matching the previous output byte for byte.
-- Dictation with clipboard injection (SendInput paste path included).
+  stripping, an Ollama reasoning_effort compatibility retry, and provider
+  health probes.
+- Model download manager: exact-byte artifact validation, resumable HTTP
+  Range downloads, corruption repair, and cancellation.
+- SRT and Markdown exports matching the previous output.
+- Dictation with clipboard injection.
 
-### Renderer
+### Interface
 - Typewriter reveal on the newest transcript segment, transcript
-  virtualization, and stick-to-bottom scrolling that respects the reader.
-- Vercel AI SDK v7 streaming summaries and chat (unchanged protocol).
+  virtualization for long sessions, and scroll behavior that preserves the
+  reader's position.
+- Streaming summaries and chat over the Vercel AI SDK v7 stack.
 
 ### Performance
 - ONNX Level3 graph optimization with parallel execution.
-- Release build via cargo; the installer ships a single native binary.
+- Native release build via cargo; the installer ships a single engine
+  binary.
 
 ### Security
 - Carries forward all v0.5.5 hardening (TDK-002/004/005/006/007).
-# Changelog
 
-## v0.5.5 (2026-08-24) â€” LLM Pipeline Stabilization
+## v0.5.5 (2026-08-24) — LLM Pipeline Stabilization
 
 Follow-up to v0.5.4: a security audit pass, three live-API bugs that were
 silently breaking chat/summarize for every non-local provider, a rewrite of
