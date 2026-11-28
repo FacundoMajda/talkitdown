@@ -6,6 +6,8 @@ import { StatsStrip, WorksMarquee } from "@/components/site/social-proof";
 import { HowItWorks } from "@/components/site/how-it-works";
 import { Features } from "@/components/site/features";
 import { UseCases } from "@/components/site/use-cases";
+import { Comparison } from "@/components/site/comparison";
+import { Privacy } from "@/components/site/privacy";
 
 export default function Home() {
   return (
@@ -19,6 +21,8 @@ export default function Home() {
         <HowItWorks />
         <Features />
         <UseCases />
+        <Comparison />
+        <Privacy />
       </main>
       <SiteFooter />
     </div>
