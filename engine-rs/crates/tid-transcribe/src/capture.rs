@@ -526,17 +526,17 @@ mod tests {
 
 #[cfg(target_os = "linux")]
 mod linux_impl {
-    use super::{to_mono_16k, CaptureError, CaptureSource, DeviceInfo, CHUNK_FRAMES};
+    use super::{to_mono_16k, CaptureError, CaptureSession, CaptureSource, DeviceInfo, CHUNK_FRAMES};
     use libpulse_binding::callbacks::ListResult;
     use libpulse_binding::context::{Context, FlagSet as ContextFlags, State as ContextState};
     use libpulse_binding::def::BufferAttr;
     use libpulse_binding::mainloop::standard::{IterateResult, Mainloop};
+    use libpulse_binding::operation::Operation;
     use libpulse_binding::sample::{Format, Spec};
     use libpulse_binding::stream::{FlagSet, PeekResult, State as StreamState, Stream};
-    use libpulse_binding::operation::Operation;
     use std::cell::RefCell;
     use std::rc::Rc;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{mpsc, Arc};
     use std::time::{Duration, Instant};
 
@@ -660,19 +660,15 @@ mod linux_impl {
                     Some(PulseEndpoint {
                         select_name: monitor.to_owned(),
                         display,
-                        channels: info
-                            .channel_map
-                            .length()
-                            .try_into()
-                            .unwrap_or(2),
+                        channels: 2,
                     })
                 });
             });
-            let status = run_to_completion(&mut *mainloop, &operation);
+            let status = run_to_completion(mainloop, &operation);
             drop(operation);
-            let list = entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
-                CaptureError::Format("audio device listing failed".to_owned())
-            })?;
+            let list = entries
+                .replace(Ok(Vec::new()))
+                .map_err(|_| CaptureError::Format("audio device listing failed".to_owned()))?;
             status?;
             Ok(list
                 .into_iter()
@@ -705,19 +701,15 @@ mod linux_impl {
                     Some(PulseEndpoint {
                         select_name: name.to_owned(),
                         display,
-                        channels: info
-                            .channel_map
-                            .length()
-                            .try_into()
-                            .unwrap_or(1),
+                        channels: 1,
                     })
                 });
             });
-            let status = run_to_completion(&mut *mainloop, &operation);
+            let status = run_to_completion(mainloop, &operation);
             drop(operation);
-            let list = entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
-                CaptureError::Format("audio device listing failed".to_owned())
-            })?;
+            let list = entries
+                .replace(Ok(Vec::new()))
+                .map_err(|_| CaptureError::Format("audio device listing failed".to_owned()))?;
             status?;
             Ok(list
                 .into_iter()
@@ -756,12 +748,14 @@ mod linux_impl {
                             Some((display, monitor.to_owned()))
                         });
                     });
-                    let status = run_to_completion(&mut *mainloop, &operation);
+                    let status = run_to_completion(mainloop, &operation);
                     drop(operation);
                     status?;
-                    entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
-                        CaptureError::Format("audio device listing failed".to_owned())
-                    })
+                    entries
+                        .replace(Ok(Vec::new()))
+                        .map_err(|_| {
+                            CaptureError::Format("audio device listing failed".to_owned())
+                        })
                 })?;
                 let matched = monitors
                     .iter()
@@ -792,12 +786,14 @@ mod linux_impl {
                             Some((display, name.to_owned()))
                         });
                     });
-                    let status = run_to_completion(&mut *mainloop, &operation);
+                    let status = run_to_completion(mainloop, &operation);
                     drop(operation);
                     status?;
-                    entries.borrow_mut().replace(Ok(Vec::new())).map_err(|_| {
-                        CaptureError::Format("audio device listing failed".to_owned())
-                    })
+                    entries
+                        .replace(Ok(Vec::new()))
+                        .map_err(|_| {
+                            CaptureError::Format("audio device listing failed".to_owned())
+                        })
                 })?;
                 let matched = names
                     .iter()
