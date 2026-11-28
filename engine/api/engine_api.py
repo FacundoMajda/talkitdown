@@ -28,36 +28,19 @@ logger = logging.getLogger(__name__)
 DEFAULT_BUFFER_DURATION = 5.0
 DEFAULT_OVERLAP_DURATION = 2.0
 
-# LLM stream lifecycle guards. Poll interval: how often the emitter
-# re-checks the cancel event even when the provider has not produced a
-# chunk. Stall timeout: how long a stream may go without ANY provider data
-# before it self-terminates -- previously cancel was only checked between
-# chunks, so a provider that hung mid-response wedged the stream forever,
-# and daemon-killed runner threads at shutdown left the historical
-# `Task was destroyed but it is pending!` spam in engine.log.
 STREAM_POLL_INTERVAL = 0.25
 STREAM_STALL_TIMEOUT = 60.0
 
 
 class StreamCancelled(Exception):
-    """Raised by _guarded_stream when the user cancelled the stream."""
+    pass
 
 
 class StreamStalled(Exception):
-    """Raised by _guarded_stream when the provider stops producing data."""
+    pass
 
 
 async def _guarded_stream(agen, cancel_event, *, poll_interval=None, stall_timeout=None):
-    """Iterate ``agen`` while staying responsive to ``cancel_event`` even
-    when the provider never yields again, and self-terminating when the
-    provider stalls longer than ``stall_timeout`` seconds.
-
-    The provider is consumed by a dedicated task feeding an asyncio.Queue;
-    the polling loop waits on that queue with a short timeout, so a hung
-    provider cannot wedge the stream. Cancellation unwinds the provider
-    generator properly (its cleanup runs) instead of leaving the task
-    pending.
-    """
     poll = STREAM_POLL_INTERVAL if poll_interval is None else poll_interval
     stall = STREAM_STALL_TIMEOUT if stall_timeout is None else stall_timeout
     q: asyncio.Queue = asyncio.Queue()
@@ -69,7 +52,7 @@ async def _guarded_stream(agen, cancel_event, *, poll_interval=None, stall_timeo
             q.put_nowait(("done", None))
         except asyncio.CancelledError:
             raise
-        except Exception as e:  # noqa: BLE001 -- forwarded to the polling loop
+        except Exception as e:  # noqa: BLE001
             q.put_nowait(("error", e))
 
     consumer = asyncio.create_task(_consume())
@@ -98,7 +81,7 @@ async def _guarded_stream(agen, cancel_event, *, poll_interval=None, stall_timeo
             consumer.cancel()
         try:
             await consumer
-        except BaseException:  # noqa: BLE001 -- cancellation / provider cleanup races
+        except BaseException:  # noqa: BLE001
             pass
 
 
@@ -152,9 +135,6 @@ class EngineAPI:
         # stop yielding chunks. Cooperative cancellation; the generator
         # checks the event between chunks.
         self._stream_cancel_events: dict[str, threading.Event] = {}
-        # Runner threads for in-flight LLM streams (summarize/chat), tracked
-        # so shutdown can join them instead of daemon-killing pending
-        # event-loop tasks at interpreter exit.
         self._stream_threads: set[threading.Thread] = set()
         self._stream_threads_lock = threading.Lock()
 
@@ -885,11 +865,6 @@ class EngineAPI:
         return {"cancelled": True, "stream_id": stream_id}
 
     def shutdown_streams(self, timeout: float = 3.0) -> int:
-        """Cancel every in-flight LLM stream and wait for its runner thread
-        to exit, so process shutdown never leaves pending event-loop tasks
-        behind (the historical `Task was destroyed but it is pending!`
-        engine.log spam). Returns how many runner threads exited in time.
-        """
         for cancel in list(self._stream_cancel_events.values()):
             cancel.set()
         with self._stream_threads_lock:

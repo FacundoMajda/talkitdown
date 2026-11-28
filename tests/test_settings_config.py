@@ -44,9 +44,6 @@ def test_non_ollama_provider_has_no_hardcoded_model_default(monkeypatch, tmp_pat
 
 
 def test_settings_file_with_utf8_bom_loads_cleanly(monkeypatch, tmp_path):
-    """A settings.json saved with a UTF-8 BOM (e.g. by an external editor)
-    must not crash settings loading -- historical engine.log:
-    `json.decoder.JSONDecodeError: Unexpected UTF-8 BOM (decode using utf-8-sig)`."""
     _isolate_settings_file(monkeypatch, tmp_path)
     for var in config._ENV_VARS.values():
         monkeypatch.delenv(var, raising=False)

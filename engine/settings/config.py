@@ -172,9 +172,6 @@ def _read_file() -> dict:
     if not path.exists():
         return {}
     try:
-        # utf-8-sig: tolerate a BOM left by external editors/tools (a plain
-        # UTF-8 file reads identically; a BOM'd one previously crashed with
-        # JSONDecodeError: Unexpected UTF-8 BOM).
         return json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
