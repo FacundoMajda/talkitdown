@@ -99,7 +99,3 @@ npm run dev
 ## License
 
 MIT — see [LICENSE](LICENSE.md).
-
-## Contact
-
-hello@talkitdown.dev
