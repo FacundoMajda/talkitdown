@@ -8,6 +8,8 @@ import { Features } from "@/components/site/features";
 import { UseCases } from "@/components/site/use-cases";
 import { Comparison } from "@/components/site/comparison";
 import { Privacy } from "@/components/site/privacy";
+import { Pricing } from "@/components/site/pricing";
+import { Faq } from "@/components/site/faq";
 
 export default function Home() {
   return (
@@ -23,6 +25,8 @@ export default function Home() {
         <UseCases />
         <Comparison />
         <Privacy />
+        <Pricing />
+        <Faq />
       </main>
       <SiteFooter />
     </div>
