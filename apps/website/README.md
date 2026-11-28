@@ -31,3 +31,10 @@ npm run build        # static export, tiene que estar verde
 npx tsc --noEmit
 npx eslint src
 ```
+
+## SEO
+
+- `npm run seo` regenera `public/llms.txt`, `public/index.md` y `public/es.md` desde los diccionarios de `src/lib/i18n.tsx` — correrlo después de cualquier cambio de copy y commitear los outputs.
+- `robots.txt` / `sitemap.xml` / `manifest.webmanifest` se generan solos en el build (`src/app/*.ts`, `force-static`).
+- JSON-LD (SoftwareApplication + FAQPage + autor) viaja con cada ruta desde `src/components/site/json-ld.tsx`.
+- OG image: `public/og.png` (canonical domain: talkitdown.dev).
