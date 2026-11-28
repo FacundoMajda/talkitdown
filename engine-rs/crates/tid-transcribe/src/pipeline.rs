@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+﻿use std::collections::VecDeque;
 
 use serde_json::json;
 use tid_protocol::{event_names, Event};
@@ -22,7 +22,6 @@ pub struct BufferManager {
     buffer: VecDeque<f32>,
     start_time: f64,
     started: bool,
-    pub last_text: String,
 }
 
 impl BufferManager {
@@ -33,7 +32,6 @@ impl BufferManager {
             buffer: VecDeque::new(),
             start_time: 0.0,
             started: false,
-            last_text: String::new(),
         }
     }
 
@@ -111,6 +109,23 @@ pub fn strip_prefix(previous: &str, current: &str) -> String {
     current.to_owned()
 }
 
+pub struct DedupState {
+    pub last_text: String,
+    pub time_base: Option<f64>,
+}
+
+impl DedupState {
+    pub fn new() -> DedupState {
+        DedupState { last_text: String::new(), time_base: None }
+    }
+}
+
+impl Default for DedupState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 pub struct IngestResult {
     pub partial_text: String,
     pub final_text: Option<String>,
@@ -120,15 +135,12 @@ pub struct IngestResult {
 }
 
 pub fn finish_window(
-    buffer: &mut BufferManager,
     window: &Window,
-    time_base: &mut Option<f64>,
+    dedup: &mut DedupState,
     transcript: &Transcript,
-    language_hint: Option<&str>,
 ) -> IngestResult {
-    language_hint.map(|_| ());
     if transcript.text.trim().is_empty() {
-        buffer.last_text = String::new();
+        dedup.last_text = String::new();
         return IngestResult {
             partial_text: String::new(),
             final_text: None,
@@ -138,9 +150,9 @@ pub fn finish_window(
         };
     }
     let clean = transcript.text.trim().to_owned();
-    let deduped = strip_prefix(&buffer.last_text, &clean);
-    buffer.last_text = clean.clone();
-    let base = *time_base.get_or_insert(window.start_time);
+    let deduped = strip_prefix(&dedup.last_text, &clean);
+    dedup.last_text = clean.clone();
+    let base = *dedup.time_base.get_or_insert(window.start_time);
     IngestResult {
         partial_text: clean,
         final_text: if deduped.trim().is_empty() { None } else { Some(deduped) },
@@ -239,13 +251,13 @@ mod tests {
         let mut buffer = BufferManager::new(5.0, 2.0);
         buffer.add(&constant(5.0, 0.02), 100.0);
         let window = buffer.add(&constant(5.0, 0.02), 106.0).unwrap();
-        let mut time_base = None;
+        let mut dedup = DedupState::new();
         let transcript = Transcript {
             text: "hola mundo".to_owned(),
             tokens: vec![(1, 0)],
             detected_language: Some("es".to_owned()),
         };
-        let result = finish_window(&mut buffer, &window, &mut time_base, &transcript, None);
+        let result = finish_window(&window, &mut DedupState::new(), &transcript);
         let events = transcript_events(&result, "system");
         assert_eq!(events.len(), 2);
         let partial: serde_json::Value = serde_json::from_str(&events[0].to_line()).unwrap();
@@ -260,14 +272,12 @@ mod tests {
 
     #[test]
     fn empty_transcript_resets_dedup_state_and_emits_nothing() {
-        let mut buffer = BufferManager::new(5.0, 2.0);
-        buffer.last_text = "previous words here".to_owned();
-        let mut time_base = Some(1.0);
+        let mut dedup = DedupState { last_text: "previous words here".to_owned(), time_base: Some(1.0) };
         let window = Window { samples: vec![0.0; 1000], start_time: 2.0, end_time: 3.0 };
         let transcript = Transcript { text: String::new(), tokens: vec![], detected_language: None };
-        let result = finish_window(&mut buffer, &window, &mut time_base, &transcript, None);
+        let result = finish_window(&window, &mut dedup, &transcript);
         assert!(result.final_text.is_none());
         assert!(transcript_events(&result, "system").is_empty());
-        assert!(buffer.last_text.is_empty());
+        assert!(dedup.last_text.is_empty());
     }
 }
