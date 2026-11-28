@@ -531,7 +531,7 @@ mod linux_impl {
     use libpulse_binding::context::{Context, FlagSet as ContextFlags, State as ContextState};
     use libpulse_binding::def::BufferAttr;
     use libpulse_binding::mainloop::standard::{IterateResult, Mainloop};
-    use libpulse_binding::operation::Operation;
+    use libpulse_binding::operation::{Operation, OperationState};
     use libpulse_binding::sample::{Format, Spec};
     use libpulse_binding::stream::{FlagSet, PeekResult, State as StreamState, Stream};
     use std::cell::RefCell;
@@ -557,7 +557,11 @@ mod linux_impl {
             .ok_or_else(|| CaptureError::Format("cannot create audio context".to_owned()))?;
         context
             .connect(None, ContextFlags::NOAUTOSPAWN, None)
-            .map_err(|error| CaptureError::Format(error.to_string()))?;
+            .map_err(|error| {
+                CaptureError::Format(
+                    error.unwrap_or_else(|| "audio server refused".to_owned()),
+                )
+            })?;
         let deadline = Instant::now() + CONNECT_TIMEOUT;
         while context.get_state() != ContextState::Ready {
             if matches!(
@@ -616,10 +620,10 @@ mod linux_impl {
     }
 
     fn with_introspection<T>(
-        gather: impl FnOnce(&mut Mainloop, &Context) -> Result<T, CaptureError>,
+        gather: impl FnOnce(&mut Mainloop, &mut Context) -> Result<T, CaptureError>,
     ) -> Result<T, CaptureError> {
-        let (mut mainloop, context) = connect()?;
-        let result = gather(&mut mainloop, &context);
+        let (mut mainloop, mut context) = connect()?;
+        let result = gather(&mut mainloop, &mut context);
         let _ = context.disconnect();
         result
     }
@@ -885,7 +889,11 @@ mod linux_impl {
         };
         stream
             .connect_record(Some(select_name), Some(&attributes), FlagSet::DONT_MOVE)
-            .map_err(|error| CaptureError::Format(error.to_string()))?;
+            .map_err(|error| {
+                CaptureError::Format(
+                    error.unwrap_or_else(|| "cannot open audio device".to_owned()),
+                )
+            })?;
         let deadline = Instant::now() + CONNECT_TIMEOUT;
         while stream.get_state() != StreamState::Ready {
             if matches!(
