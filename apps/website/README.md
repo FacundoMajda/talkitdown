@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# talkitdown — website
 
-## Getting Started
+Landing de talkitdown. Next.js 16 (App Router, static export) + Tailwind v4 + shadcn/ui.
 
-First, run the development server:
+## Rutas e idioma
+
+- `/` — inglés (international, precios USD)
+- `/es` — español (mercado argentino, precios ARS + Mercado Pago por defecto)
+
+Todo el copy vive en `src/lib/i18n.tsx` (diccionarios `en` / `es`, contexto `useCopy`).
+El switcher EN/ES está en el navbar; hreflang declarado en ambas pages.
+
+## Precios y Mercado Pago
+
+`src/lib/pricing.ts` es la única fuente de verdad:
+
+- `PLANS[*].mpLink` — pegá acá tus links de pago de Mercado Pago (Early Adopter, Pro, Teams). Mientras estén vacíos, los CTAs caen a un mail pre-cargado.
+- Modo ARS: cotización en VIVO desde `dolarapi.com` (referencia `blue`, configurable en `ARS_RATE_NAME`), cacheada en localStorage 1 hora, redondeada al múltiplo de 500.
+- El modo lo elige el visitante (toggle USD/ARS), con autodetección: browsers `es-AR` y la ruta `/es` arrancan en ARS.
+
+## Deploy
+
+1. Este proyecto es la fuente (`talkitdown/apps/website`). El repo que Vercel deploya es `FacundoMajda/tid-landing` (git-connected, auto-deploy en push a `main`).
+2. Para publicar cambios: sincronizá `src/` + `package.json` + configs al repo `tid-landing`, `npm run build` ahí para verificar, commit + push.
+3. `npm run build` genera export estático en `out/`.
+
+## Verificación
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run build        # static export, tiene que estar verde
+npx tsc --noEmit
+npx eslint src
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
