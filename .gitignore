@@ -28,3 +28,5 @@ apps/desktop/resources/talkitdown-engine/
 # PyInstaller build/dist output (~100MB+, machine-specific)
 build/
 dist/
+# Rust engine build artifacts
+engine-rs/target/

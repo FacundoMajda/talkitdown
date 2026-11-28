@@ -1,0 +1,11 @@
+[package]
+name = "tid-protocol"
+description = "Wire types for talkitdown's engine stdio JSON IPC contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
