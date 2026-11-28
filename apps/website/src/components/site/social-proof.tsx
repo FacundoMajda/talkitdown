@@ -1,3 +1,4 @@
+import { Terminal } from "lucide-react";
 import { StatsRow } from "@/components/site/stats-row";
 
 const STATS = [
@@ -17,21 +18,20 @@ export function StatsStrip() {
   );
 }
 
-const APPS = [
-  "VS Code",
-  "Slack",
-  "Gmail",
-  "Notion",
-  "Obsidian",
-  "Chrome",
-  "Discord",
-  "Word",
-  "Terminal",
-  "Figma",
-  "Linear",
-  "WhatsApp",
-  "Cursor",
-  "Docs",
+const APPS: { name: string; icon?: string; lucide?: boolean }[] = [
+  { name: "VS Code", icon: "/icons/vscode.svg" },
+  { name: "Slack", icon: "/icons/slack.svg" },
+  { name: "Gmail", icon: "/icons/gmail.svg" },
+  { name: "Notion", icon: "/icons/notion.svg" },
+  { name: "Obsidian", icon: "/icons/obsidian.svg" },
+  { name: "Chrome", icon: "/icons/chrome.svg" },
+  { name: "Discord", icon: "/icons/discord.svg" },
+  { name: "Figma", icon: "/icons/figma.svg" },
+  { name: "Linear", icon: "/icons/linear.svg" },
+  { name: "WhatsApp", icon: "/icons/whatsapp.svg" },
+  { name: "Cursor", icon: "/icons/cursor.svg" },
+  { name: "Docs", icon: "/icons/gdocs.svg" },
+  { name: "Terminal", lucide: true },
 ];
 
 export function WorksMarquee() {
@@ -56,10 +56,17 @@ export function WorksMarquee() {
           <div className="flex w-max animate-marquee items-center gap-3">
             {[...APPS, ...APPS].map((app, i) => (
               <span
-                key={`${app}-${i}`}
-                className="t-label inline-flex items-center border border-border bg-card px-4 py-2 text-muted-foreground"
+                key={`${app.name}-${i}`}
+                className="t-label inline-flex items-center gap-2 border border-border bg-card px-4 py-2 text-muted-foreground"
               >
-                {app}
+                {app.icon ? (
+                  // Brand marks are static local assets; next/image adds nothing here.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={app.icon} alt="" aria-hidden className="size-4" />
+                ) : (
+                  <Terminal className="size-4" aria-hidden />
+                )}
+                {app.name}
               </span>
             ))}
           </div>
