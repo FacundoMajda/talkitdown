@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { AudioLines, Download, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -13,19 +14,16 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { GithubIcon } from "@/components/site/icons";
+import { useCopy, useLocale, type Locale } from "@/lib/i18n";
 
-const NAV_LINKS = [
-  { href: "#features", label: "Features" },
-  { href: "#how", label: "How it works" },
-  { href: "#use-cases", label: "Use cases" },
-  { href: "#compare", label: "Compare" },
-  { href: "#pricing", label: "Pricing" },
-  { href: "#faq", label: "FAQ" },
-];
+function localeRoot(locale: Locale): string {
+  return locale === "es" ? "/es" : "";
+}
 
-export function Wordmark({ className }: { className?: string }) {
+export function Wordmark() {
+  const locale = useLocale();
   return (
-    <Link href="#" className={`flex items-center gap-2.5 ${className ?? ""}`}>
+    <Link href={localeRoot(locale) || "/"} className="flex items-center gap-2.5">
       <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-card">
         <AudioLines className="size-4.5 text-foreground" />
       </span>
@@ -35,6 +33,9 @@ export function Wordmark({ className }: { className?: string }) {
 }
 
 export function Navbar() {
+  const copy = useCopy();
+  const locale = useLocale();
+  const pathname = usePathname();
   const [scrolled, setScrolled] = React.useState(false);
   const [open, setOpen] = React.useState(false);
 
@@ -44,6 +45,12 @@ export function Navbar() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  const other: Locale = locale === "es" ? "en" : "es";
+  const switchHref =
+    other === "es"
+      ? `/es${pathname.replace(/^\/es/, "") || "/"}`
+      : pathname.replace(/^\/es/, "") || "/";
 
   return (
     <header
@@ -57,7 +64,7 @@ export function Navbar() {
         <Wordmark />
 
         <nav className="hidden items-center gap-7 lg:flex">
-          {NAV_LINKS.map((link) => (
+          {copy.nav.links.map((link) => (
             <a
               key={link.href}
               href={link.href}
@@ -78,10 +85,16 @@ export function Navbar() {
             <GithubIcon className="size-3.5" />
             GitHub
           </a>
+          <Link
+            href={switchHref}
+            className="t-label text-muted-foreground transition-colors hover:text-primary"
+          >
+            {other === "es" ? "ES" : "EN"}
+          </Link>
           <Button size="sm" className="h-9 rounded-lg px-4" asChild>
             <a href="#download">
               <Download className="size-4" />
-              Download
+              {copy.nav.download}
             </a>
           </Button>
 
@@ -98,7 +111,7 @@ export function Navbar() {
                 </SheetTitle>
               </SheetHeader>
               <nav className="flex flex-col gap-1 px-4">
-                {NAV_LINKS.map((link) => (
+                {copy.nav.links.map((link) => (
                   <a
                     key={link.href}
                     href={link.href}

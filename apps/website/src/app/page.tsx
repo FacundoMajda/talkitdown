@@ -1,38 +1,28 @@
-import { AnnouncementBar } from "@/components/site/announcement-bar";
-import { Navbar } from "@/components/site/navbar";
-import { SiteFooter } from "@/components/site/footer";
-import { Hero } from "@/components/site/hero";
-import { StatsStrip, WorksMarquee } from "@/components/site/social-proof";
-import { HowItWorks } from "@/components/site/how-it-works";
-import { Features } from "@/components/site/features";
-import { UseCases } from "@/components/site/use-cases";
-import { Comparison } from "@/components/site/comparison";
-import { Privacy } from "@/components/site/privacy";
-import { Pricing } from "@/components/site/pricing";
-import { Faq } from "@/components/site/faq";
-import { Updates } from "@/components/site/updates";
-import { DownloadCta } from "@/components/site/cta";
+import type { Metadata } from "next";
+import { Landing } from "@/components/site/landing";
+
+export const metadata: Metadata = {
+  title:
+    "talkitdown — Offline dictation & transcription. 100% offline, CPU-only",
+  description:
+    "Speak or hear — text appears. Dictate into any text field and transcribe system audio, all locally on your CPU. 100% offline · CPU-only · Zero data collected.",
+  keywords: [
+    "offline dictation",
+    "offline speech to text",
+    "local transcription",
+    "private speech to text",
+    "CPU transcription",
+    "whisper alternative",
+  ],
+  openGraph: {
+    title: "talkitdown — Your voice, both ways",
+    description:
+      "Dictate what you say. Transcribe what you hear. 100% offline, CPU-only, zero data collected.",
+    type: "website",
+  },
+  alternates: { languages: { en: "/", es: "/es" } },
+};
 
 export default function Home() {
-  return (
-    <div className="flex min-h-svh flex-col">
-      <AnnouncementBar />
-      <Navbar />
-      <main className="flex-1">
-        <Hero />
-        <StatsStrip />
-        <WorksMarquee />
-        <HowItWorks />
-        <Features />
-        <UseCases />
-        <Comparison />
-        <Privacy />
-        <Pricing />
-        <Faq />
-        <Updates />
-        <DownloadCta />
-      </main>
-      <SiteFooter />
-    </div>
-  );
+  return <Landing locale="en" />;
 }

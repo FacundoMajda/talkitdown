@@ -1,52 +1,21 @@
+"use client";
+
 import { AudioLines, Mail, ShieldCheck } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { GithubIcon } from "@/components/site/icons";
+import { useCopy } from "@/lib/i18n";
 
-const COLUMNS: {
-  title: string;
-  links: { label: string; href: string; external?: boolean }[];
-}[] = [
-  {
-    title: "Product",
-    links: [
-      { label: "Download", href: "#download" },
-      { label: "Features", href: "#features" },
-      { label: "Pricing", href: "#pricing" },
-      { label: "How it works", href: "#how" },
-    ],
-  },
-  {
-    title: "Use cases",
-    links: [
-      { label: "Writers & coders", href: "#use-cases" },
-      { label: "Meeting notes", href: "#use-cases" },
-      { label: "Videos & podcasts", href: "#use-cases" },
-      { label: "Private notes", href: "#use-cases" },
-    ],
-  },
-  {
-    title: "Resources",
-    links: [
-      { label: "Compare", href: "#compare" },
-      { label: "FAQ", href: "#faq" },
-      { label: "Privacy", href: "#privacy" },
-      {
-        label: "GitHub",
-        href: "https://github.com/FacundoMajda/talkitdown",
-        external: true,
-      },
-    ],
-  },
-  {
-    title: "Company",
-    links: [
-      { label: "About", href: "#about" },
-      { label: "Contact", href: "mailto:hello@talkitdown.dev" },
-    ],
-  },
+const GITHUB_URL = "https://github.com/FacundoMajda/talkitdown";
+
+const COLUMN_HREFS: string[][] = [
+  ["#download", "#features", "#pricing", "#how"],
+  ["#use-cases", "#use-cases", "#use-cases", "#use-cases"],
+  ["#compare", "#faq", "#privacy", GITHUB_URL],
+  ["#about", "mailto:hello@talkitdown.dev"],
 ];
 
 export function SiteFooter() {
+  const copy = useCopy();
   return (
     <footer className="border-t border-border bg-card">
       <div className="mx-auto max-w-7xl px-6 py-16">
@@ -61,8 +30,7 @@ export function SiteFooter() {
               </span>
             </div>
             <p className="t-body mt-4 max-w-xs text-muted-foreground">
-              Your voice, both ways. Speak or hear — text appears. Dictation
-              and transcription that never leave your machine.
+              {copy.footer.tagline}
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               {["100% offline", "CPU-only", "Zero data"].map((claim) => (
@@ -77,23 +45,27 @@ export function SiteFooter() {
             </div>
           </div>
 
-          {COLUMNS.map((col) => (
+          {copy.footer.columns.map((col, colIndex) => (
             <div key={col.title}>
               <h3 className="t-label text-muted-foreground">{col.title}</h3>
               <ul className="mt-4 space-y-2.5">
-                {col.links.map((link) => (
-                  <li key={link.label}>
-                    <a
-                      href={link.href}
-                      {...(link.external
-                        ? { target: "_blank", rel: "noreferrer" }
-                        : {})}
-                      className="text-sm text-muted-foreground transition-colors hover:text-primary"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
+                {col.links.map((label, linkIndex) => {
+                  const href = COLUMN_HREFS[colIndex]?.[linkIndex] ?? "#";
+                  const external = href.startsWith("http");
+                  return (
+                    <li key={label}>
+                      <a
+                        href={href}
+                        {...(external
+                          ? { target: "_blank", rel: "noreferrer" }
+                          : {})}
+                        className="text-sm text-muted-foreground transition-colors hover:text-primary"
+                      >
+                        {label}
+                      </a>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))}
@@ -102,9 +74,7 @@ export function SiteFooter() {
         <Separator className="my-10" />
 
         <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <p className="t-meta text-muted-foreground">
-            © 2026 talkitdown. Nothing leaves this machine.
-          </p>
+          <p className="t-meta text-muted-foreground">{copy.footer.rights}</p>
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
             <a
               href="mailto:hello@talkitdown.dev"
@@ -114,11 +84,11 @@ export function SiteFooter() {
               hello@talkitdown.dev
             </a>
             <a
-              href="https://github.com/FacundoMajda/talkitdown"
+              href={GITHUB_URL}
               target="_blank"
               rel="noreferrer"
               aria-label="GitHub"
-              className="transition-colors hover:text-foreground"
+              className="transition-colors hover:text-primary"
             >
               <GithubIcon className="size-4.5" />
             </a>

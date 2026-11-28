@@ -16,6 +16,7 @@ import {
   ARS_RATE_NAME,
   type PricingMode,
 } from "@/lib/pricing";
+import { useCopy, useLocale } from "@/lib/i18n";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -31,102 +32,8 @@ interface Tier {
   mailto: string;
   soon?: boolean;
   featured?: boolean;
-  /** Mercado Pago payment link (Argentina mode). Empty while not created. */
   mpLink?: string;
-  /** Numeric USD value used to derive the ARS placeholder. */
   usdValue?: number;
-}
-
-const TIERS: Tier[] = [
-  {
-    name: "Free",
-    monthly: "$0",
-    tagline: "Enough to see if it fits your day.",
-    features: [
-      "Full dictation and transcription",
-      "7-day transcript history",
-      "100% offline",
-    ],
-    cta: "Download free",
-    mailto: "#download",
-    soon: true,
-  },
-  {
-    name: "Early Adopter",
-    monthly: PLANS.earlyAdopter.usd,
-    per: PLANS.earlyAdopter.per,
-    usdValue: 5.99,
-    mpLink: PLANS.earlyAdopter.mpLink,
-    tagline: "Lock in the lowest price. Shape what comes next.",
-    features: [
-      "Unlimited dictation and transcription",
-      "Unlimited transcript history",
-      "AI meeting summaries",
-      "AI action items",
-      "Watermark-free export",
-      "Price locked in forever",
-    ],
-    cta: "Join the 150",
-    mailto:
-      "mailto:hello@talkitdown.dev?subject=Early%20Adopter",
-    featured: true,
-  },
-  {
-    name: "Pro",
-    monthly: PLANS.pro.usd,
-    per: PLANS.pro.per,
-    usdValue: 7.99,
-    mpLink: PLANS.pro.mpLink,
-    tagline: "For anyone who talks more than they type.",
-    features: [
-      "Unlimited dictation and transcription",
-      "Unlimited transcript history",
-      "AI meeting summaries",
-      "AI action items",
-      "Watermark-free export",
-    ],
-    cta: "Get Pro",
-    mailto: "mailto:hello@talkitdown.dev?subject=Pro",
-    soon: true,
-  },
-  {
-    name: "Teams",
-    monthly: PLANS.teams.usd,
-    per: PLANS.teams.per,
-    usdValue: 10,
-    mpLink: PLANS.teams.mpLink,
-    tagline: "For teams that live in meetings.",
-    features: [
-      "Everything in Pro, per seat",
-      "AI meeting summaries",
-      "Centralized billing, per-seat privacy",
-      "Priority support",
-    ],
-    cta: "Contact us",
-    mailto: "mailto:hello@talkitdown.dev?subject=Teams",
-    soon: true,
-  },
-  {
-    name: "Enterprise",
-    monthly: "Contact us",
-    tagline: "For companies that need it locked down.",
-    features: [
-      "SSO and admin controls",
-      "Custom deployment",
-      "Dedicated support",
-    ],
-    cta: "Talk to us",
-    mailto: "mailto:hello@talkitdown.dev?subject=Enterprise",
-    soon: true,
-  },
-];
-
-function tierPrice(tier: Tier, mode: PricingMode, rate: number | null): string {
-  if (mode === "ars") {
-    if (!tier.usdValue) return tier.monthly;
-    return rate ? formatArs(arsFromUsd(tier.usdValue, rate)) : "$ —";
-  }
-  return tier.monthly;
 }
 
 function TierCard({
@@ -138,16 +45,25 @@ function TierCard({
   mode: PricingMode;
   rate: number | null;
 }) {
+  const copy = useCopy();
   const ars = mode === "ars";
+  const price =
+    ars && tier.usdValue
+      ? rate
+        ? formatArs(arsFromUsd(tier.usdValue, rate))
+        : "$ —"
+      : tier.monthly;
+
   const href =
     ars && tier.usdValue
-      ? tier.mpLink ?? `${tier.mailto}&body=Quiero%20el%20plan%20${tier.name}%20(pago%20por%20Mercado%20Pago)`
+      ? tier.mpLink ??
+        `${tier.mailto}&body=Quiero%20el%20plan%20${encodeURIComponent(tier.name)}%20(pago%20por%20Mercado%20Pago)`
       : tier.mailto;
 
   return (
     <div
       className={cn(
-        "flex flex-col border-border bg-card transition-colors hover:border-foreground/30 border",
+        "flex flex-col border border-border bg-card transition-colors hover:border-foreground/30",
         tier.featured && "border-foreground"
       )}
     >
@@ -173,7 +89,7 @@ function TierCard({
               tier.per ? "text-3xl xl:text-4xl" : "text-2xl"
             }`}
           >
-            {tierPrice(tier, mode, rate)}
+            {price}
           </span>
           {tier.per && (
             <span className="t-meta mt-1 text-muted-foreground">
@@ -182,7 +98,7 @@ function TierCard({
           )}
           {ars && tier.usdValue && (
             <span className="t-meta mt-2 text-primary">
-              {rate ? "Mercado Pago · en pesos" : "Actualizando cotización…"}
+              {rate ? copy.pricing.mpTag : copy.pricing.mpPending}
             </span>
           )}
         </div>
@@ -213,7 +129,7 @@ function TierCard({
             href={href}
             className="t-label inline-flex h-10 w-full items-center justify-center bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            {ars && tier.usdValue && rate ? "Pagar con Mercado Pago" : tier.cta}
+            {ars && tier.usdValue && rate ? copy.pricing.mpCta : tier.cta}
           </a>
         )}
       </div>
@@ -222,6 +138,8 @@ function TierCard({
 }
 
 export function Pricing() {
+  const copy = useCopy();
+  const locale = useLocale();
   const [yearly, setYearly] = React.useState(false);
   const mode = React.useSyncExternalStore(
     subscribeMode,
@@ -234,7 +152,72 @@ export function Pricing() {
     getRateServerSnapshot
   );
 
-  const changeMode = (next: PricingMode) => setMode(next);
+  const t = copy.pricing.tiers;
+  const TIERS: Tier[] = [
+    {
+      name: t.free.name,
+      monthly: "$0",
+      tagline: t.free.tagline,
+      features: t.free.features,
+      cta: t.free.cta,
+      mailto: "#download",
+      soon: true,
+    },
+    {
+      name: t.earlyAdopter.name,
+      monthly: PLANS.earlyAdopter.usd,
+      per: PLANS.earlyAdopter.per,
+      usdValue: 5.99,
+      mpLink: PLANS.earlyAdopter.mpLink,
+      tagline: t.earlyAdopter.tagline,
+      features: t.earlyAdopter.features,
+      cta: t.earlyAdopter.cta,
+      mailto:
+        locale === "es"
+          ? "mailto:hello@talkitdown.dev?subject=Early%20Adopter%20(AR)"
+          : "mailto:hello@talkitdown.dev?subject=Early%20Adopter",
+      featured: true,
+    },
+    {
+      name: t.pro.name,
+      monthly: PLANS.pro.usd,
+      per: PLANS.pro.per,
+      usdValue: 7.99,
+      mpLink: PLANS.pro.mpLink,
+      tagline: t.pro.tagline,
+      features: t.pro.features,
+      cta: t.pro.cta,
+      mailto:
+        locale === "es"
+          ? "mailto:hello@talkitdown.dev?subject=Pro%20(AR)"
+          : "mailto:hello@talkitdown.dev?subject=Pro",
+      soon: true,
+    },
+    {
+      name: t.teams.name,
+      monthly: PLANS.teams.usd,
+      per: PLANS.teams.per,
+      usdValue: 10,
+      mpLink: PLANS.teams.mpLink,
+      tagline: t.teams.tagline,
+      features: t.teams.features,
+      cta: t.teams.cta,
+      mailto:
+        locale === "es"
+          ? "mailto:hello@talkitdown.dev?subject=Teams%20(AR)"
+          : "mailto:hello@talkitdown.dev?subject=Teams",
+      soon: true,
+    },
+    {
+      name: t.enterprise.name,
+      monthly: t.enterprise.cta,
+      tagline: t.enterprise.tagline,
+      features: t.enterprise.features,
+      cta: t.enterprise.cta,
+      mailto: "mailto:hello@talkitdown.dev?subject=Enterprise",
+      soon: true,
+    },
+  ];
 
   const ars = mode === "ars";
 
@@ -245,12 +228,12 @@ export function Pricing() {
     >
       <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
         <div className="mb-10 flex flex-wrap items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
-          <p className="t-label text-muted-foreground">[ Pricing ]</p>
+          <p className="t-label text-muted-foreground">{copy.pricing.header}</p>
           <div className="flex flex-wrap items-center gap-5">
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => changeMode("usd")}
+                onClick={() => setMode("usd")}
                 className={cn(
                   "t-label border px-2.5 py-1 transition-colors",
                   !ars
@@ -262,7 +245,7 @@ export function Pricing() {
               </button>
               <button
                 type="button"
-                onClick={() => changeMode("ars")}
+                onClick={() => setMode("ars")}
                 className={cn(
                   "t-label border px-2.5 py-1 transition-colors",
                   ars
@@ -281,7 +264,7 @@ export function Pricing() {
                   !yearly ? "text-foreground" : "text-muted-foreground"
                 )}
               >
-                Monthly
+                {copy.pricing.monthly}
               </Label>
               <Switch
                 id="billing-toggle"
@@ -295,23 +278,23 @@ export function Pricing() {
                   yearly ? "text-foreground" : "text-muted-foreground"
                 )}
               >
-                Yearly
+                {copy.pricing.yearly}
               </Label>
             </div>
           </div>
         </div>
 
         <h2 className="t-display mb-6 max-w-[26ch] text-balance text-[clamp(1.75rem,4vw,3.5rem)] text-foreground">
-          Start free. Upgrade when the voice outgrows the keyboard.
+          {copy.pricing.title}
         </h2>
         <p className="t-meta mb-10 text-muted-foreground">
           {ars
             ? rate
-              ? `Precios en pesos · cotización dólar ${ARS_RATE_NAME} de hoy · Pagás con Mercado Pago`
-              : "Precios en pesos · cotizándose…"
+              ? copy.pricing.noteArs(ARS_RATE_NAME)
+              : copy.pricing.noteArsPending
             : yearly
-              ? "Yearly billing pays the same monthly rate in one annual payment."
-              : "Prices in USD, billed monthly."}
+              ? copy.pricing.noteYearly
+              : copy.pricing.noteUsd}
         </p>
 
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
@@ -323,14 +306,11 @@ export function Pricing() {
         <div className="mt-10 flex flex-col items-center gap-3 text-center">
           <Separator className="mb-2" />
           <p className="t-meta text-muted-foreground">
-            {ars
-              ? "Sin dato personal en el pago · Todo el producto sigue 100% offline"
-              : "No credit card required to start."}
+            {copy.pricing.footer}
           </p>
           <p className="t-body text-sm text-muted-foreground">
-            <span className="font-mono text-primary">150 of 150</span> Early
-            Adopter slots left — lock in the lowest price forever and shape the
-            product directly.
+            <span className="font-mono text-primary">150 of 150</span>
+            {copy.pricing.slots}
           </p>
         </div>
       </div>

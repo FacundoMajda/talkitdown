@@ -1,11 +1,16 @@
+"use client";
+
 import { ArrowUpRight, Download } from "lucide-react";
 import { Reveal } from "@/utils";
 import { GithubIcon } from "@/components/site/icons";
+import { useCopy } from "@/lib/i18n";
 
 const MARQUEE =
   "works with vs code · slack · gmail · notion · obsidian · chrome · discord · word · terminal · figma · linear · whatsapp · ";
 
 export function Hero() {
+  const copy = useCopy();
+
   return (
     <section
       id="banner"
@@ -29,7 +34,7 @@ export function Hero() {
                   <ArrowUpRight className="size-3 text-muted-foreground" />
                 </a>
                 <span className="t-meta inline-flex h-9 items-center rounded-lg border border-border bg-background px-3 text-muted-foreground">
-                  v0.5.5 · Win / Mac / Linux
+                  {copy.hero.pill}
                 </span>
               </div>
             </Reveal>
@@ -39,18 +44,19 @@ export function Hero() {
                 className="t-display text-foreground"
                 style={{ fontSize: "clamp(2.5rem, 7vw, 6.5rem)" }}
               >
-                Your voice, <span className="text-primary">both ways</span>
+                {copy.hero.titleA}
+                <span className="text-primary">{copy.hero.titleB}</span>
               </h1>
               <p className="t-label mt-3 text-muted-foreground md:text-[0.975rem]">
-                Dictate what you say. Transcribe what you hear.
+                {copy.hero.kicker}
               </p>
             </Reveal>
 
             <Reveal delay={50}>
               <p className="t-body mt-4 max-w-[58ch] text-lg text-muted-foreground md:text-xl">
-                Text appears at your cursor, from your mic or your speakers —{" "}
-                <span className="text-primary">100% offline, CPU-only</span>.
-                Audio never leaves this machine.
+                {copy.hero.bodyA}
+                <span className="text-primary">{copy.hero.bodyB}</span>
+                {copy.hero.bodyC}
               </p>
             </Reveal>
 
@@ -61,13 +67,13 @@ export function Hero() {
                   className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   <Download className="size-4" />
-                  Download for Windows
+                  {copy.hero.ctaWin}
                 </a>
                 <a
                   href="#download"
                   className="inline-flex h-11 items-center rounded-lg border border-border bg-background px-5 text-sm font-medium text-foreground transition-colors hover:border-foreground/30 hover:bg-secondary"
                 >
-                  Mac / Linux
+                  {copy.hero.ctaOther}
                 </a>
               </div>
 
@@ -91,10 +97,10 @@ export function Hero() {
           <Reveal delay={300}>
             <div className="lg:text-right">
               <h5 className="font-mono text-5xl tabular-nums text-primary md:text-6xl">
-                0
+                {copy.hero.stat0}
               </h5>
               <p className="t-label mt-1 text-muted-foreground">
-                bytes uploaded — ever
+                {copy.hero.stat0Label}
               </p>
             </div>
           </Reveal>

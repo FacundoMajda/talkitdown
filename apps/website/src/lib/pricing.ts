@@ -67,6 +67,13 @@ export const PLANS = {
 
 type Listener = () => void;
 
+/** Route-level default: the /es landing defaults to Argentina mode. */
+let defaultMode: PricingMode = "usd";
+
+export function setPricingDefaultMode(mode: PricingMode): void {
+  defaultMode = mode;
+}
+
 function readStoredMode(): PricingMode {
   try {
     const stored = window.localStorage.getItem("tid-pricing-mode");
@@ -75,10 +82,11 @@ function readStoredMode(): PricingMode {
     // Storage unavailable: fall through to locale detection.
   }
   try {
-    return navigator.language?.startsWith("es-AR") ? "ars" : "usd";
+    if (navigator.language?.startsWith("es-AR")) return "ars";
   } catch {
-    return "usd";
+    // Navigator unavailable.
   }
+  return defaultMode;
 }
 
 const modeListeners = new Set<Listener>();
