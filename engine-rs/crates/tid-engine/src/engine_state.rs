@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 use tid_storage::SessionStore;
 use tid_transcribe::capture::{self, CaptureSource};
+use tid_transcribe::parakeet::ParakeetModel;
 use tid_transcribe::session::{LiveTranscriber, SessionSettings, SourceFeed};
 use crate::settings::{self, SettingsError};
 
@@ -65,14 +66,15 @@ impl EngineState {
         let base = settings::app_data_dir()?;
         let store = SessionStore::open(&base.join("sessions").join("index.db"))?;
         let settings_map = settings::load()?;
-        Ok(EngineState {
+        let state = EngineState {
             store: Mutex::new(store),
             settings: Mutex::new(settings_map),
             live: Mutex::new(None),
             llm: Mutex::new(LlmRuntime::new()),
             model: Mutex::new(None),
             emit,
-        })
+        };
+        Ok(state)
     }
 
     fn unix_now() -> f64 {
@@ -124,7 +126,7 @@ impl EngineState {
             if let Some(model) = cached.as_ref() {
                 Arc::clone(model)
             } else {
-                let loaded = tid_transcribe::parakeet::ParakeetModel::load(&model_paths)?;
+                let loaded = ParakeetModel::load(&model_paths)?;
                 let arc = Arc::new(Mutex::new(loaded));
                 *cached = Some(Arc::clone(&arc));
                 arc

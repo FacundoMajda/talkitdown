@@ -55,6 +55,25 @@ fn main() -> std::io::Result<()> {
             return Ok(());
         }
     };
+    {
+        let state_for_prewarm = std::sync::Arc::clone(&state);
+        std::thread::Builder::new()
+            .name("model-prewarm".to_owned())
+            .spawn(move || {
+                if let Some(paths) = tid_transcribe::parakeet::ModelPaths::resolve() {
+                    if let Ok(model) = tid_transcribe::parakeet::ParakeetModel::load(&paths) {
+                        let mut cached = state_for_prewarm
+                            .model
+                            .lock()
+                            .expect("model mutex poisoned");
+                        if cached.is_none() {
+                            *cached = Some(std::sync::Arc::new(std::sync::Mutex::new(model)));
+                        }
+                    }
+                }
+            })
+            .ok();
+    }
     let stdin = std::io::stdin().lock();
     let stdout = std::io::stdout().lock();
     run(stdin, stdout, &dispatch::Registry::production(state))

@@ -80,13 +80,18 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
         await (mode === "dictate" ? engineService.stopDictation() : engineService.stopTranscription());
       } else {
         setStarting(true);
+        useEngineStore.setState({ status: "Recording" });
         const args = buildStartArgs({ mode, transcribeIncludeMic, selectedDeviceIndex, selectedMicDeviceIndex });
         const ok = await (mode === "dictate" ? engineService.startDictation(args) : engineService.startTranscription(args));
-        if (!ok) setStarting(false);
+        if (!ok) {
+          useEngineStore.setState({ status: "Idle" });
+          setStarting(false);
+        }
       }
     } catch (err) {
       log.error("dictation toggle failed", err);
       toast.error(isActive ? "Couldn't stop recording" : "Couldn't start recording");
+      useEngineStore.setState({ status: "Idle" });
       setStarting(false);
     } finally {
       setPending(false);
@@ -108,22 +113,18 @@ export function RecordingButton({ compact }: RecordingButtonProps) {
             : "Start transcription"
       }
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-full transition-all duration-300 ease-out disabled:opacity-60",
+        "flex shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:opacity-60",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        "active:scale-90",
         compact
-          ? "h-11 w-11 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.3)]"
-          : "h-28 w-28 shadow-[0_20px_45px_-8px_rgba(0,0,0,0.45)] hover:-translate-y-1 hover:shadow-[0_26px_55px_-8px_rgba(0,0,0,0.5)]",
+          ? "h-11 w-11 shadow-md"
+          : "h-28 w-28 shadow-xl",
         isActive
           ? isRecording
-            // Dictate = mic -> red; Transcribe = speakers -> cyan. Same
-            // pulse, different hue, so the user can tell at a glance which
-            // mode the recording is in without reading anything.
             ? mode === "transcribe"
-              ? "animate-pulse bg-cyan-500 text-white shadow-[0_20px_45px_-8px_rgba(6,182,212,0.55)]"
-              : "animate-pulse bg-red-500 text-white shadow-[0_20px_45px_-8px_rgba(239,68,68,0.55)]"
+              ? "bg-cyan-500 text-white"
+              : "bg-red-500 text-white"
             : "bg-foreground text-background"
-          : "bg-[linear-gradient(155deg,var(--color-foreground)_0%,color-mix(in_oklch,var(--color-foreground)_78%,transparent)_100%)] text-background ring-1 ring-black/10 hover:brightness-110",
+          : "bg-foreground text-background hover:brightness-110",
       )}
     >
       {busy && !isActive ? (
