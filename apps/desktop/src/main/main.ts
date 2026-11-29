@@ -86,8 +86,21 @@ app.on("ready", () => {
     try { appendFileSync(rendererLogPath, line); } catch { /* ignore */ }
   });
 
-  overlayWindow = createOverlayWindow(); // hidden by default; shown whenever the main window isn't
-  tray = createTray(mainWindow, overlayWindow);
+  overlayWindow = createOverlayWindow();
+  tray = createTray(mainWindow!, {
+    showMainWindow: () => {
+      mainWindow!.show();
+      mainWindow!.focus();
+    },
+    toggleOverlay: () => {
+      if (!overlayWindow) return;
+      if (overlayWindow.isVisible()) {
+        overlayWindow.hide();
+      } else {
+        overlayWindow.show();
+      }
+    },
+  }, engine);
   registerIpcHandlers(
     engine,
     mainWindow,

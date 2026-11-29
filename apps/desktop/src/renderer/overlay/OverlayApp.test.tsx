@@ -1,21 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { OverlayApp } from "./OverlayApp";
 import { useEngineStore } from "@/stores/useEngineStore";
 
-// This component subscribes to the real preload bridge via useEngineEvents --
-// no Electron/DOM bridge exists under vitest, so the hook itself is mocked
-// out (HistorySheet.test.tsx mocks whole modules the same way).
 vi.mock("@/hooks/useEngineEvents", () => ({
   useEngineEvents: vi.fn(),
 }));
 
 vi.mock("@/services/engine", () => ({
   getSettings: vi.fn().mockResolvedValue({ active_mode: "dictate" }),
-  setSettings: vi.fn(),
-  stopDictation: vi.fn(),
-  stopTranscription: vi.fn(),
+  setSettings: vi.fn().mockResolvedValue({}),
+  startDictation: vi.fn().mockResolvedValue({ started: true }),
+  startTranscription: vi.fn().mockResolvedValue({ started: true }),
+  stopDictation: vi.fn().mockResolvedValue({}),
+  stopTranscription: vi.fn().mockResolvedValue({}),
 }));
 
 function resetStore(): void {
@@ -24,50 +23,59 @@ function resetStore(): void {
     errorMessage: null,
     modelDownloading: false,
     partialTranscript: null,
+    mode: "dictate",
   });
 }
 
-describe("OverlayApp -- the floating status bubble", () => {
+describe("OverlayApp — the floating control bar", () => {
   beforeEach(() => resetStore());
   afterEach(() => {
     cleanup();
     resetStore();
   });
 
-  it("wraps a long, unbreakable error message instead of truncating it, and grows taller not wider", () => {
-    const longMessage = "Typing was blocked (0/22 keys delivered) — copy to clipboard";
-    useEngineStore.setState({ status: "Error", errorMessage: longMessage });
+  it("renders the start button and mode label when idle", () => {
     render(<OverlayApp />);
-
-    const bubble = screen.getByText(longMessage);
-    const classes = bubble.className.split(/\s+/);
-    expect(classes).toContain("break-words");
-    expect(classes).toContain("wrap-anywhere");
-    expect(classes).not.toContain("truncate");
-
-    // Width is capped (grows sideways only up to a point); height grows
-    // beyond the single-line baseline to fit the wrapped text instead.
-    const capsule = bubble.closest<HTMLElement>("[style*='width']");
-    expect(capsule).not.toBeNull();
-    expect(capsule?.style.width).toBe("360px");
-    expect(Number.parseInt(capsule?.style.height ?? "0", 10)).toBeGreaterThan(56);
+    expect(screen.getByLabelText("Start dictation")).toBeDefined();
+    expect(screen.getByText(/Dictation/)).toBeDefined();
   });
 
-  it("keeps the single-line baseline height for a short/normal error message", () => {
+  it("renders the stop button and timer when recording", () => {
+    useEngineStore.setState({ status: "Recording" });
+    render(<OverlayApp />);
+    expect(screen.getByLabelText("Stop recording")).toBeDefined();
+  });
+
+  it("renders an error state with an open-app button", () => {
     useEngineStore.setState({ status: "Error", errorMessage: "Something went wrong" });
     render(<OverlayApp />);
-
-    const bubble = screen.getByText("Something went wrong");
-    const classes = bubble.className.split(/\s+/);
-    expect(classes).toContain("break-words");
-    expect(classes).toContain("wrap-anywhere");
-
-    const capsule = bubble.closest<HTMLElement>("[style*='width']");
-    expect(capsule?.style.height).toBe("56px");
+    expect(screen.getByText("Engine error")).toBeDefined();
+    expect(screen.getByText("Open app")).toBeDefined();
   });
 
-  it("renders the idle capsule without an error message (no regression outside the error phase)", () => {
+  it("shows the partial transcript text while recording", () => {
+    useEngineStore.setState({
+      status: "Recording",
+      partialTranscript: { text: "hello world", start: 0, end: 1, level: 0.5, source: "system" },
+    });
     render(<OverlayApp />);
-    expect(screen.queryByText(/something went wrong/i)).toBeNull();
+    expect(screen.getByText("hello world")).toBeDefined();
+  });
+
+  it("calls stop when the stop button is clicked", async () => {
+    const { stopDictation } = await import("@/services/engine");
+    useEngineStore.setState({ status: "Recording", mode: "dictate" });
+    render(<OverlayApp />);
+    fireEvent.click(screen.getByLabelText("Stop recording"));
+    await vi.waitFor(() => {
+      expect(stopDictation).toHaveBeenCalled();
+    });
+  });
+
+  it("switches mode label when the store mode changes", () => {
+    useEngineStore.setState({ mode: "transcribe" });
+    render(<OverlayApp />);
+    expect(screen.getByLabelText("Start transcription")).toBeDefined();
+    expect(screen.getByText(/Transcribe/)).toBeDefined();
   });
 });

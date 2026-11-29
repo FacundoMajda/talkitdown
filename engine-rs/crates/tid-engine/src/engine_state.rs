@@ -30,6 +30,7 @@ pub struct EngineState {
     pub settings: Mutex<BTreeMap<String, Value>>,
     pub live: Mutex<Option<LiveHandle>>,
     pub llm: Mutex<LlmRuntime>,
+    pub model: Mutex<Option<Arc<Mutex<ParakeetModel>>>>,
     pub emit: Arc<dyn Fn(&tid_protocol::Event) + Send + Sync>,
 }
 
@@ -69,6 +70,7 @@ impl EngineState {
             settings: Mutex::new(settings_map),
             live: Mutex::new(None),
             llm: Mutex::new(LlmRuntime::new()),
+            model: Mutex::new(None),
             emit,
         })
     }
@@ -116,7 +118,18 @@ impl EngineState {
             .ok_or(tid_transcribe::parakeet::ModelError::DirNotFound(
                 std::path::PathBuf::from("parakeet-v3"),
             ))?;
-        let model = tid_transcribe::parakeet::ParakeetModel::load(&model_paths)?;
+
+        let model = {
+            let mut cached = self.model.lock().expect("model mutex poisoned");
+            if let Some(model) = cached.as_ref() {
+                Arc::clone(model)
+            } else {
+                let loaded = tid_transcribe::parakeet::ParakeetModel::load(&model_paths)?;
+                let arc = Arc::new(Mutex::new(loaded));
+                *cached = Some(Arc::clone(&arc));
+                arc
+            }
+        };
 
         let settings_map = self.settings.lock().expect("settings mutex poisoned").clone();
         let session_settings = SessionSettings {

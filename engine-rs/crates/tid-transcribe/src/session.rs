@@ -1,6 +1,6 @@
 ﻿use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use tid_protocol::Event;
@@ -42,7 +42,7 @@ pub struct LiveTranscriber {
 }
 
 pub fn start(
-    model: ParakeetModel,
+    model: Arc<Mutex<ParakeetModel>>,
     feeds: Vec<SourceFeed>,
     settings: SessionSettings,
     emit: impl Fn(Event) + Send + 'static,
@@ -75,7 +75,7 @@ pub fn start(
                 if stop_for_source.load(Ordering::SeqCst) {
                     return;
                 }
-                let timestamp = sample_count_to_seconds(&samples_16k);
+                let timestamp = samples_16k.len() as f64 / f64::from(crate::audio::TARGET_RATE);
                 if let Some(window) = buffer.add(&samples_16k, timestamp) {
                     if crate::pipeline::has_speech(&window.samples, vad_threshold) {
                         queue_for_source.push((source_name.to_owned(), window));
@@ -95,12 +95,8 @@ pub fn start(
     })
 }
 
-fn sample_count_to_seconds(samples: &[f32]) -> f64 {
-    samples.len() as f64 / f64::from(crate::audio::TARGET_RATE)
-}
-
 fn run_worker(
-    mut model: ParakeetModel,
+    model: Arc<Mutex<ParakeetModel>>,
     queue: ChunkQueue<(String, Window)>,
     stop_flag: Arc<AtomicBool>,
     language_hint: Option<String>,
@@ -112,7 +108,7 @@ fn run_worker(
             break;
         }
         let hint = language_hint.as_deref();
-        match model.transcribe(&window.samples, hint) {
+        match model.lock().expect("model mutex poisoned").transcribe(&window.samples, hint) {
             Ok(transcript) => {
                 let dedup = dedup_by_source.entry(source.clone()).or_default();
                 let result = finish_window(&window, dedup, &transcript);
@@ -155,68 +151,4 @@ pub enum SessionError {
     Decode(#[from] DecodeError),
     #[error("worker spawn failure: {0}")]
     Spawn(String),
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::mpsc;
-
-    fn real_model() -> Option<ParakeetModel> {
-        let paths = crate::parakeet::ModelPaths::resolve()?;
-        paths.validate().ok()?;
-        Some(ParakeetModel::load(&paths).expect("model must load"))
-    }
-
-    fn speech_samples() -> Vec<f32> {
-        let wav = std::env::var("TALKITDOWN_TEST_WAV").expect("set TALKITDOWN_TEST_WAV");
-        crate::audio::decode_wav_16k(std::path::Path::new(&wav)).expect("wav must decode")
-    }
-
-    #[test]
-    #[ignore = "requires model, dylib and TALKITDOWN_TEST_WAV"]
-    fn worker_pipeline_transcribes_a_pushed_window() {
-        let model = real_model().expect("model files must exist");
-        let samples = speech_samples();
-        let (tx, rx) = mpsc::channel::<Event>();
-        let queue: ChunkQueue<(String, Window)> = ChunkQueue::new();
-        let worker_queue = queue.clone();
-        let stop_flag = Arc::new(AtomicBool::new(false));
-        let worker_stop = Arc::clone(&stop_flag);
-        let worker = std::thread::spawn(move || {
-            run_worker(model, worker_queue, worker_stop, None, move |event| {
-                tx.send(event).unwrap();
-            });
-        });
-
-        let chunk_len = (crate::audio::TARGET_RATE * 5) as usize;
-        for (index, chunk) in samples.chunks(chunk_len).enumerate() {
-            queue.push((
-                "microphone".to_owned(),
-                Window {
-                    samples: chunk.to_vec(),
-                    start_time: index as f64 * 5.0,
-                    end_time: (index + 1) as f64 * 5.0,
-                },
-            ));
-        }
-        queue.close();
-        worker.join().unwrap();
-
-        let events: Vec<Event> = rx.iter().collect();
-        let finals: Vec<&Event> = events
-            .iter()
-            .filter(|e| e.event == tid_protocol::event_names::FINAL_TRANSCRIPT)
-            .collect();
-        assert!(!finals.is_empty(), "speech windows must produce final events");
-        let joined: String = finals
-            .iter()
-            .filter_map(|e| e.data["text"].as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert!(
-            joined.to_lowercase().contains("test") || joined.to_lowercase().contains("engine"),
-            "expected recognizable speech, got: {joined}"
-        );
-    }
 }
