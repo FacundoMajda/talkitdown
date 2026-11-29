@@ -5,6 +5,16 @@
 Text appears at your cursor — from your microphone or your speakers.
 100% offline, CPU-only. Audio never leaves this machine.
 
+## Install
+
+One command. No account, no credit card, no browser:
+
+```powershell
+irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex
+```
+
+The app updates itself — new versions arrive automatically.
+
 ![Version](https://img.shields.io/badge/version-0.6.0-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -72,23 +82,7 @@ Cloud services include Otter.ai, Granola, Rev, and similar. DIY includes Handy, 
 - **Runs on your CPU.** The speech model lives on your disk and runs on your processor.
 - **No account, no telemetry.** Install it and it works.
 
-## Install
-
-| | |
-|---|---|
-| GPU | None — CPU-only |
-| Account | Not required |
-| Data collected | Zero |
-
-One command. No account, no credit card, no browser:
-
-```powershell
-irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex
-```
-
-Or download the installer directly from the [latest release](https://github.com/FacundoMajda/talkitdown/releases/latest). The app updates itself — new versions arrive automatically. See the [changelog](CHANGELOG.md) for release notes.
-
-### Building from source
+## Building from source
 
 The engine is a native Rust binary; Python is not required.
 
