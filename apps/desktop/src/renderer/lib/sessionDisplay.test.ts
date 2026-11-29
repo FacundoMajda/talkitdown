@@ -5,6 +5,7 @@ import {
   groupByDay,
   sessionDayGroup,
   sessionKind,
+  sessionTimeLabel,
   sessionTitle,
   transcriptToMarkdown,
 } from "./sessionDisplay";
@@ -45,6 +46,20 @@ describe("sessionTitle", () => {
 
   it("falls back when preview is empty too", () => {
     expect(sessionTitle(makeSession({}, ""))).toBe("Untitled session");
+  });
+
+  it("does not crash when the rust engine returns null preview", () => {
+    const session = makeSession({});
+    (session as { preview: string | null }).preview = null;
+    expect(sessionTitle(session)).toBe("Untitled session");
+    expect(sessionDayGroup(session)).toBeTruthy();
+    expect(sessionTimeLabel(session)).toBeTruthy();
+  });
+
+  it("does not crash when all summary fields are null from the engine", () => {
+    const session = makeSession({ title: null, model: null, device: null });
+    (session as { preview: string | null }).preview = null;
+    expect(sessionTitle(session)).toBe("Untitled session");
   });
 });
 

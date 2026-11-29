@@ -8,7 +8,7 @@ import type { SessionSummary } from "../../shared/protocol";
 export function sessionTitle(session: SessionSummary): string {
   const title = session.row.title?.trim();
   if (title) return title;
-  const words = session.preview.trim().split(/\s+/).filter(Boolean);
+  const words = (session.preview ?? "").trim().split(/\s+/).filter(Boolean);
   return words.slice(0, 8).join(" ") || "Untitled session";
 }
 
