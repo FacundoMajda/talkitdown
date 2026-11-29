@@ -43,6 +43,13 @@ const SCHEMA_BASELINE: [&str; 8] = [
 
 const MIGRATION_COUNT: i64 = 3;
 
+#[derive(Debug, Clone)]
+pub struct SearchHit {
+    pub row: SessionRow,
+    pub line_count: i64,
+    pub preview: Option<String>,
+}
+
 #[derive(Debug, Error)]
 pub enum StorageError {
     #[error("sqlite failure: {0}")]
@@ -53,6 +60,7 @@ pub enum StorageError {
     Export(String),
 }
 
+#[derive(Debug, Clone)]
 pub struct SessionRow {
     pub id: String,
     pub started_at: f64,
@@ -249,28 +257,29 @@ impl SessionStore {
             })
     }
 
-    pub fn list_sessions(&self, limit: i64) -> Result<Vec<SessionSummary>, StorageError> {
+    pub fn list_sessions(&self, limit: i64) -> Result<Vec<SearchHit>, StorageError> {
         let mut statement = self.conn.prepare(
-            "SELECT s.id, s.started_at, s.ended_at, s.title, s.word_count, s.duration_sec,
-                    COUNT(l.id), (SELECT text FROM transcript_lines WHERE session_id = s.id ORDER BY id LIMIT 1)
-             FROM sessions s LEFT JOIN transcript_lines l ON l.session_id = s.id
-             GROUP BY s.id
-             ORDER BY s.started_at DESC
-             LIMIT ?1",
+            "SELECT s.id FROM sessions s ORDER BY s.started_at DESC LIMIT ?1",
         )?;
-        let rows = statement.query_map(rusqlite::params![limit], |row| {
-            Ok(SessionSummary {
-                id: row.get(0)?,
-                started_at: row.get(1)?,
-                ended_at: row.get(2)?,
-                title: row.get(3)?,
-                word_count: row.get(4)?,
-                duration_sec: row.get(5)?,
-                line_count: row.get(6)?,
-                first_line: row.get(7)?,
-            })
-        })?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+        let ids: Vec<String> = statement
+            .query_map(rusqlite::params![limit], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut hits = Vec::new();
+        for id in ids {
+            let Some(row) = self.get_session(&id)? else { continue };
+            let line_count: i64 = self.conn.query_row(
+                "SELECT COUNT(*) FROM transcript_lines WHERE session_id = ?1",
+                rusqlite::params![id],
+                |r| r.get(0),
+            )?;
+            let preview = self.conn.query_row(
+                "SELECT SUBSTR(text, 1, 80) FROM transcript_lines WHERE session_id = ?1 ORDER BY id LIMIT 1",
+                rusqlite::params![id],
+                |r| r.get::<_, Option<String>>(0),
+            ).unwrap_or(None);
+            hits.push(SearchHit { row, line_count, preview });
+        }
+        Ok(hits)
     }
 
     pub fn append_line(
@@ -313,14 +322,13 @@ impl SessionStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
-    pub fn search(&self, query: &str, limit: i64) -> Result<Vec<SessionSummary>, StorageError> {
+    pub fn search(&self, query: &str, limit: i64) -> Result<Vec<SearchHit>, StorageError> {
         let sanitized = sanitize_fts(query);
         if sanitized.is_empty() {
             return Ok(Vec::new());
         }
         let mut statement = self.conn.prepare(
-            "SELECT s.id, s.started_at, s.ended_at, s.title, s.word_count, s.duration_sec,
-                    COUNT(DISTINCT l.id), MIN(l.id)
+            "SELECT s.id, COUNT(DISTINCT l.id), MIN(l.id)
              FROM transcript_fts
              JOIN transcript_lines l ON l.id = transcript_fts.rowid
              JOIN sessions s ON s.id = l.session_id
@@ -330,24 +338,15 @@ impl SessionStore {
              LIMIT ?2",
         )?;
         let rows = statement.query_map(rusqlite::params![sanitized, limit], |row| {
-            Ok((
-                SessionSummary {
-                    id: row.get(0)?,
-                    started_at: row.get(1)?,
-                    ended_at: row.get(2)?,
-                    title: row.get(3)?,
-                    word_count: row.get(4)?,
-                    duration_sec: row.get(5)?,
-                    line_count: row.get(6)?,
-                    first_line: None,
-                },
-                row.get::<_, i64>(7)?,
-            ))
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?))
         })?;
-        let mut summaries = Vec::new();
+        let mut hits = Vec::new();
         for row in rows {
-            let (mut summary, first_hit_id) = row?;
-            summary.first_line = match self
+            let (session_id, line_count, first_hit_id) = row?;
+            let Some(session_row) = self.get_session(&session_id)? else {
+                continue;
+            };
+            let preview = match self
                 .conn
                 .query_row(
                     "SELECT SUBSTR(text, 1, 80) FROM transcript_lines WHERE id = ?1",
@@ -358,9 +357,9 @@ impl SessionStore {
                 Err(rusqlite::Error::QueryReturnedNoRows) => None,
                 Err(other) => return Err(other.into()),
             };
-            summaries.push(summary);
+            hits.push(SearchHit { row: session_row, line_count, preview });
         }
-        Ok(summaries)
+        Ok(hits)
     }
 
     pub fn get_pref(&self, key: &str) -> Result<Option<String>, StorageError> {
@@ -428,8 +427,8 @@ mod tests {
 
         let hits = store.search("reunión", 10).unwrap();
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].id, "s-1");
-        assert!(hits[0].first_line.as_deref().unwrap().contains("reuni"));
+        assert_eq!(hits[0].row.id, "s-1");
+        assert!(hits[0].preview.as_deref().unwrap().contains("reuni"));
 
         store.delete_session("s-1").unwrap();
         assert!(store.get_session("s-1").unwrap().is_none());
@@ -484,8 +483,8 @@ mod tests {
         store.append_line("new", None, None, "primera línea visible", "final", None).unwrap();
         let sessions = store.list_sessions(10).unwrap();
         assert_eq!(sessions.len(), 2);
-        assert_eq!(sessions[0].id, "new");
-        assert_eq!(sessions[0].first_line.as_deref(), Some("primera línea visible"));
+        assert_eq!(sessions[0].row.id, "new");
+        assert_eq!(sessions[0].preview.as_deref(), Some("primera línea visible"));
         assert_eq!(sessions[0].line_count, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -1,0 +1,216 @@
+"""DashboardHeader — composite top bar with session title, state, elapsed, word count, device."""
+
+from __future__ import annotations
+
+import time
+
+from textual.app import ComposeResult
+from textual.containers import Horizontal
+from textual.reactive import reactive
+from textual.widgets import Input, Static
+from textual.widget import Widget
+
+
+class DashboardHeader(Widget):
+    """Top bar: session ID, device, WPM, [MIC], duration, word count."""
+
+    DEFAULT_CSS = """
+    DashboardHeader {
+        dock: top;
+        height: 1;
+        padding: 0 1;
+        background: $surface;
+        layout: horizontal;
+    }
+    DashboardHeader.-listening { background: $warning 30%; }
+    DashboardHeader.-loading   { background: $primary 30%; }
+    DashboardHeader.-error     { background: $error 40%; }
+
+    #dh-title { color: $accent; text-style: bold; width: 1fr; }
+    #dh-edit  { width: 40%; max-width: 60; }
+    #dh-edit.-hidden { display: none; }
+    """
+
+    state: reactive[str] = reactive("idle", init=False)
+    title: reactive[str] = reactive("", init=False)
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._editing = False
+
+    def compose(self) -> ComposeResult:
+        yield Static("", id="dh-title")
+        yield Input(id="dh-edit", classes="-hidden")
+
+    def on_mount(self) -> None:
+        self.state = getattr(self.app, "state", "idle")
+        # Hidden (display:none) widgets stay in Textual's focus chain unless
+        # can_focus is explicitly False — left focusable, this silently eats
+        # single-key app bindings (space, e, n, q...) as typed characters.
+        self.query_one("#dh-edit", Input).can_focus = False
+        self._refresh_title_from_db()
+        self.set_interval(1.0, self._tick)
+        self.watch(self.app, "state", self._on_state_change)
+        self.watch(self.app, "session_state", self._on_session_change)
+
+    # Title sync
+
+    def _refresh_title_from_db(self) -> None:
+        sid = getattr(self.app, "session_state", {}).get("session_id")
+        if not sid:
+            self.title = ""
+            return
+        try:
+            row = self.app.session_db.get_session(sid)
+            self.title = (row.title or sid) if row else sid
+        except Exception:
+            self.title = sid
+        self._update_title_widget()
+
+    def _on_session_change(self, _value) -> None:
+        if self._editing:
+            return
+        self._refresh_title_from_db()
+
+    def _on_state_change(self, value: str) -> None:
+        self.state = value
+        for cls in ("-idle", "-listening", "-loading", "-error"):
+            self.set_class(value in cls, cls)
+
+    def _update_title_widget(self) -> None:
+        try:
+            self.query_one("#dh-title", Static).update(self._render_line())
+        except Exception:
+            pass
+
+    def _tick(self) -> None:
+        if self._editing:
+            return
+        self._update_title_widget()
+
+    # Inline title editing (F2 / click)
+
+    def start_edit(self) -> None:
+        if self._editing:
+            return
+        self._editing = True
+        self._edit_original = self.title or ""
+        editor = self.query_one("#dh-edit", Input)
+        editor.value = self._edit_original
+        editor.remove_class("-hidden")
+        editor.can_focus = True
+        try:
+            self.query_one("#dh-title", Static).display = False
+        except Exception:
+            pass
+        editor.focus()
+        self.call_after_refresh(editor.select_all)
+
+    def _commit_edit(self) -> None:
+        if not self._editing:
+            return
+        self._editing = False
+        editor = self.query_one("#dh-edit", Input)
+        new_title = editor.value.strip()
+        editor.add_class("-hidden")
+        editor.can_focus = False
+        editor.blur()
+        try:
+            self.query_one("#dh-title", Static).display = True
+        except Exception:
+            pass
+        if new_title and new_title != self.title:
+            self.title = new_title
+            sid = getattr(self.app, "session_state", {}).get("session_id")
+            if sid:
+                try:
+                    self.app.session_db.update_session_meta(sid, title=new_title, is_auto_title=False)
+                    self.app.notify(f"Renamed session: {new_title}")
+                except Exception:
+                    pass
+        self._update_title_widget()
+
+    def _cancel_edit(self) -> None:
+        if not self._editing:
+            return
+        self._editing = False
+        editor = self.query_one("#dh-edit", Input)
+        editor.add_class("-hidden")
+        editor.can_focus = False
+        editor.blur()
+        try:
+            self.query_one("#dh-title", Static).display = True
+        except Exception:
+            pass
+        self._update_title_widget()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "dh-edit":
+            self._commit_edit()
+
+    def on_key(self, event) -> None:
+        if self._editing and event.key == "escape":
+            self._cancel_edit()
+            event.stop()
+
+    def on_click(self, _event) -> None:
+        if not self._editing:
+            self.start_edit()
+
+    # Rendering
+
+    def _elapsed_str(self) -> str:
+        state = getattr(self.app, "state", "idle")
+        start = getattr(self.app, "_session_start_time", None)
+        if state == "listening" and start:
+            elapsed = max(0, int(time.time() - start))
+        else:
+            elapsed = int(getattr(self.app, "_elapsed", 0) or 0)
+        m, s = divmod(elapsed, 60)
+        if elapsed >= 3600:
+            h, rem = divmod(elapsed, 3600)
+            m, s = divmod(rem, 60)
+            return f"{h}:{m:02d}:{s:02d}"
+        return f"{m}:{s:02d}"
+
+    def _render_line(self) -> str:
+        state = getattr(self.app, "state", "idle")
+        elapsed = self._elapsed_str()
+        words = getattr(self.app, "word_count", 0)
+        wpm = getattr(self.app, "wpm", 0.0)
+        device = self._device_name()
+        audio_level = float(getattr(self.app, "audio_level", 0.0) or 0.0)
+        title = self.title or self._fallback_title()
+
+        mic = "\\[MIC\\]" if audio_level > 0.01 else "\\[MUTE\\]"
+        wpm_str = f"[accent]{wpm} wpm[/]" if wpm > 0 else "[dim]-[/] wpm"
+
+        return (
+            f"[accent]{title}[/]   "
+            f"[dim]{device}[/]   "
+            f"{wpm_str}   "
+            f"{'[bold green]' + mic + '[/]' if audio_level > 0.01 else '[dim]' + mic + '[/]'}   "
+            f"[dim]{elapsed}[/]   "
+            f"[bold]{words}[/] [dim]words[/]"
+        )
+
+    def _fallback_title(self) -> str:
+        sid = getattr(self.app, "session_state", {}).get("session_id", "")
+        return sid or "(untitled)"
+
+    def _device_name(self) -> str:
+        """Resolve device label — falls back to #<index> when unavailable."""
+        args = getattr(self.app, "args", None)
+        device = getattr(args, "device", None) if args else None
+        if device is None:
+            engine = getattr(self.app, "engine", None)
+            chosen = getattr(engine, "device_name", None) if engine else None
+            return chosen or "default"
+        try:
+            from engine.audio.capture import list_loopback_devices
+            for d in list_loopback_devices():
+                if d["index"] == device:
+                    return d["name"]
+        except Exception:
+            pass
+        return f"#{device}"

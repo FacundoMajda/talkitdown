@@ -256,13 +256,18 @@ impl EngineState {
                 .into_iter()
                 .map(|hit| {
                     json!({
-                        "id": hit.id,
-                        "started_at": hit.started_at,
-                        "ended_at": hit.ended_at,
-                        "title": hit.title,
-                        "word_count": hit.word_count,
-                        "duration_sec": hit.duration_sec,
-                        "preview": hit.first_line,
+                        "row": {
+                            "id": hit.row.id,
+                            "started_at": hit.row.started_at,
+                            "ended_at": hit.row.ended_at,
+                            "title": hit.row.title,
+                            "word_count": hit.row.word_count,
+                            "duration_sec": hit.row.duration_sec,
+                            "model": hit.row.model,
+                            "device": hit.row.device,
+                            "notes": hit.row.notes,
+                        },
+                        "preview": hit.preview,
                         "line_count": hit.line_count,
                     })
                 })
@@ -277,13 +282,18 @@ impl EngineState {
                 .into_iter()
                 .map(|session| {
                     json!({
-                        "id": session.id,
-                        "started_at": session.started_at,
-                        "ended_at": session.ended_at,
-                        "title": session.title,
-                        "word_count": session.word_count,
-                        "duration_sec": session.duration_sec,
-                        "preview": session.first_line,
+                        "row": {
+                            "id": session.row.id,
+                            "started_at": session.row.started_at,
+                            "ended_at": session.row.ended_at,
+                            "title": session.row.title,
+                            "word_count": session.row.word_count,
+                            "duration_sec": session.row.duration_sec,
+                            "model": session.row.model,
+                            "device": session.row.device,
+                            "notes": session.row.notes,
+                        },
+                        "preview": session.preview,
                         "line_count": session.line_count,
                     })
                 })
@@ -310,11 +320,13 @@ impl EngineState {
 
     pub fn set_settings(&self, args: &Value) -> Result<Value, StateError> {
         let incoming = args
-            .get("settings")
-            .and_then(Value::as_object)
+            .as_object()
             .ok_or_else(|| StateError::BadArgs("settings object required"))?;
         let mut map = self.settings.lock().expect("settings mutex poisoned");
         for (key, value) in incoming {
+            if key == "cmd" || key == "id" {
+                continue;
+            }
             map.insert(key.clone(), value.clone());
         }
         settings::save(&map)?;
@@ -1007,7 +1019,7 @@ mod tests {
         let (state, _rx) = state_with_events();
 
         let saved = state
-            .set_settings(&json!({"settings": {"transcription_language": "es"}}))
+            .set_settings(&json!({"llm_provider": "groq", "transcription_language": "es"}))
             .expect("save must work");
         assert_eq!(saved["saved"], true);
 
@@ -1038,13 +1050,16 @@ mod tests {
 
         let hits = state.search(&json!({"query": "reunion"})).expect("search");
         assert_eq!(hits.as_array().unwrap().len(), 1);
-        assert_eq!(hits[0]["id"], "s-1");
+        assert_eq!(hits[0]["row"]["id"], "s-1");
+        assert!(hits[0]["row"]["started_at"].is_number());
+        assert!(hits[0]["preview"].is_string());
+        assert!(hits[0]["line_count"].is_number());
 
         state
             .rename_session(&json!({"session_id": "s-1", "title": "Reunión importada"}))
             .expect("rename");
         let renamed = state.search(&json!({"query": "reunion"})).expect("search");
-        assert_eq!(renamed[0]["title"], "Reunión importada");
+        assert_eq!(renamed[0]["row"]["title"], "Reunión importada");
 
         state.delete_session(&json!({"session_id": "s-1"})).expect("delete");
         let empty = state.search(&json!({"query": "reunion"})).expect("search");
@@ -1063,7 +1078,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|s| s["id"].as_str().unwrap())
+            .map(|s| s["row"]["id"].as_str().unwrap())
             .collect();
         assert_eq!(ids, vec!["b", "a"]);
     }
@@ -1167,7 +1182,7 @@ mod tests {
         });
         std::env::set_var("TALKITDOWN_LLM_BASE_URL", &format!("http://127.0.0.1:{port}/v1"));
         state
-            .set_settings(&json!({"settings": {"llm_provider": "openai_compat", "llm_base_url": format!("http://127.0.0.1:{port}/v1"), "llm_model": "test"}}))
+            .set_settings(&json!({"llm_provider": "openai_compat", "llm_base_url": format!("http://127.0.0.1:{port}/v1"), "llm_model": "test"}))
             .unwrap();
 
         let ack = state
