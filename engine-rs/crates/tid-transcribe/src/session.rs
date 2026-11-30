@@ -69,23 +69,43 @@ pub fn start(
         let mut buffer = BufferManager::new(settings.buffer_duration, settings.overlap_duration);
         let vad_threshold = settings.vad_threshold;
         let source_name = feed.name;
+        let mut chunk_count: u64 = 0;
+        let mut total_samples: u64 = 0;
+        crate::debug_log(&format!("SESSION opening capture source={}", source_name));
         let session = crate::capture::open(
             feed.source,
             move |samples_16k: Vec<f32>| {
                 if stop_for_source.load(Ordering::SeqCst) {
                     return;
                 }
-                    let timestamp = samples_16k.len() as f64 / f64::from(crate::audio::TARGET_RATE);
-                    if let Some(window) = buffer.add(&samples_16k, timestamp) {
-                        let rms = (window.samples.iter().map(|s| s * s).sum::<f32>() / window.samples.len() as f32).sqrt();
-                        eprintln!("DEBUG_PIPELINE window source={} frames={} rms={:.6} threshold={}", source_name, window.samples.len(), rms, vad_threshold);
-                        if crate::pipeline::has_speech(&window.samples, vad_threshold) {
-                        queue_for_source.push((source_name.to_owned(), window));
+                if samples_16k.is_empty() {
+                    crate::debug_log(&format!("SESSION empty chunk source={}", source_name));
+                    return;
+                }
+                chunk_count += 1;
+                total_samples += samples_16k.len() as u64;
+                if chunk_count % 32 == 1 {
+                    crate::debug_log(&format!("SESSION chunks={} total_samples={} source={}", chunk_count, total_samples, source_name));
+                }
+                let timestamp = total_samples as f64 / f64::from(crate::audio::TARGET_RATE);
+                if let Some(window) = buffer.add(&samples_16k, timestamp) {
+                    let rms = (window.samples.iter().map(|s| s * s).sum::<f32>() / window.samples.len() as f32).sqrt();
+                    crate::debug_log(&format!("SESSION window source={} frames={} rms={:.6} threshold={}", source_name, window.samples.len(), rms, vad_threshold));
+                    if crate::pipeline::has_speech(&window.samples, vad_threshold) {
+                        crate::debug_log(&format!("SESSION VAD passed source={} pushing", source_name));
+                        let pushed = queue_for_source.push((source_name.to_owned(), window));
+                        if !pushed {
+                            crate::debug_log(&format!("SESSION queue push rejected source={}", source_name));
+                        }
                     }
                 }
             },
         )
-        .map_err(SessionError::Capture)?;
+        .map_err(|e| {
+            crate::debug_log(&format!("SESSION capture FAILED source={} error={}", feed.name, e));
+            SessionError::Capture(e)
+        })?;
+        crate::debug_log(&format!("SESSION capture started source={}", source_name));
         sessions.push(session);
     }
 
@@ -112,7 +132,7 @@ fn run_worker(
         let hint = language_hint.as_deref();
         match model.lock().expect("model mutex poisoned").transcribe(&window.samples, hint) {
             Ok(transcript) => {
-                eprintln!("DEBUG_PIPELINE transcribed source={} text_len={}", source, transcript.text.len());
+                crate::debug_log(&format!("WORKER transcribed source={} text_len={} lang={:?}", source, transcript.text.len(), transcript.detected_language));
                 let dedup = dedup_by_source.entry(source.clone()).or_default();
                 let result = finish_window(&window, dedup, &transcript);
                 for event in transcript_events(&result, &source) {

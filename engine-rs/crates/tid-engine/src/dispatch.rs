@@ -176,6 +176,13 @@ impl Registry {
                 let state = Arc::clone(&state);
                 Box::new(move |args| state.transcribe_file(args).map_err(|e| e.to_string()))
             })
+            .with_handler("_sleep", {
+                Box::new(move |args| {
+                    let secs = args.get("seconds").and_then(serde_json::Value::as_f64).unwrap_or(1.0);
+                    std::thread::sleep(std::time::Duration::from_secs_f64(secs));
+                    Ok(serde_json::json!({"slept": secs}))
+                })
+            })
     }
 
     fn handler(&self, cmd: &str) -> Option<&Handler> {
