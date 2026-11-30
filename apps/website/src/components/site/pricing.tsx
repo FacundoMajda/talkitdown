@@ -179,45 +179,6 @@ export function Pricing() {
           : "mailto:hello@talkitdown.dev?subject=Early%20Adopter",
       featured: true,
     },
-    {
-      name: t.pro.name,
-      monthly: PLANS.pro.usd,
-      per: PLANS.pro.per,
-      usdValue: 7.99,
-      mpLink: PLANS.pro.mpLink,
-      tagline: t.pro.tagline,
-      features: t.pro.features,
-      cta: t.pro.cta,
-      mailto:
-        locale === "es"
-          ? "mailto:hello@talkitdown.dev?subject=Pro%20(AR)"
-          : "mailto:hello@talkitdown.dev?subject=Pro",
-      soon: true,
-    },
-    {
-      name: t.teams.name,
-      monthly: PLANS.teams.usd,
-      per: PLANS.teams.per,
-      usdValue: 10,
-      mpLink: PLANS.teams.mpLink,
-      tagline: t.teams.tagline,
-      features: t.teams.features,
-      cta: t.teams.cta,
-      mailto:
-        locale === "es"
-          ? "mailto:hello@talkitdown.dev?subject=Teams%20(AR)"
-          : "mailto:hello@talkitdown.dev?subject=Teams",
-      soon: true,
-    },
-    {
-      name: t.enterprise.name,
-      monthly: t.enterprise.cta,
-      tagline: t.enterprise.tagline,
-      features: t.enterprise.features,
-      cta: t.enterprise.cta,
-      mailto: "mailto:hello@talkitdown.dev?subject=Enterprise",
-      soon: true,
-    },
   ];
 
   const ars = mode === "ars";
@@ -315,23 +276,10 @@ export function Pricing() {
               {copy.pricing.coming}
             </span>
           </div>
-          <div className="divide-y divide-border">
-            {TIERS.filter((tier) => tier.soon).map((tier) => (
-              <div
-                key={tier.name}
-                className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4"
-              >
-                <span className="t-title text-xs text-foreground">
-                  {tier.name}
-                </span>
-                <span className="t-body flex-1 text-sm text-muted-foreground sm:px-6">
-                  {tier.tagline}
-                </span>
-                <span className="t-label border border-border px-1.5 py-0.5 text-muted-foreground">
-                  Soon
-                </span>
-              </div>
-            ))}
+          <div className="border-t border-border px-5 py-4">
+            <p className="t-body text-sm text-muted-foreground">
+              {copy.pricing.comingLine}
+            </p>
           </div>
         </div>
 

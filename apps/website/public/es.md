@@ -1,33 +1,49 @@
-# talkitdown — dictado y transcripción offline
+# talkitdown — la capa de voz para tu computadora
 
-> Habla o escucha — el texto aparece. Dicta en cualquier campo de texto y transcribe el audio del sistema, todo en tu CPU. 100% offline · Solo CPU · Cero datos recolectados.
+> Tu computadora tiene voz ahora. Dictá en cualquier app, convertí cualquier audio en texto, trabajá con conversaciones — todo local en tu CPU. Sin nube para las funciones core.
 
-Habla o escucha — el texto aparece. Dictado en cualquier campo de texto y transcripción del audio del sistema, todo local en tu CPU. 100% offline · Solo CPU · Cero datos recolectados.
+Tu computadora tiene voz ahora. Hablá en cualquier app y tus palabras se convierten en texto; reproducí cualquier audio y se convierte en texto buscable. Todo local en tu CPU, sin nube para las funciones core.
 
-## Qué hace
-1. **Hablás o reproducís audio** — Habla por tu micrófono o dejá que talkitdown capture tus parlantes. Funciona con cualquier app — reuniones, videos, llamadas, podcasts.
-2. **Transcripción local en tu CPU** — El modelo de voz corre localmente en tu CPU. Sin ida y vuelta a la nube, sin subidas. El audio nunca sale de tu computadora.
-3. **El texto aparece donde lo necesitás** — Los dictados llegan al campo de texto activo. Las transcripciones se guardan en tu máquina. Las dos cosas funcionan offline, en tiempo real.
-- Ningún bot entra a tus llamadas.talkitdown escucha tu máquina, no tu sala de reuniones.
+## Dos direcciones
+- **VOZ → TEXTO — Speak**: Hablás y tus palabras aparecen en el cursor de cualquier aplicación. (Prompts, Código, Mensajes, Documentos)
+- **AUDIO → TEXTO — Listen**: Tu computadora reproduce audio y talkitdown lo convierte en texto. (Podcasts, Videos, Llamadas, Reuniones)
+
+## Experiencias
+### 01 · LISTEN — De audio a texto buscable.
+Un podcast, una llamada o un video. No necesitás copiar archivos a un servicio de transcripción.
+Tags: Podcast · YouTube · Llamadas · Clases
+
+### 02 · SPEAK — Escribí a la velocidad del pensamiento.
+Dictá un prompt complejo, una instrucción para un agente o un documento justo donde lo necesitás.
+Tags: Agentes IA · Terminal · IDE · Escritura
+
+### 03 · MEETINGS — Está presente. Guardá todo.
+Seguí la conversación mientras se transcribe. Generá resúmenes y acciones cuando los necesites.
+Tags: Transcripción en vivo · Resúmenes IA · Action items
+
+LOCAL · SOLO CPU · 0 BYTES SUBIDOS
 
 ## Producto
-- **Dictado**: Hablás por el micrófono y tus palabras aparecen en el cursor, en cualquier app — editores, email, chat, navegadores.
-- **Transcripción**: Lo que suenan tus parlantes — llamadas, clases, podcasts — se convierte en texto en tiempo real. Sin integraciones, sin bots.
-- **Biblioteca de transcripciones**: Las sesiones se guardan como markdown en tu disco: buscables en la app, exportables como SRT o markdown limpio.
-- **Resúmenes e IA**: Convertí transcripciones en resúmenes y tareas — con tu propia API key y el proveedor que elijas.
+La app, de cerca.
+- **Dictado**: insertado en el cursor
+- **Transcripción**: guardado en transcripts/podcast.md
+- **Biblioteca**: buscar: precios → weekly-sync.md — [00:14] después precios…
+- **IA**: generado de la transcripción — tu clave, tu proveedor
 
-### Dónde ocurre el procesamiento
-- **Dictado**: Local (CPU)
-- **Transcripción de audio del sistema**: Local (CPU)
-- **Almacenamiento de transcripciones**: Local (disco)
-- **Resúmenes e IA**: Proveedor configurable (BYOK)
-La transcripción y el almacenamiento nunca tocan la red. La IA es opt-in: envía el texto de la transcripción — nunca el audio — al proveedor que configures con tu propia clave.
+## Privacidad
+Tu audio queda en tu máquina.
+- **0** — audio enviado
+- **CPU** — procesamiento local
+- **Local** — almacenamiento
+- **MIT** — licencia open source
+Una distinción importante: las funciones core funcionan offline. Los resúmenes, el chat y las demás funciones LLM pueden usar un proveedor externo configurado por vos. En ese caso se envía texto de la transcripción — nunca audio.
 
-## Casos de uso
-1. **Escritura y código**: Dictá código, emails y borradores directo en tu editor.
-2. **Reuniones**: Transcribí reuniones localmente y generá resúmenes con IA — opcional.
-3. **Videos y podcasts**: Convertí lo que suena en tu computadora en transcripciones buscables.
-4. **Notas de voz**: Capturá ideas y guardalas como archivos markdown que son tuyos.
+## Compatibilidad
+Funciona donde trabajás.
+- Windows · macOS · Linux.
+- Cualquier aplicación con campo de texto, para dictar.
+- Captura de audio del sistema, para transcribir.
+- Zoom, Teams, Meet, Webex y otras como fuentes de audio — no necesariamente integraciones nativas.
 
 ## Comparación
 
@@ -42,16 +58,10 @@ La transcripción y el almacenamiento nunca tocan la red. La IA es opt-in: enví
 
 Varía según el producto = la categoría mezcla herramientas con comportamientos distintos. Nube: Otter.ai, Granola, Rev, etc. Local: Handy, Buzz, etc.
 
-## Privacidad
-Dicho.Aparece. Escuchado.Se guarda. Tuyo.Solo tuyo.
-- **Sin subida de audio**: No hay servidor adónde enviar tu voz. El dictado y la transcripción nunca tocan la red — la ruta de subida no existe.
-- **Corre en tu CPU**: El modelo de voz vive en tu disco y corre en tu procesador. Sin GPU, sin clúster, sin cola en el datacenter de otro.
-- **Transcripciones, no grabaciones**: Lo que se guarda en disco es la transcripción — markdown y SRT que son tuyos y podés mover a donde quieras. Sin cuenta, sin telemetría, sin analítica.
-
 ## Precios
 
 ### Free — $0/mo
-Suficiente para saber si entra en tu día.
+Funciones core, límites reales.
 - Dictado y transcripción completos
 - Historial de transcripciones de 7 días
 - 100% offline
@@ -65,27 +75,7 @@ Congela el precio más bajo. Moldea lo que viene.
 - Exportación sin marca de agua
 - Precio congelado para siempre
 
-### Pro — $7.99/mo
-Para los que hablan más de lo que tipean.
-- Dictado y transcripción ilimitados
-- Historial de transcripciones ilimitado
-- Resúmenes de reuniones con IA
-- Tareas accionables con IA
-- Exportación sin marca de agua
-
-### Teams — $10/seat/mo
-Para equipos que viven en reuniones.
-- Todo lo de Pro, por puesto
-- Resúmenes de reuniones con IA
-- Facturación centralizada, privacidad por puesto
-- Soporte prioritario
-
-### Enterprise — Hablanos/mo
-Para empresas que necesitan todo bajo llave.
-- SSO y controles de administrador
-- Despliegue personalizado
-- Soporte dedicado
-
+Pro · Teams · Enterprise — definidos y anunciados cuando salgan.
 Modo Argentina: precios en pesos con la cotización del dólar en vivo (dolarapi.com), pagos con Mercado Pago. Este archivo muestra los precios USD de referencia.
 
 ## Preguntas frecuentes
@@ -102,14 +92,6 @@ Modo Argentina: precios en pesos con la cotización del dólar en vivo (dolarapi
 - **v0.6.0** (2026-11-28) The Rust Engine Release: El motor ahora es un binario nativo en Rust: sin Python en el runtime, captura WASAPI, cola de transcripción sin pérdidas, sesiones en SQLite con FTS5 y gestor de descarga de modelos.
 - **v0.5.5** (2026-08-24) LLM Pipeline Stabilization: Pasada de auditoría de seguridad, tres fixes de API en vivo para chat y resúmenes, transporte reescrito sobre Vercel AI SDK v7.
 - **v0.5.4** (2026-08-21) The AI Update: Resúmenes en streaming, plantillas de reuniones, proveedores bring-your-own-key y una pestaña completa de configuración de IA.
-
-## Requisitos
-- GPU: Ninguna — solo CPU
-- Internet: No se necesita para las funciones base
-- Cuenta: No se necesita
-- Datos recolectados: Cero
-
-Los resúmenes con IA son la única función opcional que usa la red: envían el texto de la transcripción — nunca el audio — al proveedor de LLM que configures con tu propia API key.
 
 ## Creador
 talkitdown fue creado por **Facundo Majda**, ingeniero IA/ML y automatización de **Formosa, Argentina**. Contacto: hello@talkitdown.dev · GitHub: github.com/FacundoMajda · Portfolio: https://faqmajda.xyz

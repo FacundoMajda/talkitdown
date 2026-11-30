@@ -9,10 +9,9 @@ const RELEASES_URL = "https://github.com/FacundoMajda/talkitdown/releases";
 const GITHUB_URL = "https://github.com/FacundoMajda/talkitdown";
 
 const COLUMN_HREFS: string[][] = [
-  [RELEASES_URL, "#product", "#pricing", "#how"],
-  ["#use-cases", "#use-cases", "#use-cases", "#use-cases"],
-  ["#compare", "#faq", "#privacy", GITHUB_URL],
-  ["#about", "mailto:hello@talkitdown.dev"],
+  [RELEASES_URL, "#product", "#pricing", "#faq"],
+  ["#experiences", "#experiences", "#experiences", "#compare"],
+  ["#privacy", "#about", GITHUB_URL, "mailto:hello@talkitdown.dev"],
 ];
 
 export function SiteFooter() {

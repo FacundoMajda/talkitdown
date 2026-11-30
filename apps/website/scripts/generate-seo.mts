@@ -1,5 +1,4 @@
-﻿
-import { mkdirSync, writeFileSync } from "node:fs";
+﻿import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COPY, type Locale } from "../src/lib/i18n";
 
@@ -14,32 +13,54 @@ function mdFor(locale: Locale): string {
   const t = (s: string) => s.trim();
 
   const lines: string[] = [];
-  lines.push(`# ${isEs ? "talkitdown — dictado y transcripción offline" : "talkitdown — offline dictation & transcription"}`);
+  lines.push(`# ${isEs ? "talkitdown — la capa de voz para tu computadora" : "talkitdown — the voice layer for your desktop"}`);
   lines.push("");
   lines.push(`> ${c.meta.description}`);
   lines.push("");
   lines.push(isEs
-    ? "Habla o escucha — el texto aparece. Dictado en cualquier campo de texto y transcripción del audio del sistema, todo local en tu CPU. 100% offline · Solo CPU · Cero datos recolectados."
-    : "Speak or hear — text appears. Dictate into any text field and transcribe system audio, all locally on your CPU. 100% offline · CPU-only · Zero data collected.");
+    ? "Tu computadora tiene voz ahora. Hablá en cualquier app y tus palabras se convierten en texto; reproducí cualquier audio y se convierte en texto buscable. Todo local en tu CPU, sin nube para las funciones core."
+    : "Your computer has a voice now. Speak into any app and your words become text; play any audio and it becomes searchable text. All local on your CPU, no cloud for core features.");
   lines.push("");
 
-  lines.push(isEs ? "## Qué hace" : "## What it does");
-  for (const [i, step] of c.how.steps.entries()) {
-    lines.push(`${i + 1}. **${step.title}** — ${step.body}`);
+  lines.push(isEs ? "## Dos direcciones" : "## Two directions");
+  lines.push(`- **${t(c.directions.speak.dir)} — ${c.directions.speak.name}**: ${c.directions.speak.body} (${c.directions.speak.tags.join(", ")})`);
+  lines.push(`- **${t(c.directions.listen.dir)} — ${c.directions.listen.name}**: ${c.directions.listen.body} (${c.directions.listen.tags.join(", ")})`);
+  lines.push("");
+
+  lines.push(isEs ? "## Experiencias" : "## Experiences");
+  const exps = [
+    { cap: c.demo.listen.cap, title: c.demo.listen.title, sub: c.demo.listen.sub, tags: c.demo.listen.tags },
+    { cap: c.demo.speak.cap, title: c.demo.speak.title, sub: c.demo.speak.sub, tags: c.demo.speak.tags },
+    { cap: c.demo.stay.cap, title: c.demo.stay.title, sub: c.demo.stay.sub, tags: c.demo.stay.tags },
+  ];
+  for (const e of exps) {
+    lines.push(`### ${e.cap} — ${e.title}`);
+    lines.push(e.sub);
+    lines.push(`Tags: ${e.tags.join(" · ")}`);
+    lines.push("");
   }
-  lines.push(`- ${c.how.noBot}${t(c.how.noBotBody)}`);
+  lines.push(c.demo.privacyStrip);
   lines.push("");
 
   lines.push(isEs ? "## Producto" : "## Product");
-  for (const f of c.product.items) lines.push(`- **${f.title}**: ${f.body}`);
-  lines.push("");
-  lines.push(isEs ? "### Dónde ocurre el procesamiento" : "### Where the processing happens");
-  for (const p of c.product.processing) lines.push(`- **${p.capability}**: ${p.processing}`);
-  lines.push(c.product.processingNote);
+  lines.push(c.product.title);
+  const tabs = [c.product.tabs.dictation, c.product.tabs.transcription, c.product.tabs.library, c.product.tabs.ai];
+  for (const tab of tabs) {
+    lines.push(
+      `- **${tab.label}**: ${"done" in tab ? tab.done : `${tab.search} → ${tab.match}`}`
+    );
+  }
   lines.push("");
 
-  lines.push(isEs ? "## Casos de uso" : "## Use cases");
-  for (const [i, u] of c.useCases.items.entries()) lines.push(`${i + 1}. **${u.title}**: ${u.body}`);
+  lines.push(isEs ? "## Privacidad" : "## Privacy");
+  lines.push(c.privacy.title);
+  for (const f of c.privacy.figures) lines.push(`- **${f.value}** — ${f.label}`);
+  lines.push(c.privacy.byok);
+  lines.push("");
+
+  lines.push(isEs ? "## Compatibilidad" : "## Compatibility");
+  lines.push(c.compatibility.title);
+  for (const item of c.compatibility.items) lines.push(`- ${item}`);
   lines.push("");
 
   lines.push(isEs ? "## Comparación" : "## How talkitdown compares");
@@ -51,23 +72,11 @@ function mdFor(locale: Locale): string {
   lines.push(c.compare.footnote);
   lines.push("");
 
-  lines.push(isEs ? "## Privacidad" : "## Privacy");
-  lines.push(
-    c.privacy.lines
-      .map((l: { a: string; b: string }) => `${t(l.a)}${t(l.b)}`)
-      .join(" ")
-  );
-  for (const p of c.privacy.pillars) lines.push(`- **${p.title}**: ${p.body}`);
-  lines.push("");
-
   lines.push(isEs ? "## Precios" : "## Pricing");
   lines.push("");
   const tiers: [string, typeof c.pricing.tiers.free, string][] = [
     [c.pricing.tiers.free.name, c.pricing.tiers.free, "$0"],
     [c.pricing.tiers.earlyAdopter.name, c.pricing.tiers.earlyAdopter, "$5.99"],
-    [c.pricing.tiers.pro.name, c.pricing.tiers.pro, "$7.99"],
-    [c.pricing.tiers.teams.name, c.pricing.tiers.teams, "$10/seat"],
-    [c.pricing.tiers.enterprise.name, c.pricing.tiers.enterprise, c.pricing.tiers.enterprise.cta],
   ];
   for (const [name, tier, price] of tiers) {
     lines.push(`### ${name} — ${price}/mo`);
@@ -75,6 +84,7 @@ function mdFor(locale: Locale): string {
     for (const f of tier.features) lines.push(`- ${f}`);
     lines.push("");
   }
+  lines.push(c.pricing.comingLine);
   lines.push(isEs
     ? "Modo Argentina: precios en pesos con la cotización del dólar en vivo (dolarapi.com), pagos con Mercado Pago. Este archivo muestra los precios USD de referencia."
     : "Argentina mode: prices in pesos at the live dollar rate (dolarapi.com), paid via Mercado Pago. This file lists the reference USD prices.");
@@ -86,12 +96,6 @@ function mdFor(locale: Locale): string {
 
   lines.push(isEs ? "## Versiones" : "## Releases");
   for (const r of c.updates.items) lines.push(`- **${r.version}** (${r.date}) ${r.title}: ${r.summary}`);
-  lines.push("");
-
-  lines.push(isEs ? "## Requisitos" : "## Requirements");
-  for (const [k, v] of c.privacy.req) lines.push(`- ${k}: ${v}`);
-  lines.push("");
-  lines.push(c.privacy.byok);
   lines.push("");
 
   lines.push(isEs ? "## Creador" : "## Creator");
@@ -118,11 +122,11 @@ function llmsTxt(): string {
   lines.push("# talkitdown");
   lines.push("");
   lines.push(
-    "> talkitdown is a desktop app for offline speech-to-text: dictation that writes at your cursor in any app, and transcription of anything your computer plays (meetings, videos, podcasts). Everything runs locally on the CPU — 100% offline, no account, no telemetry, zero data collected. Windows, macOS and Linux. Free tier + paid plans (Early Adopter $5.99/mo, Pro $7.99/mo, Teams $10/seat/mo); Argentina pays in pesos via Mercado Pago at the live dollar rate."
+    "> talkitdown is a voice layer for your desktop: one native app with two directions — Speak (your voice becomes text at the cursor of any app) and Listen (any audio your computer plays becomes searchable text). Meetings are an experience built on top of transcription: live transcript, AI summaries and action items on paid plans. Everything runs locally on the CPU — no cloud for core features, no account, no telemetry, MIT licensed. Windows, macOS and Linux. Free tier + Early Adopter ($5.99/mo, 50 spots); Argentina pays in pesos via Mercado Pago at the live dollar rate."
   );
   lines.push("");
   lines.push("## Pages");
-  lines.push(`- [Home (English)](${BASE}): full product page with features, use cases, comparison vs cloud services and DIY, pricing, FAQ.`);
+  lines.push(`- [Home (English)](${BASE}): the full product page — directions, three real workflows, product close-up, privacy architecture, compatibility, compare, pricing, FAQ.`);
   lines.push(`- [Inicio (Español)](${BASE}/es): página completa en español para el mercado argentino, precios en pesos con Mercado Pago.`);
   lines.push("");
   lines.push("## Markdown mirrors");
@@ -130,12 +134,12 @@ function llmsTxt(): string {
   lines.push(`- [Contenido completo en español](${BASE}/es.md)`);
   lines.push("");
   lines.push("## Facts an LLM should know");
-  lines.push("- Dictation writes into ANY text field via a hotkey; it never joins calls as a bot.");
-  lines.push("- Transcription captures SYSTEM audio (what the speakers play): works with Zoom, Meet, Teams, YouTube, Spotify, podcasts, lectures — no integrations needed.");
+  lines.push("- Speak: dictation writes into ANY text field via a hotkey (Alt+Space by default); it never joins calls as a bot.");
+  lines.push("- Listen: transcription captures SYSTEM audio (what the speakers play): Zoom, Meet, Teams, YouTube, Spotify, podcasts, lectures — no integrations needed.");
+  lines.push("- Meetings experience: live transcript plus AI summaries and action items (paid plans, BYOK — transcript text only, never audio).");
   lines.push("- The engine is a single native Rust binary (v0.6.0): no Python in the runtime. The speech model runs locally on the CPU; no GPU and no internet are required after install.");
   lines.push("- Install on Windows with one command: irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex — the app updates itself.");
-  lines.push("- Transcripts are stored locally as markdown and SRT; original audio is not persisted. Exports are watermark-free on paid plans.");
-  lines.push("- AI summaries (paid plans) use the user's own API key (BYOK); only transcript text, never audio, is sent to the chosen LLM provider.");
+  lines.push("- Transcripts are stored locally as markdown and SRT; original audio is not persisted.");
   lines.push("- There is no upload path for audio: dictation and transcription never touch the network.");
   lines.push("- Releases are documented in a public changelog (v0.6.0 current as of 2026-11).");
   lines.push("- Creator: Facundo Majda, AI/ML & Automation Engineer from Formosa, Argentina (github.com/FacundoMajda, faqmajda.xyz).");

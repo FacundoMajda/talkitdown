@@ -160,7 +160,13 @@ function SpeakMock({ data }: { data: SpeakData }) {
   );
 }
 
-function StayMock({ data }: { data: StayData }) {
+function StayMock({
+  data,
+  aiBadge,
+}: {
+  data: StayData;
+  aiBadge: string;
+}) {
   const { shown, done } = useLineReveal(data.lines.length, 3200, 900);
   const notesIn = shown >= data.lines.length;
   return (
@@ -184,7 +190,7 @@ function StayMock({ data }: { data: StayData }) {
           <span className="t-label text-foreground">{data.summaryTitle}</span>
           <span className="t-label inline-flex items-center gap-1 text-primary">
             <Sparkles className="size-3" />
-            AI · Paid plans
+            {aiBadge}
           </span>
         </div>
         <ul className="mt-2 space-y-1">
@@ -284,7 +290,7 @@ export function Demo() {
   const d = copy.demo;
 
   return (
-    <section id="demo" className="scroll-mt-20 border-b border-border py-24">
+    <section id="experiences" className="scroll-mt-20 border-b border-border py-24">
       <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
         <div className="mb-10 flex items-baseline justify-between gap-6 border-b border-dashed border-border pb-4">
           <p className="t-label text-muted-foreground">{d.header}</p>
@@ -328,7 +334,7 @@ export function Demo() {
             tags={d.stay.tags}
             aiBadge={d.stay.aiBadge}
             video={d.stay.video}
-            mock={<StayMock data={d.stay.mock} />}
+            mock={<StayMock data={d.stay.mock} aiBadge={d.stay.aiBadge} />}
           />
         </div>
 

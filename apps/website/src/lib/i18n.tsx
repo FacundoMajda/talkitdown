@@ -6,17 +6,17 @@ export type Locale = "en" | "es";
 
 const en = {
   meta: {
-    title: "talkitdown — Offline dictation & transcription. 100% offline, CPU-only",
+    title: "talkitdown — the voice layer for your desktop",
     description:
-      "Speak or hear — text appears. Dictate into any text field and transcribe system audio, all locally on your CPU. 100% offline · CPU-only · Zero data collected.",
+      "Your computer has a voice now. Dictate into any app, turn any audio into text, work with conversations — all locally on your CPU. No cloud for core features.",
   },
   announcement: {
-    claims: "100% offline · CPU-only · Zero data collected",
+    claims: "Local voice processing · CPU only · Open source (MIT)",
   },
   nav: {
     links: [
       { href: "#product", label: "Product" },
-      { href: "#how", label: "How it works" },
+      { href: "#experiences", label: "Experiences" },
       { href: "#privacy", label: "Privacy" },
       { href: "#pricing", label: "Pricing" },
       { href: "#faq", label: "FAQ" },
@@ -24,38 +24,53 @@ const en = {
     download: "Download",
   },
   hero: {
-    kicker: "100% OFFLINE · CPU-ONLY · WINDOWS / MAC / LINUX",
-    titleA: "Your voice assistant, ",
-    titleB: "privacy first.",
-    signature: "Your voice, both ways.",
+    kicker: "LOCAL VOICE PROCESSING · CPU ONLY",
+    title: "Your computer has a voice now.",
+    sub: "Speak into any app. Turn any audio into text.",
     body:
-      "Dictate into any app, transcribe what your speakers play, keep everything on your disk — on your CPU by default.",
-    boundary: "No audio ever leaves your machine. There are no servers.",
-    tags: ["Dictation", "System audio transcription", "Local processing"],
-    ctaWin: "Download for Windows",
-    secondary: "macOS · Linux · GitHub",
+      "Dictate, transcribe and work with conversations. No cloud required for core features.",
+    osWin: "Windows",
+    osMac: "macOS",
+    osLinux: "Linux",
+    chips: {
+      uploads: "0 audio uploads",
+      cpu: "CPU-only",
+      openSource: "Open source",
+    },
+    downloadCta: "Download talkitdown",
+    downloadNote: "Free · Open source · No account required",
     installLabel: "or one command:",
     install:
       "irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex",
     installNote: "The app updates itself.",
-    stat0: "0",
-    stat0Label: "bytes of audio uploaded",
   },
-  metrics: [
-    { value: "0 bytes", label: "of audio uploaded — ever" },
-    { value: "CPU-only", label: "no GPU required" },
-    { value: "3 platforms", label: "Windows · Mac · Linux" },
-  ],
+  directions: {
+    header: "[ Two directions ]",
+    meta: "one app · two ways your voice matters",
+    title: "Your voice goes both ways.",
+    speak: {
+      dir: "VOICE → TEXT",
+      name: "Speak",
+      body: "You talk and your words appear at the cursor of any application.",
+      tags: ["Prompts", "Code", "Messages", "Documents"],
+    },
+    listen: {
+      dir: "AUDIO → TEXT",
+      name: "Listen",
+      body: "Your computer plays audio and talkitdown turns it into text.",
+      tags: ["Podcasts", "Videos", "Calls", "Meetings"],
+    },
+  },
   demo: {
     header: "[ See it in action ]",
-    title: "One voice layer. Three ways to work.",
-    subtitle: "Your voice and the audio around you, turned into something you can use.",
+    title: "Your voice. Your desktop. Your workflow.",
+    subtitle: "Three real ways to work with audio and voice.",
     privacyStrip: "LOCAL · CPU-ONLY · 0 BYTES UPLOADED",
     listen: {
-      cap: "01 · Transcription",
-      title: "Listen to anything.",
-      sub: "Turn any audio playing on your computer into searchable text.",
-      tags: ["Podcasts", "Videos", "Lectures", "Interviews"],
+      cap: "01 · LISTEN",
+      title: "From audio to searchable text.",
+      sub: "A podcast, a call or a video. No need to upload files to a transcription service.",
+      tags: ["Podcast", "YouTube", "Calls", "Lectures"],
       video: "/demos/listen.webm",
       mock: {
         source: "browser — podcast episode",
@@ -69,10 +84,10 @@ const en = {
       },
     },
     speak: {
-      cap: "02 · Dictation",
-      title: "Speak to your computer.",
-      sub: "Dictate prompts, code, messages and instructions directly into any application.",
-      tags: ["IDE", "Terminal", "Email", "Documents"],
+      cap: "02 · SPEAK",
+      title: "Write at the speed of thought.",
+      sub: "Dictate a complex prompt, an instruction for an agent or a document right where you need it.",
+      tags: ["AI agents", "Terminal", "IDE", "Writing"],
       video: "/demos/speak.webm",
       mock: {
         source: "main.rs — tid-editor",
@@ -82,11 +97,11 @@ const en = {
       },
     },
     stay: {
-      cap: "03 · Transcription + AI",
-      title: "Stay in the conversation.",
-      sub: "Transcribe meetings locally and turn conversations into notes and action items.",
-      tags: ["Zoom", "Meet", "Teams", "Meeting notes"],
-      aiBadge: "AI features · Paid plans",
+      cap: "03 · MEETINGS",
+      title: "Be present. Keep everything.",
+      sub: "Keep following the conversation while it is transcribed. Generate summaries and actions when you need them.",
+      tags: ["Live transcript", "AI summaries", "Action items"],
+      aiBadge: "AI · Paid plans",
       video: "/demos/stay.webm",
       mock: {
         source: "weekly-sync — meeting",
@@ -104,109 +119,72 @@ const en = {
       },
     },
   },
-  social: {
-    header: "[ Why talkitdown ]",
-    title: "Privacy-first voice copilot.",
-    meta: "open source · MIT",
-    stars: "Stars",
-    downloads: "Downloads",
-    forks: "Forks",
-    starLink: "Star on GitHub",
-    items: [
-      { title: "Privacy-first by default", body: "Core transcription and storage never touch the network. There are no servers to trust." },
-      { title: "Open source, MIT", body: "Public code you can read and audit — a real alternative to subscription cloud tools." },
-      { title: "Works with any app", body: "Dictate wherever your cursor is; transcribe whatever your speakers play. No integrations, no bots." },
-      { title: "AI notes, your rules", body: "Summaries and action items with your own API key and provider. Opt-in only." },
-      { title: "Real-time text", body: "Words become text as they are spoken — no cloud round-trip." },
-      { title: "Transcripts that stay yours", body: "A local markdown library, searchable and exportable as SRT. Your files, your machine." },
-    ],
-  },
   product: {
     header: "[ Product ]",
-    meta: "two modes · one engine",
-    title: "Two modes. Everything local until you say otherwise.",
-    core: "CORE",
-    support: "SUPPORT",
-    pro: "PRO",
-    items: [
-      { title: "Dictation", body: "Talk into your mic and your words land at the cursor, in any app — editors, email, chat, browsers." },
-      { title: "Transcription", body: "Whatever your speakers play — calls, lectures, podcasts — becomes text in real time. No integrations, no bots." },
-      { title: "Transcript library", body: "Sessions are saved as markdown on your disk: searchable in the app, exportable as SRT or clean markdown." },
-      { title: "AI summaries & action items", body: "Turn transcripts into summaries and tasks — using your own API key with the provider you choose." },
-    ],
-    processingTitle: "Where the processing happens",
-    processingCols: ["Capability", "Processing"],
-    processing: [
-      { capability: "Dictation", processing: "Local (CPU)" },
-      { capability: "System audio transcription", processing: "Local (CPU)" },
-      { capability: "Transcript storage", processing: "Local (disk)" },
-      { capability: "AI summaries & action items", processing: "Configurable provider (BYOK)" },
-    ],
-    processingNote:
-      "Core transcription and storage never touch the network. AI features are opt-in: they send transcript text — never audio — to the provider you configure with your own key.",
-  },
-  how: {
-    header: "[ How it works ]",
-    meta: "three steps · zero configuration",
-    title: "Install, pick a hotkey, talk.",
-    steps: [
-      {
-        title: "You speak or play audio",
-        body: "Talk into your mic or let talkitdown capture your speakers. Works with any app — meetings, videos, calls, podcasts.",
+    meta: "one app · four components",
+    title: "The app, up close.",
+    tabs: {
+      dictation: {
+        label: "Dictation",
+        source: "main.rs — tid-editor",
+        capture: "hotkey: Alt+Space",
+        lines: [{ time: "", text: "the parser handles empty tags now — ship it" }],
+        done: "inserted at cursor",
       },
-      {
-        title: "Local transcription on your CPU",
-        body: "The speech model runs locally on your CPU. No cloud round-trip, no upload. Audio never leaves your computer.",
+      transcription: {
+        label: "Transcription",
+        source: "browser — podcast episode",
+        capture: "capturing system audio",
+        lines: [
+          { time: "00:03", text: "Welcome back to the show — today we dig into local-first tools." },
+          { time: "00:11", text: "The whole point is that your data stays with you." },
+        ],
+        done: "saved to transcripts/podcast.md",
       },
-      {
-        title: "Text appears where you need it",
-        body: "Dictations land in your active text field. Transcripts are saved to your machine. Both work offline, in real time.",
+      library: {
+        label: "Transcript library",
+        search: "search: pricing",
+        match: "weekly-sync.md — [00:14] then pricing…",
+        files: [
+          "weekly-sync.md — 6 min",
+          "interview-ceo.md — 41 min",
+          "podcast-ep12.md — 58 min",
+        ],
       },
-    ],
-    noBot: "No bot joins your calls.",
-    noBotBody: " talkitdown listens to your machine, not your meeting room.",
+      ai: {
+        label: "AI tools",
+        source: "weekly-sync — summary",
+        badge: "BYOK · opt-in",
+        summaryTitle: "Meeting notes",
+        summary: [
+          "Friday: beta demo, then pricing review.",
+          "Action: share the transcript with the team.",
+        ],
+        done: "generated from the transcript — your key, your provider",
+      },
+    },
   },
   privacy: {
-    header: "[ Privacy & architecture ]",
-    meta: "privacy by architecture",
-    lines: [
-      { a: "Said. ", b: "It appears." },
-      { a: "Heard. ", b: "It is kept." },
-      { a: "Yours. ", b: "Only yours." },
-    ],
-    pillars: [
-      {
-        title: "No audio upload",
-        body: "There is no server to send your voice to. Core dictation and transcription never touch the network — the upload path does not exist.",
-      },
-      {
-        title: "Runs on your CPU",
-        body: "The speech model lives on your disk and runs on your processor. No GPU, no cluster, no queue in someone else's datacenter.",
-      },
-      {
-        title: "Transcripts, not recordings",
-        body: "What gets saved on disk is the transcript — markdown and SRT you own and can move anywhere. No account, no telemetry, no analytics beacon.",
-      },
-    ],
-    reqTitle: "System requirements",
-    req: [
-      ["GPU", "None — CPU-only"],
-      ["Internet", "Not required for core features"],
-      ["Account", "Not required"],
-      ["Data collected", "Zero"],
+    kicker: "LOCAL BY DEFAULT",
+    title: "Your audio stays on your machine.",
+    body:
+      "Core processing needs no servers, no accounts and no GPU.",
+    figures: [
+      { value: "0", label: "audio sent" },
+      { value: "CPU", label: "local processing" },
+      { value: "Local", label: "storage" },
+      { value: "MIT", label: "open source license" },
     ],
     byok:
-      "AI summaries are the only optional feature that uses the network: they send transcript text — never audio — to the LLM provider you configure with your own API key.",
+      "One important distinction: core features work offline. Summaries, chat and other LLM features can use an external provider configured by you. In that case transcript text is sent — never audio.",
   },
-  useCases: {
-    header: "[ Use cases ]",
-    meta: "one engine · four ways",
-    title: "From shipping code to keeping a journal.",
+  compatibility: {
+    title: "Works where you work.",
     items: [
-      { title: "Writing & coding", body: "Dictate code, emails and drafts straight into your editor." },
-      { title: "Meetings", body: "Transcribe meetings locally, then generate AI summaries — optionally." },
-      { title: "Videos & podcasts", body: "Turn anything your computer plays into searchable transcripts." },
-      { title: "Voice notes", body: "Capture ideas and keep them as markdown files you own." },
+      "Windows · macOS · Linux.",
+      "Any application with a text field, for dictation.",
+      "System audio capture, for transcription.",
+      "Zoom, Teams, Meet, Webex and others as audio sources — not native integrations.",
     ],
   },
   compare: {
@@ -230,9 +208,10 @@ const en = {
   },
   pricing: {
     header: "[ Pricing ]",
-    title: "Start free. Upgrade when the voice outgrows the keyboard.",
+    title: "Start free. Lock the Early Adopter price while it lasts.",
     available: "Available now",
     coming: "Coming soon",
+    comingLine: "Pro · Teams · Enterprise — defined and announced when they ship.",
     monthly: "Monthly",
     yearly: "Yearly",
     noteUsd: "Prices in USD, billed monthly.",
@@ -245,17 +224,14 @@ const en = {
     slotsLead: "Early Adopter — 50 spots",
     slots: " — lock in the lowest price forever and help shape the product directly.",
     tiers: {
-      free: { name: "Free", tagline: "Enough to see if it fits your day.", features: ["Full dictation and transcription", "7-day transcript history", "100% offline"], cta: "Download free" },
+      free: { name: "Free", tagline: "Core features, real limits.", features: ["Full dictation and transcription", "7-day transcript history", "100% offline"], cta: "Download free" },
       earlyAdopter: { name: "Early Adopter", tagline: "Lock in the lowest price. Shape what comes next.", features: ["Unlimited dictation and transcription", "Unlimited transcript history", "AI meeting summaries", "AI action items", "Watermark-free export", "Price locked in forever"], cta: "Join the 50" },
-      pro: { name: "Pro", tagline: "For anyone who talks more than they type.", features: ["Unlimited dictation and transcription", "Unlimited transcript history", "AI meeting summaries", "AI action items", "Watermark-free export"], cta: "Get Pro" },
-      teams: { name: "Teams", tagline: "For teams that live in meetings.", features: ["Everything in Pro, per seat", "AI meeting summaries", "Centralized billing, per-seat privacy", "Priority support"], cta: "Contact us" },
-      enterprise: { name: "Enterprise", tagline: "For companies that need it locked down.", features: ["SSO and admin controls", "Custom deployment", "Dedicated support"], cta: "Talk to us" },
     },
   },
   faq: {
     header: "[ FAQ ]",
     meta: "offline speech to text",
-    title: "Everything about private, local dictation and transcription.",
+    title: "Questions, answered.",
     items: [
       { q: "Is talkitdown an offline speech to text app?", a: "Yes. Dictation and transcription run entirely on your machine: the speech model lives on your disk and runs on your CPU, with no internet connection after install." },
       { q: "Can I use it for offline dictation in any app?", a: "Yes. Dictation writes wherever your cursor is: code editor, email, chat, browser — any text field on Windows, macOS, or Linux." },
@@ -278,12 +254,11 @@ const en = {
     ],
   },
   footer: {
-    tagline: "Your voice, both ways. Speak or hear — text appears. Dictation and transcription that never leave your machine.",
+    tagline: "Less typing. More thinking. Open source voice tools for your desktop.",
     columns: [
-      { title: "Product", links: ["Download", "Product", "Pricing", "How it works"] },
-      { title: "Use cases", links: ["Writing & coding", "Meetings", "Videos & podcasts", "Voice notes"] },
-      { title: "Resources", links: ["Compare", "FAQ", "Privacy", "GitHub"] },
-      { title: "Company", links: ["Changelog", "Contact"] },
+      { title: "Product", links: ["Download", "Product", "Pricing", "FAQ"] },
+      { title: "Experiences", links: ["Listen", "Speak", "Meetings", "Compare"] },
+      { title: "Resources", links: ["Privacy", "Changelog", "GitHub", "Contact"] },
     ],
     rights: "© 2026 talkitdown. Nothing leaves this machine.",
   },
@@ -291,17 +266,17 @@ const en = {
 
 const es: typeof en = {
   meta: {
-    title: "talkitdown — Dictado y transcripción offline. 100% offline, solo CPU",
+    title: "talkitdown — la capa de voz para tu computadora",
     description:
-      "Habla o escucha — el texto aparece. Dicta en cualquier campo de texto y transcribe el audio del sistema, todo en tu CPU. 100% offline · Solo CPU · Cero datos recolectados.",
+      "Tu computadora tiene voz ahora. Dictá en cualquier app, convertí cualquier audio en texto, trabajá con conversaciones — todo local en tu CPU. Sin nube para las funciones core.",
   },
   announcement: {
-    claims: "100% offline · Solo CPU · Cero datos recolectados",
+    claims: "Procesamiento de voz local · Solo CPU · Open source (MIT)",
   },
   nav: {
     links: [
       { href: "#product", label: "Producto" },
-      { href: "#how", label: "Cómo funciona" },
+      { href: "#experiences", label: "Experiencias" },
       { href: "#privacy", label: "Privacidad" },
       { href: "#pricing", label: "Precios" },
       { href: "#faq", label: "Preguntas" },
@@ -309,38 +284,53 @@ const es: typeof en = {
     download: "Descargar",
   },
   hero: {
-    kicker: "100% OFFLINE · SOLO CPU · WINDOWS / MAC / LINUX",
-    titleA: "Tu asistente de voz con ",
-    titleB: "privacidad primero.",
-    signature: "Your voice, both ways.",
+    kicker: "PROCESAMIENTO DE VOZ LOCAL · SOLO CPU",
+    title: "Tu computadora tiene voz ahora.",
+    sub: "Hablá en cualquier app. Convertí cualquier audio en texto.",
     body:
-      "Dictá en cualquier app, transcribí lo que suenan tus parlantes y guardalo en tu disco — en tu CPU por defecto.",
-    boundary: "Ningún audio sale de tu máquina. No hay servidores.",
-    tags: ["Dictado", "Transcripción de audio del sistema", "Procesamiento local"],
-    ctaWin: "Descargar para Windows",
-    secondary: "macOS · Linux · GitHub",
+      "Dictá, transcribí y trabajá con conversaciones. Sin nube para las funciones core.",
+    osWin: "Windows",
+    osMac: "macOS",
+    osLinux: "Linux",
+    chips: {
+      uploads: "0 audios subidos",
+      cpu: "Solo CPU",
+      openSource: "Open source",
+    },
+    downloadCta: "Descargar talkitdown",
+    downloadNote: "Gratis · Open source · Sin cuenta",
     installLabel: "o un comando:",
     install:
       "irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex",
     installNote: "La app se actualiza sola.",
-    stat0: "0",
-    stat0Label: "bytes de audio subidos",
   },
-  metrics: [
-    { value: "0 bytes", label: "de audio subidos — siempre" },
-    { value: "Solo CPU", label: "sin GPU" },
-    { value: "3 plataformas", label: "Windows · Mac · Linux" },
-  ],
+  directions: {
+    header: "[ Dos direcciones ]",
+    meta: "una app · dos formas en las que tu voz importa",
+    title: "Tu voz va para los dos lados.",
+    speak: {
+      dir: "VOZ → TEXTO",
+      name: "Speak",
+      body: "Hablás y tus palabras aparecen en el cursor de cualquier aplicación.",
+      tags: ["Prompts", "Código", "Mensajes", "Documentos"],
+    },
+    listen: {
+      dir: "AUDIO → TEXTO",
+      name: "Listen",
+      body: "Tu computadora reproduce audio y talkitdown lo convierte en texto.",
+      tags: ["Podcasts", "Videos", "Llamadas", "Reuniones"],
+    },
+  },
   demo: {
     header: "[ Miralo en acción ]",
-    title: "Una capa de voz. Tres formas de trabajar.",
-    subtitle: "Tu voz y el audio alrededor, convertidos en algo que podés usar.",
+    title: "Tu voz. Tu escritorio. Tu flujo de trabajo.",
+    subtitle: "Tres formas reales de trabajar con audio y voz.",
     privacyStrip: "LOCAL · SOLO CPU · 0 BYTES SUBIDOS",
     listen: {
-      cap: "01 · Transcripción",
-      title: "Escuchá cualquier cosa.",
-      sub: "Convertí cualquier audio que suene en tu computadora en texto buscable.",
-      tags: ["Podcasts", "Videos", "Clases", "Entrevistas"],
+      cap: "01 · LISTEN",
+      title: "De audio a texto buscable.",
+      sub: "Un podcast, una llamada o un video. No necesitás copiar archivos a un servicio de transcripción.",
+      tags: ["Podcast", "YouTube", "Llamadas", "Clases"],
       video: "/demos/listen.webm",
       mock: {
         source: "navegador — episodio de podcast",
@@ -354,10 +344,10 @@ const es: typeof en = {
       },
     },
     speak: {
-      cap: "02 · Dictado",
-      title: "Hablale a tu computadora.",
-      sub: "Dictá prompts, código, mensajes e instrucciones directo en cualquier aplicación.",
-      tags: ["IDE", "Terminal", "Email", "Documentos"],
+      cap: "02 · SPEAK",
+      title: "Escribí a la velocidad del pensamiento.",
+      sub: "Dictá un prompt complejo, una instrucción para un agente o un documento justo donde lo necesitás.",
+      tags: ["Agentes IA", "Terminal", "IDE", "Escritura"],
       video: "/demos/speak.webm",
       mock: {
         source: "main.rs — tid-editor",
@@ -367,10 +357,10 @@ const es: typeof en = {
       },
     },
     stay: {
-      cap: "03 · Transcripción + IA",
-      title: "Quedate en la conversación.",
-      sub: "Transcribí reuniones localmente y convertí la conversación en notas y tareas.",
-      tags: ["Zoom", "Meet", "Teams", "Notas de reunión"],
+      cap: "03 · MEETINGS",
+      title: "Está presente. Guardá todo.",
+      sub: "Seguí la conversación mientras se transcribe. Generá resúmenes y acciones cuando los necesites.",
+      tags: ["Transcripción en vivo", "Resúmenes IA", "Action items"],
       aiBadge: "IA · Planes pagos",
       video: "/demos/stay.webm",
       mock: {
@@ -389,109 +379,72 @@ const es: typeof en = {
       },
     },
   },
-  social: {
-    header: "[ Por qué talkitdown ]",
-    title: "Copiloto de voz con privacidad primero.",
-    meta: "open source · MIT",
-    stars: "Estrellas",
-    downloads: "Descargas",
-    forks: "Forks",
-    starLink: "Dale una estrella",
-    items: [
-      { title: "Privacidad primero", body: "La transcripción y el almacenamiento base nunca tocan la red. No hay servidores en los que confiar." },
-      { title: "Open source, MIT", body: "Código público que podés leer y auditar — una alternativa real a las herramientas en la nube por suscripción." },
-      { title: "Funciona con cualquier app", body: "Dictá donde esté tu cursor; transcribí lo que suenen tus parlantes. Sin integraciones, sin bots." },
-      { title: "Notas con IA, a tu manera", body: "Resúmenes y tareas con tu propia API key y proveedor. Solo si vos lo activás." },
-      { title: "Texto en tiempo real", body: "Las palabras se convierten en texto mientras se hablan — sin ida y vuelta a la nube." },
-      { title: "Transcripciones que quedan", body: "Una biblioteca markdown local, buscable y exportable como SRT. Tus archivos, tu máquina." },
-    ],
-  },
   product: {
     header: "[ Producto ]",
-    meta: "dos modos · un motor",
-    title: "Dos modos. Todo local, salvo que decidas lo contrario.",
-    core: "NÚCLEO",
-    support: "SOPORTE",
-    pro: "PRO",
-    items: [
-      { title: "Dictado", body: "Hablás por el micrófono y tus palabras aparecen en el cursor, en cualquier app — editores, email, chat, navegadores." },
-      { title: "Transcripción", body: "Lo que suenan tus parlantes — llamadas, clases, podcasts — se convierte en texto en tiempo real. Sin integraciones, sin bots." },
-      { title: "Biblioteca de transcripciones", body: "Las sesiones se guardan como markdown en tu disco: buscables en la app, exportables como SRT o markdown limpio." },
-      { title: "Resúmenes e IA", body: "Convertí transcripciones en resúmenes y tareas — con tu propia API key y el proveedor que elijas." },
-    ],
-    processingTitle: "Dónde ocurre el procesamiento",
-    processingCols: ["Funcionalidad", "Procesamiento"],
-    processing: [
-      { capability: "Dictado", processing: "Local (CPU)" },
-      { capability: "Transcripción de audio del sistema", processing: "Local (CPU)" },
-      { capability: "Almacenamiento de transcripciones", processing: "Local (disco)" },
-      { capability: "Resúmenes e IA", processing: "Proveedor configurable (BYOK)" },
-    ],
-    processingNote:
-      "La transcripción y el almacenamiento nunca tocan la red. La IA es opt-in: envía el texto de la transcripción — nunca el audio — al proveedor que configures con tu propia clave.",
-  },
-  how: {
-    header: "[ Cómo funciona ]",
-    meta: "tres pasos · cero configuración",
-    title: "Instalá, elegí una tecla, hablá.",
-    steps: [
-      {
-        title: "Hablás o reproducís audio",
-        body: "Habla por tu micrófono o dejá que talkitdown capture tus parlantes. Funciona con cualquier app — reuniones, videos, llamadas, podcasts.",
+    meta: "una app · cuatro componentes",
+    title: "La app, de cerca.",
+    tabs: {
+      dictation: {
+        label: "Dictado",
+        source: "main.rs — tid-editor",
+        capture: "hotkey: Alt+Space",
+        lines: [{ time: "", text: "el parser maneja tags vacíos ya — shipping" }],
+        done: "insertado en el cursor",
       },
-      {
-        title: "Transcripción local en tu CPU",
-        body: "El modelo de voz corre localmente en tu CPU. Sin ida y vuelta a la nube, sin subidas. El audio nunca sale de tu computadora.",
+      transcription: {
+        label: "Transcripción",
+        source: "navegador — episodio de podcast",
+        capture: "capturando audio del sistema",
+        lines: [
+          { time: "00:03", text: "Bienvenidos de vuelta — hoy hablamos de herramientas local-first." },
+          { time: "00:11", text: "La gracia es que tus datos quedan con vos." },
+        ],
+        done: "guardado en transcripts/podcast.md",
       },
-      {
-        title: "El texto aparece donde lo necesitás",
-        body: "Los dictados llegan al campo de texto activo. Las transcripciones se guardan en tu máquina. Las dos cosas funcionan offline, en tiempo real.",
+      library: {
+        label: "Biblioteca",
+        search: "buscar: precios",
+        match: "weekly-sync.md — [00:14] después precios…",
+        files: [
+          "weekly-sync.md — 6 min",
+          "interview-ceo.md — 41 min",
+          "podcast-ep12.md — 58 min",
+        ],
       },
-    ],
-    noBot: "Ningún bot entra a tus llamadas.",
-    noBotBody: " talkitdown escucha tu máquina, no tu sala de reuniones.",
+      ai: {
+        label: "IA",
+        source: "weekly-sync — resumen",
+        badge: "BYOK · opt-in",
+        summaryTitle: "Notas de la reunión",
+        summary: [
+          "Viernes: demo del beta, después revisión de precios.",
+          "Acción: compartir la transcripción con el equipo.",
+        ],
+        done: "generado de la transcripción — tu clave, tu proveedor",
+      },
+    },
   },
   privacy: {
-    header: "[ Privacidad y arquitectura ]",
-    meta: "privacidad por arquitectura",
-    lines: [
-      { a: "Dicho. ", b: "Aparece." },
-      { a: "Escuchado. ", b: "Se guarda." },
-      { a: "Tuyo. ", b: "Solo tuyo." },
-    ],
-    pillars: [
-      {
-        title: "Sin subida de audio",
-        body: "No hay servidor adónde enviar tu voz. El dictado y la transcripción nunca tocan la red — la ruta de subida no existe.",
-      },
-      {
-        title: "Corre en tu CPU",
-        body: "El modelo de voz vive en tu disco y corre en tu procesador. Sin GPU, sin clúster, sin cola en el datacenter de otro.",
-      },
-      {
-        title: "Transcripciones, no grabaciones",
-        body: "Lo que se guarda en disco es la transcripción — markdown y SRT que son tuyos y podés mover a donde quieras. Sin cuenta, sin telemetría, sin analítica.",
-      },
-    ],
-    reqTitle: "Requisitos del sistema",
-    req: [
-      ["GPU", "Ninguna — solo CPU"],
-      ["Internet", "No se necesita para las funciones base"],
-      ["Cuenta", "No se necesita"],
-      ["Datos recolectados", "Cero"],
+    kicker: "LOCAL POR DEFECTO",
+    title: "Tu audio queda en tu máquina.",
+    body:
+      "El procesamiento principal no necesita servidores, cuentas ni GPU.",
+    figures: [
+      { value: "0", label: "audio enviado" },
+      { value: "CPU", label: "procesamiento local" },
+      { value: "Local", label: "almacenamiento" },
+      { value: "MIT", label: "licencia open source" },
     ],
     byok:
-      "Los resúmenes con IA son la única función opcional que usa la red: envían el texto de la transcripción — nunca el audio — al proveedor de LLM que configures con tu propia API key.",
+      "Una distinción importante: las funciones core funcionan offline. Los resúmenes, el chat y las demás funciones LLM pueden usar un proveedor externo configurado por vos. En ese caso se envía texto de la transcripción — nunca audio.",
   },
-  useCases: {
-    header: "[ Casos de uso ]",
-    meta: "un motor · cuatro usos",
-    title: "Desde enviar código hasta llevar un diario.",
+  compatibility: {
+    title: "Funciona donde trabajás.",
     items: [
-      { title: "Escritura y código", body: "Dictá código, emails y borradores directo en tu editor." },
-      { title: "Reuniones", body: "Transcribí reuniones localmente y generá resúmenes con IA — opcional." },
-      { title: "Videos y podcasts", body: "Convertí lo que suena en tu computadora en transcripciones buscables." },
-      { title: "Notas de voz", body: "Capturá ideas y guardalas como archivos markdown que son tuyos." },
+      "Windows · macOS · Linux.",
+      "Cualquier aplicación con campo de texto, para dictar.",
+      "Captura de audio del sistema, para transcribir.",
+      "Zoom, Teams, Meet, Webex y otras como fuentes de audio — no necesariamente integraciones nativas.",
     ],
   },
   compare: {
@@ -515,9 +468,10 @@ const es: typeof en = {
   },
   pricing: {
     header: "[ Precios ]",
-    title: "Empezá gratis. Mejorá cuando la voz le gane al teclado.",
+    title: "Empezá gratis. Congelá el precio Early Adopter mientras dure.",
     available: "Disponible ahora",
     coming: "Próximamente",
+    comingLine: "Pro · Teams · Enterprise — definidos y anunciados cuando salgan.",
     monthly: "Mensual",
     yearly: "Anual",
     noteUsd: "Precios en USD, facturación mensual.",
@@ -530,17 +484,14 @@ const es: typeof en = {
     slotsLead: "Early Adopter — 50 lugares",
     slots: " — congelá el precio más bajo para siempre y ayudá a moldear el producto.",
     tiers: {
-      free: { name: "Free", tagline: "Suficiente para saber si entra en tu día.", features: ["Dictado y transcripción completos", "Historial de transcripciones de 7 días", "100% offline"], cta: "Descargar gratis" },
+      free: { name: "Free", tagline: "Funciones core, límites reales.", features: ["Dictado y transcripción completos", "Historial de transcripciones de 7 días", "100% offline"], cta: "Descargar gratis" },
       earlyAdopter: { name: "Early Adopter", tagline: "Congela el precio más bajo. Moldea lo que viene.", features: ["Dictado y transcripción ilimitados", "Historial de transcripciones ilimitado", "Resúmenes de reuniones con IA", "Tareas accionables con IA", "Exportación sin marca de agua", "Precio congelado para siempre"], cta: "Sumate a los 50" },
-      pro: { name: "Pro", tagline: "Para los que hablan más de lo que tipean.", features: ["Dictado y transcripción ilimitados", "Historial de transcripciones ilimitado", "Resúmenes de reuniones con IA", "Tareas accionables con IA", "Exportación sin marca de agua"], cta: "Obtener Pro" },
-      teams: { name: "Teams", tagline: "Para equipos que viven en reuniones.", features: ["Todo lo de Pro, por puesto", "Resúmenes de reuniones con IA", "Facturación centralizada, privacidad por puesto", "Soporte prioritario"], cta: "Contactanos" },
-      enterprise: { name: "Enterprise", tagline: "Para empresas que necesitan todo bajo llave.", features: ["SSO y controles de administrador", "Despliegue personalizado", "Soporte dedicado"], cta: "Hablanos" },
     },
   },
   faq: {
     header: "[ Preguntas ]",
     meta: "voz a texto offline",
-    title: "Todo sobre el dictado y la transcripción privados y locales.",
+    title: "Preguntas, respondidas.",
     items: [
       { q: "¿talkitdown es una app de voz a texto offline?", a: "Sí. El dictado y la transcripción corren 100% en tu máquina: el modelo de voz vive en tu disco y corre en tu CPU, sin conexión a internet después de instalar." },
       { q: "¿Puedo usar el dictado offline en cualquier app?", a: "Sí. El dictado escribe donde esté tu cursor: editor de código, email, chat, navegador — cualquier campo de texto en Windows, macOS o Linux." },
@@ -563,17 +514,17 @@ const es: typeof en = {
     ],
   },
   footer: {
-    tagline: "Tu voz, en ambas direcciones. Hablá o escuchá — el texto aparece. Dictado y transcripción que nunca salen de tu máquina.",
+    tagline: "Menos tipeo. Más pensamiento. Herramientas de voz open source para tu escritorio.",
     columns: [
-      { title: "Producto", links: ["Descargar", "Producto", "Precios", "Cómo funciona"] },
-      { title: "Casos de uso", links: ["Escritura y código", "Reuniones", "Videos y podcasts", "Notas de voz"] },
-      { title: "Recursos", links: ["Comparar", "Preguntas", "Privacidad", "GitHub"] },
-      { title: "Empresa", links: ["Cambios", "Contacto"] },
+      { title: "Producto", links: ["Descargar", "Producto", "Precios", "Preguntas"] },
+      { title: "Experiencias", links: ["Listen", "Speak", "Meetings", "Comparar"] },
+      { title: "Recursos", links: ["Privacidad", "Cambios", "GitHub", "Contacto"] },
     ],
     rights: "© 2026 talkitdown. Nada sale de esta máquina.",
   },
 };
 
+/** Raw dictionaries, exported for build-time SEO generation (llms.txt, md mirrors). */
 export const COPY = { en, es };
 
 const DICT = COPY;

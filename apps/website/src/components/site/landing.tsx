@@ -6,21 +6,19 @@ import { AnnouncementBar } from "@/components/site/announcement-bar";
 import { Navbar } from "@/components/site/navbar";
 import { SiteFooter } from "@/components/site/footer";
 import { Hero } from "@/components/site/hero";
+import { Directions } from "@/components/site/directions";
 import { Demo } from "@/components/site/demo";
 import { Product } from "@/components/site/product";
-import { SocialBand } from "@/components/site/social-band";
-import { HowItWorks } from "@/components/site/how-it-works";
 import { Privacy } from "@/components/site/privacy";
-import { UseCases } from "@/components/site/use-cases";
+import { Compatibility } from "@/components/site/compatibility";
 import { Comparison } from "@/components/site/comparison";
 import { Pricing } from "@/components/site/pricing";
 import { Faq } from "@/components/site/faq";
 import { Updates } from "@/components/site/updates";
-import { StatsRow } from "@/components/site/stats-row";
 import { JsonLd } from "@/components/site/json-ld";
 
 function Body({ locale }: { locale: Locale }) {
-  const copy = useCopy();
+  useCopy();
   useLangEffect();
   setPricingDefaultMode(locale === "es" ? "ars" : "usd");
 
@@ -31,19 +29,11 @@ function Body({ locale }: { locale: Locale }) {
       <Navbar />
       <main className="flex-1">
         <Hero />
-
-        <section className="border-b border-border bg-card">
-          <div className="mx-auto max-w-7xl px-6 md:px-[6vw]">
-            <StatsRow items={copy.metrics} />
-          </div>
-        </section>
-
+        <Directions />
         <Demo />
         <Product />
-        <SocialBand />
-        <HowItWorks />
         <Privacy />
-        <UseCases />
+        <Compatibility />
         <Comparison />
         <Pricing />
         <Faq />

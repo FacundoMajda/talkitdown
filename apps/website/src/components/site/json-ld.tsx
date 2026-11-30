@@ -30,8 +30,6 @@ export function JsonLd({ locale }: { locale: Locale }) {
       offers: [
         { "@type": "Offer", name: copy.pricing.tiers.free.name, price: "0", priceCurrency: "USD" },
         { "@type": "Offer", name: copy.pricing.tiers.earlyAdopter.name, price: "5.99", priceCurrency: "USD" },
-        { "@type": "Offer", name: copy.pricing.tiers.pro.name, price: "7.99", priceCurrency: "USD" },
-        { "@type": "Offer", name: copy.pricing.tiers.teams.name, price: "10", priceCurrency: "USD" },
       ],
     },
     {

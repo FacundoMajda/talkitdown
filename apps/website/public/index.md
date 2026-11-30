@@ -1,33 +1,49 @@
-# talkitdown — offline dictation & transcription
+# talkitdown — the voice layer for your desktop
 
-> Speak or hear — text appears. Dictate into any text field and transcribe system audio, all locally on your CPU. 100% offline · CPU-only · Zero data collected.
+> Your computer has a voice now. Dictate into any app, turn any audio into text, work with conversations — all locally on your CPU. No cloud for core features.
 
-Speak or hear — text appears. Dictate into any text field and transcribe system audio, all locally on your CPU. 100% offline · CPU-only · Zero data collected.
+Your computer has a voice now. Speak into any app and your words become text; play any audio and it becomes searchable text. All local on your CPU, no cloud for core features.
 
-## What it does
-1. **You speak or play audio** — Talk into your mic or let talkitdown capture your speakers. Works with any app — meetings, videos, calls, podcasts.
-2. **Local transcription on your CPU** — The speech model runs locally on your CPU. No cloud round-trip, no upload. Audio never leaves your computer.
-3. **Text appears where you need it** — Dictations land in your active text field. Transcripts are saved to your machine. Both work offline, in real time.
-- No bot joins your calls.talkitdown listens to your machine, not your meeting room.
+## Two directions
+- **VOICE → TEXT — Speak**: You talk and your words appear at the cursor of any application. (Prompts, Code, Messages, Documents)
+- **AUDIO → TEXT — Listen**: Your computer plays audio and talkitdown turns it into text. (Podcasts, Videos, Calls, Meetings)
+
+## Experiences
+### 01 · LISTEN — From audio to searchable text.
+A podcast, a call or a video. No need to upload files to a transcription service.
+Tags: Podcast · YouTube · Calls · Lectures
+
+### 02 · SPEAK — Write at the speed of thought.
+Dictate a complex prompt, an instruction for an agent or a document right where you need it.
+Tags: AI agents · Terminal · IDE · Writing
+
+### 03 · MEETINGS — Be present. Keep everything.
+Keep following the conversation while it is transcribed. Generate summaries and actions when you need them.
+Tags: Live transcript · AI summaries · Action items
+
+LOCAL · CPU-ONLY · 0 BYTES UPLOADED
 
 ## Product
-- **Dictation**: Talk into your mic and your words land at the cursor, in any app — editors, email, chat, browsers.
-- **Transcription**: Whatever your speakers play — calls, lectures, podcasts — becomes text in real time. No integrations, no bots.
-- **Transcript library**: Sessions are saved as markdown on your disk: searchable in the app, exportable as SRT or clean markdown.
-- **AI summaries & action items**: Turn transcripts into summaries and tasks — using your own API key with the provider you choose.
+The app, up close.
+- **Dictation**: inserted at cursor
+- **Transcription**: saved to transcripts/podcast.md
+- **Transcript library**: search: pricing → weekly-sync.md — [00:14] then pricing…
+- **AI tools**: generated from the transcript — your key, your provider
 
-### Where the processing happens
-- **Dictation**: Local (CPU)
-- **System audio transcription**: Local (CPU)
-- **Transcript storage**: Local (disk)
-- **AI summaries & action items**: Configurable provider (BYOK)
-Core transcription and storage never touch the network. AI features are opt-in: they send transcript text — never audio — to the provider you configure with your own key.
+## Privacy
+Your audio stays on your machine.
+- **0** — audio sent
+- **CPU** — local processing
+- **Local** — storage
+- **MIT** — open source license
+One important distinction: core features work offline. Summaries, chat and other LLM features can use an external provider configured by you. In that case transcript text is sent — never audio.
 
-## Use cases
-1. **Writing & coding**: Dictate code, emails and drafts straight into your editor.
-2. **Meetings**: Transcribe meetings locally, then generate AI summaries — optionally.
-3. **Videos & podcasts**: Turn anything your computer plays into searchable transcripts.
-4. **Voice notes**: Capture ideas and keep them as markdown files you own.
+## Compatibility
+Works where you work.
+- Windows · macOS · Linux.
+- Any application with a text field, for dictation.
+- System audio capture, for transcription.
+- Zoom, Teams, Meet, Webex and others as audio sources — not native integrations.
 
 ## How talkitdown compares
 
@@ -42,16 +58,10 @@ Core transcription and storage never touch the network. AI features are opt-in: 
 
 Varies by product = the category mixes tools with different behavior. Cloud: Otter.ai, Granola, Rev, etc. Local: Handy, Buzz, etc.
 
-## Privacy
-Said.It appears. Heard.It is kept. Yours.Only yours.
-- **No audio upload**: There is no server to send your voice to. Core dictation and transcription never touch the network — the upload path does not exist.
-- **Runs on your CPU**: The speech model lives on your disk and runs on your processor. No GPU, no cluster, no queue in someone else's datacenter.
-- **Transcripts, not recordings**: What gets saved on disk is the transcript — markdown and SRT you own and can move anywhere. No account, no telemetry, no analytics beacon.
-
 ## Pricing
 
 ### Free — $0/mo
-Enough to see if it fits your day.
+Core features, real limits.
 - Full dictation and transcription
 - 7-day transcript history
 - 100% offline
@@ -65,27 +75,7 @@ Lock in the lowest price. Shape what comes next.
 - Watermark-free export
 - Price locked in forever
 
-### Pro — $7.99/mo
-For anyone who talks more than they type.
-- Unlimited dictation and transcription
-- Unlimited transcript history
-- AI meeting summaries
-- AI action items
-- Watermark-free export
-
-### Teams — $10/seat/mo
-For teams that live in meetings.
-- Everything in Pro, per seat
-- AI meeting summaries
-- Centralized billing, per-seat privacy
-- Priority support
-
-### Enterprise — Talk to us/mo
-For companies that need it locked down.
-- SSO and admin controls
-- Custom deployment
-- Dedicated support
-
+Pro · Teams · Enterprise — defined and announced when they ship.
 Argentina mode: prices in pesos at the live dollar rate (dolarapi.com), paid via Mercado Pago. This file lists the reference USD prices.
 
 ## FAQ
@@ -102,14 +92,6 @@ Argentina mode: prices in pesos at the live dollar rate (dolarapi.com), paid via
 - **v0.6.0** (2026-11-28) The Rust Engine Release: The engine is now a single native Rust binary: no Python in the runtime, WASAPI capture, zero-loss transcription queue, SQLite sessions with FTS5, and a model download manager.
 - **v0.5.5** (2026-08-24) LLM Pipeline Stabilization: Security audit pass, three live-API fixes for chat and summarize, transport rewritten on Vercel AI SDK v7.
 - **v0.5.4** (2026-08-21) The AI Update: Streaming summaries, meeting templates, bring-your-own-key providers, and a full AI settings tab.
-
-## Requirements
-- GPU: None — CPU-only
-- Internet: Not required for core features
-- Account: Not required
-- Data collected: Zero
-
-AI summaries are the only optional feature that uses the network: they send transcript text — never audio — to the LLM provider you configure with your own API key.
 
 ## Creator
 talkitdown is created by **Facundo Majda**, an AI/ML & Automation Engineer from **Formosa, Argentina**. Contact: hello@talkitdown.dev · GitHub: github.com/FacundoMajda · Portfolio: https://faqmajda.xyz
