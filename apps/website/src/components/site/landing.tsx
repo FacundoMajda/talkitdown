@@ -8,6 +8,7 @@ import { SiteFooter } from "@/components/site/footer";
 import { Hero } from "@/components/site/hero";
 import { Demo } from "@/components/site/demo";
 import { Product } from "@/components/site/product";
+import { SocialBand } from "@/components/site/social-band";
 import { HowItWorks } from "@/components/site/how-it-works";
 import { Privacy } from "@/components/site/privacy";
 import { UseCases } from "@/components/site/use-cases";
@@ -39,6 +40,7 @@ function Body({ locale }: { locale: Locale }) {
 
         <Demo />
         <Product />
+        <SocialBand />
         <HowItWorks />
         <Privacy />
         <UseCases />
