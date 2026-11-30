@@ -198,6 +198,7 @@ mod windows_impl {
         IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVE_FORMAT_PCM,
     };
     pub(super) use windows::Win32::Media::Audio::{eCapture, eRender};
+    pub(super) use windows::Win32::Media::Audio::{eConsole};
     use windows::Win32::Media::KernelStreaming::{KSDATAFORMAT_SUBTYPE_PCM, WAVE_FORMAT_EXTENSIBLE};
     use windows::Win32::Media::Multimedia::{KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, WAVE_FORMAT_IEEE_FLOAT};
     use windows::Win32::System::Com::StructuredStorage::PropVariantToString;
@@ -288,14 +289,24 @@ mod windows_impl {
         let _com = ComScope::new()?;
         let enumerator: IMMDeviceEnumerator =
             unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }.map_err(com_error)?;
-        let (flow, index) = match source {
-            CaptureSource::Output { index } => (eRender, index),
-            CaptureSource::Input { index } => (eCapture, index),
+        let device: IMMDevice = match source {
+            CaptureSource::Output { index: 0 } => unsafe {
+                enumerator.GetDefaultAudioEndpoint(eRender, eConsole)
+            }.map_err(com_error)?,
+            CaptureSource::Input { index: 0 } => unsafe {
+                enumerator.GetDefaultAudioEndpoint(eCapture, eConsole)
+            }.map_err(com_error)?,
+            CaptureSource::Output { index } => {
+                let collection =
+                    unsafe { enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE) }.map_err(com_error)?;
+                unsafe { collection.Item(index as u32) }.map_err(|_| CaptureError::DeviceNotFound)?
+            }
+            CaptureSource::Input { index } => {
+                let collection =
+                    unsafe { enumerator.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) }.map_err(com_error)?;
+                unsafe { collection.Item(index as u32) }.map_err(|_| CaptureError::DeviceNotFound)?
+            }
         };
-        let collection =
-            unsafe { enumerator.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE) }.map_err(com_error)?;
-        let device =
-            unsafe { collection.Item(index as u32) }.map_err(|_| CaptureError::DeviceNotFound)?;
         let client: IAudioClient = unsafe { device.Activate(CLSCTX_ALL, None) }.map_err(com_error)?;
         let format = unsafe { client.GetMixFormat() }.map_err(com_error)?;
         let format_guard = MixFormatGuard(format);
