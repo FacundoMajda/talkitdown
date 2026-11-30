@@ -1,8 +1,4 @@
-﻿/*
- * Build-time SEO generation: renders llms.txt and markdown mirrors of both
- * landing routes straight from the i18n dictionaries, so the files can never
- * drift from the page copy. Run via `npm run seo` (tsx), output to public/.
- */
+﻿
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COPY, type Locale } from "../src/lib/i18n";
@@ -34,8 +30,12 @@ function mdFor(locale: Locale): string {
   lines.push(`- ${c.how.noBot}${t(c.how.noBotBody)}`);
   lines.push("");
 
-  lines.push(isEs ? "## Funciones" : "## Features");
-  for (const f of c.features.items) lines.push(`- **${f.title}** (${f.badge}): ${f.body}`);
+  lines.push(isEs ? "## Producto" : "## Product");
+  for (const f of c.product.items) lines.push(`- **${f.title}**: ${f.body}`);
+  lines.push("");
+  lines.push(isEs ? "### Dónde ocurre el procesamiento" : "### Where the processing happens");
+  for (const p of c.product.processing) lines.push(`- **${p.capability}**: ${p.processing}`);
+  lines.push(c.product.processingNote);
   lines.push("");
 
   lines.push(isEs ? "## Casos de uso" : "## Use cases");
@@ -44,9 +44,9 @@ function mdFor(locale: Locale): string {
 
   lines.push(isEs ? "## Comparación" : "## How talkitdown compares");
   lines.push("");
-  lines.push(`| ${c.compare.colFeature} | ${c.compare.colTid} | ${c.compare.colCloud} | ${c.compare.colDiy} |`);
+  lines.push(`| ${c.compare.colFeature} | ${c.compare.colTid} | ${c.compare.colCloud} | ${c.compare.colLocal} |`);
   lines.push("| --- | --- | --- | --- |");
-  for (const r of c.compare.rows) lines.push(`| ${r.feature} | ${r.tid} | ${r.cloud} | ${r.diy} |`);
+  for (const r of c.compare.rows) lines.push(`| ${r.feature} | ${r.tid} | ${r.cloud} | ${r.local} |`);
   lines.push("");
   lines.push(c.compare.footnote);
   lines.push("");
@@ -89,7 +89,9 @@ function mdFor(locale: Locale): string {
   lines.push("");
 
   lines.push(isEs ? "## Requisitos" : "## Requirements");
-  for (const [k, v] of c.cta.req) lines.push(`- ${k}: ${v}`);
+  for (const [k, v] of c.privacy.req) lines.push(`- ${k}: ${v}`);
+  lines.push("");
+  lines.push(c.privacy.byok);
   lines.push("");
 
   lines.push(isEs ? "## Creador" : "## Creator");
@@ -130,11 +132,12 @@ function llmsTxt(): string {
   lines.push("## Facts an LLM should know");
   lines.push("- Dictation writes into ANY text field via a hotkey; it never joins calls as a bot.");
   lines.push("- Transcription captures SYSTEM audio (what the speakers play): works with Zoom, Meet, Teams, YouTube, Spotify, podcasts, lectures — no integrations needed.");
-  lines.push("- The speech model runs locally on the CPU; no GPU and no internet are required after install.");
-  lines.push("- Transcripts are stored locally as markdown; exports include SRT and watermark-free markdown on paid plans.");
+  lines.push("- The engine is a single native Rust binary (v0.6.0): no Python in the runtime. The speech model runs locally on the CPU; no GPU and no internet are required after install.");
+  lines.push("- Install on Windows with one command: irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex — the app updates itself.");
+  lines.push("- Transcripts are stored locally as markdown and SRT; original audio is not persisted. Exports are watermark-free on paid plans.");
   lines.push("- AI summaries (paid plans) use the user's own API key (BYOK); only transcript text, never audio, is sent to the chosen LLM provider.");
-  lines.push("- There is no upload path: audio and transcripts never leave the machine.");
-  lines.push("- Releases are documented in a public changelog (v0.5.5 current as of 2026-08).");
+  lines.push("- There is no upload path for audio: dictation and transcription never touch the network.");
+  lines.push("- Releases are documented in a public changelog (v0.6.0 current as of 2026-11).");
   lines.push("- Creator: Facundo Majda, AI/ML & Automation Engineer from Formosa, Argentina (github.com/FacundoMajda, faqmajda.xyz).");
   lines.push("");
   return lines.join("\n");

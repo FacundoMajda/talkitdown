@@ -1,10 +1,5 @@
 import { useCopy, type Locale } from "@/lib/i18n";
 
-/*
- * Structured data for search engines and LLM crawlers: a SoftwareApplication
- * with the published offers, the person behind it, and the FAQ as a
- * FAQPage. Pure data — renders a single script tag.
- */
 export function JsonLd({ locale }: { locale: Locale }) {
   const copy = useCopy();
   const base = "https://talkitdown.dev";

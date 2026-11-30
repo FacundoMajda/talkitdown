@@ -6,7 +6,6 @@ import { useTheme } from "next-themes";
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
-  // Hydration marker: false during SSR/prerender, true on the client.
   const mounted = React.useSyncExternalStore(
     () => () => {},
     () => true,

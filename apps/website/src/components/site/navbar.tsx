@@ -17,6 +17,8 @@ import { GithubIcon } from "@/components/site/icons";
 import { ThemeToggle } from "@/components/site/theme-toggle";
 import { useCopy, useLocale, type Locale } from "@/lib/i18n";
 
+const RELEASES_URL = "https://github.com/FacundoMajda/talkitdown/releases";
+
 function localeRoot(locale: Locale): string {
   return locale === "es" ? "/es" : "";
 }
@@ -94,7 +96,7 @@ export function Navbar() {
           </Link>
           <ThemeToggle />
           <Button size="sm" className="h-9 rounded-lg px-4" asChild>
-            <a href="#download">
+            <a href={RELEASES_URL} target="_blank" rel="noreferrer">
               <Download className="size-4" />
               {copy.nav.download}
             </a>

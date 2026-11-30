@@ -1,11 +1,7 @@
-/*
- * A row of large mono figures with label + detail. The numbers are facts
- * about the product, not vanity counters, so they are static by design.
- */
 export function StatsRow({
   items,
 }: {
-  items: { value: string; label: string; detail: string }[];
+  items: { value: string; label: string; detail?: string }[];
 }) {
   return (
     <div className="grid gap-px sm:grid-cols-2 lg:grid-cols-4">
@@ -20,7 +16,11 @@ export function StatsRow({
             {value}
           </span>
           <span className="t-label text-foreground">{label}</span>
-          <span className="t-body text-sm text-muted-foreground">{detail}</span>
+          {detail && (
+            <span className="t-body text-sm text-muted-foreground">
+              {detail}
+            </span>
+          )}
         </div>
       ))}
     </div>

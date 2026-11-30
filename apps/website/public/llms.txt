@@ -13,9 +13,10 @@
 ## Facts an LLM should know
 - Dictation writes into ANY text field via a hotkey; it never joins calls as a bot.
 - Transcription captures SYSTEM audio (what the speakers play): works with Zoom, Meet, Teams, YouTube, Spotify, podcasts, lectures — no integrations needed.
-- The speech model runs locally on the CPU; no GPU and no internet are required after install.
-- Transcripts are stored locally as markdown; exports include SRT and watermark-free markdown on paid plans.
+- The engine is a single native Rust binary (v0.6.0): no Python in the runtime. The speech model runs locally on the CPU; no GPU and no internet are required after install.
+- Install on Windows with one command: irm https://github.com/FacundoMajda/talkitdown/releases/latest/download/get-app.ps1 | iex — the app updates itself.
+- Transcripts are stored locally as markdown and SRT; original audio is not persisted. Exports are watermark-free on paid plans.
 - AI summaries (paid plans) use the user's own API key (BYOK); only transcript text, never audio, is sent to the chosen LLM provider.
-- There is no upload path: audio and transcripts never leave the machine.
-- Releases are documented in a public changelog (v0.5.5 current as of 2026-08).
+- There is no upload path for audio: dictation and transcription never touch the network.
+- Releases are documented in a public changelog (v0.6.0 current as of 2026-11).
 - Creator: Facundo Majda, AI/ML & Automation Engineer from Formosa, Argentina (github.com/FacundoMajda, faqmajda.xyz).

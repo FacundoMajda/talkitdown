@@ -5,45 +5,48 @@
 Speak or hear — text appears. Dictate into any text field and transcribe system audio, all locally on your CPU. 100% offline · CPU-only · Zero data collected.
 
 ## What it does
-1. **You speak or play audio** — Talk into your mic or let talkitdown capture your speakers for system audio transcription. Works with any app — meetings, videos, calls, podcasts.
-2. **Local transcription on your CPU** — The speech model runs locally on your CPU. No cloud, no upload, no latency. Audio never leaves your computer — private speech to text by design.
-3. **Text appears where you need it** — Dictations land in your active text field. Transcripts are saved to your machine. Both work offline, instantly — no internet required.
+1. **You speak or play audio** — Talk into your mic or let talkitdown capture your speakers. Works with any app — meetings, videos, calls, podcasts.
+2. **Local transcription on your CPU** — The speech model runs locally on your CPU. No cloud round-trip, no upload. Audio never leaves your computer.
+3. **Text appears where you need it** — Dictations land in your active text field. Transcripts are saved to your machine. Both work offline, in real time.
 - No bot joins your calls.talkitdown listens to your machine, not your meeting room.
 
-## Features
-- **Cursor dictation** (Dictation): Hit the hotkey, talk, and watch your words land exactly where your cursor is — code editor, email, chat, anywhere.
-- **System audio transcription** (Transcription): Whatever your speakers play — a call, a lecture, a podcast — becomes text in real time. No integrations, no bots.
-- **Private by architecture** (Privacy): No account, no telemetry, no upload path. The privacy is not a promise; it is how the software is built.
-- **Transcript library** (Storage): Every session is saved as markdown on your disk — searchable, exportable, and readable in any editor.
-- **Streaming AI summaries** (Pro): Turn transcripts into summaries and action items using your own API key. Your key, your provider, your data.
-- **SRT & markdown export** (Export): Export clean subtitles for your videos or markdown notes for your vault — watermark-free on paid plans.
+## Product
+- **Dictation**: Talk into your mic and your words land at the cursor, in any app — editors, email, chat, browsers.
+- **Transcription**: Whatever your speakers play — calls, lectures, podcasts — becomes text in real time. No integrations, no bots.
+- **Transcript library**: Sessions are saved as markdown on your disk: searchable in the app, exportable as SRT or clean markdown.
+- **AI summaries & action items**: Turn transcripts into summaries and tasks — using your own API key with the provider you choose.
+
+### Where the processing happens
+- **Dictation**: Local (CPU)
+- **System audio transcription**: Local (CPU)
+- **Transcript storage**: Local (disk)
+- **AI summaries & action items**: Configurable provider (BYOK)
+Core transcription and storage never touch the network. AI features are opt-in: they send transcript text — never audio — to the provider you configure with your own key.
 
 ## Use cases
-1. **Offline Dictation for Writers & Coders**: Speak your code, emails, or drafts into any text field. talkitdown writes at your cursor — no cloud, no latency. Offline dictation software for when you need to type faster than your fingers can go.
-2. **AI Meeting Notes (Paid Plans)**: Transcribe meetings locally, then get AI summaries and action items. No bot joins your call, no upload needed. Meeting notes without the busywork — available on Early Adopter and Pro.
-3. **Transcribe Videos & Podcasts Offline**: Play a tutorial, lecture, or podcast. talkitdown transcribes everything your speakers play. Save the transcript locally as markdown. Offline audio transcription without uploading files.
-4. **Private Note-Taking**: Record voice notes that get transcribed instantly on your CPU. No data leaves your machine. Private speech to text for sensitive conversations, ideas, or research.
+1. **Writing & coding**: Dictate code, emails and drafts straight into your editor.
+2. **Meetings**: Transcribe meetings locally, then generate AI summaries — optionally.
+3. **Videos & podcasts**: Turn anything your computer plays into searchable transcripts.
+4. **Voice notes**: Capture ideas and keep them as markdown files you own.
 
 ## How talkitdown compares
 
-| Feature | talkitdown | Cloud services | DIY open-source |
+| Capability | talkitdown | Cloud services (Otter.ai, Granola) | Local open-source (Handy, Buzz) |
 | --- | --- | --- | --- |
-| 100% offline, CPU-only | Yes | No — requires internet | Depends on setup |
-| System audio capture | Yes | No | No |
-| No bot joins your call | Yes | Bot joins | N/A |
-| Dictation + transcription | Both modes | Usually one or the other | Usually one or the other |
-| Keeps original audio on disk | Yes | Depends on service | Depends on setup |
-| Privacy — no upload | Yes, by design | No — cloud processing | Yes, if fully local |
-| Platforms | Win / Mac / Linux | Web / mobile | Usually one OS |
-| Setup time | Install and go | Sign-up + subscription | Config, deps, models |
+| Runs fully offline | Yes | No | Yes |
+| Dictation into any app | Yes | No | Varies by product |
+| System audio transcription | Yes | Varies by product | Varies by product |
+| No bot joins your calls | Yes | Varies by product | Yes |
+| What is kept on disk | Transcripts (md/SRT) | Varies by product | Varies by product |
+| Setup | Install and go | Sign-up + subscription | Config, deps, models |
 
-Cloud services include Otter.ai, Granola, Rev, etc. DIY includes Handy, Whisper-ui, Buzz, etc.
+Varies by product = the category mixes tools with different behavior. Cloud: Otter.ai, Granola, Rev, etc. Local: Handy, Buzz, etc.
 
 ## Privacy
 Said.It appears. Heard.It is kept. Yours.Only yours.
-- **No upload path**: There is no server to send anything to. The network code that would carry your voice away simply does not exist.
+- **No audio upload**: There is no server to send your voice to. Core dictation and transcription never touch the network — the upload path does not exist.
 - **Runs on your CPU**: The speech model lives on your disk and runs on your processor. No GPU, no cluster, no queue in someone else's datacenter.
-- **No account, no telemetry**: Install it and it works. No sign-up, no analytics beacon, no crash reporter phoning home with your words.
+- **Transcripts, not recordings**: What gets saved on disk is the transcript — markdown and SRT you own and can move anywhere. No account, no telemetry, no analytics beacon.
 
 ## Pricing
 
@@ -86,27 +89,27 @@ For companies that need it locked down.
 Argentina mode: prices in pesos at the live dollar rate (dolarapi.com), paid via Mercado Pago. This file lists the reference USD prices.
 
 ## FAQ
-1. **Is talkitdown an offline speech to text app?** Yes. Both dictation and transcription run entirely on your machine. The speech model is stored on your disk and runs on your CPU — after installing, talkitdown works with no internet connection at all.
-2. **Can I use it for offline dictation in any app?** Yes. Dictation writes wherever your cursor is: your code editor, email client, chat app, browser, office suite — any text field on Windows, macOS, or Linux.
-3. **Does it transcribe meetings without joining as a bot?** Yes. talkitdown never joins your calls. It captures the audio your computer already plays and turns it into text locally. No participant appears, no host permissions are needed, and nothing is sent anywhere.
-4. **Is my audio uploaded anywhere?** No. There is no upload path in the product. Audio is processed on your CPU and stays on your disk. The AI summary features (paid plans) send only the transcript text to the LLM provider you configure with your own API key — never your audio.
-5. **Does it work without a GPU?** Yes. talkitdown is CPU-only by design: a modern machine with 4 GB of RAM is enough. No graphics card, no cloud accelerator, no special hardware.
-6. **Can I transcribe YouTube videos and podcasts?** Yes. Play anything on your machine — a tutorial, a lecture, a podcast — and talkitdown transcribes what your speakers play. The transcript is saved locally as markdown.
+1. **Is talkitdown an offline speech to text app?** Yes. Dictation and transcription run entirely on your machine: the speech model lives on your disk and runs on your CPU, with no internet connection after install.
+2. **Can I use it for offline dictation in any app?** Yes. Dictation writes wherever your cursor is: code editor, email, chat, browser — any text field on Windows, macOS, or Linux.
+3. **Does it transcribe meetings without joining as a bot?** Yes. talkitdown captures the audio your computer already plays and transcribes it locally. No participant appears and no host permissions are needed.
+4. **Is my audio uploaded anywhere?** No — there is no audio upload path. AI summaries (paid plans) are the only optional network feature: they send transcript text, never audio, to the provider you configure with your own API key.
+5. **Does it work without a GPU?** Yes. talkitdown is CPU-only by design: a modern machine is enough. No graphics card, no cloud accelerator.
+6. **Can I transcribe YouTube videos and podcasts?** Yes. Play anything on your machine and talkitdown transcribes what your speakers play, saving the transcript locally as markdown.
 7. **What platforms does it support?** Windows, macOS, and Linux. One native desktop app, install and go.
-8. **How is this different from cloud transcription services?** Cloud services process your audio on their servers, usually require an account and a subscription, and often join your calls as a bot. talkitdown runs on your CPU, needs no account, keeps every byte on your disk, and never joins a call.
-9. **Can I keep transcripts on my machine?** That is the only place they live. Every session is saved locally — searchable in the app, readable as markdown in any editor, and exportable when you want to move it yourself.
-10. **Is it really free?** Yes. The Free plan includes full dictation and transcription with 7-day transcript history, 100% offline. Paid plans add unlimited history and AI summaries — and the Early Adopter plan locks the lowest price forever.
+8. **How is this different from cloud transcription services?** Cloud services process your audio on their servers, require an account, and often join calls as a bot. talkitdown runs on your CPU, needs no account, keeps transcripts on your disk, and never joins a call.
 
 ## Releases
+- **v0.6.0** (2026-11-28) The Rust Engine Release: The engine is now a single native Rust binary: no Python in the runtime, WASAPI capture, zero-loss transcription queue, SQLite sessions with FTS5, and a model download manager.
 - **v0.5.5** (2026-08-24) LLM Pipeline Stabilization: Security audit pass, three live-API fixes for chat and summarize, transport rewritten on Vercel AI SDK v7.
 - **v0.5.4** (2026-08-21) The AI Update: Streaming summaries, meeting templates, bring-your-own-key providers, and a full AI settings tab.
-- **v0.5.3** (2026-08-19) UX enhancements: Interface polish across the app — less friction between you and the words.
 
 ## Requirements
 - GPU: None — CPU-only
-- Internet: Not required
+- Internet: Not required for core features
 - Account: Not required
 - Data collected: Zero
+
+AI summaries are the only optional feature that uses the network: they send transcript text — never audio — to the LLM provider you configure with your own API key.
 
 ## Creator
 talkitdown is created by **Facundo Majda**, an AI/ML & Automation Engineer from **Formosa, Argentina**. Contact: hello@talkitdown.dev · GitHub: github.com/FacundoMajda · Portfolio: https://faqmajda.xyz

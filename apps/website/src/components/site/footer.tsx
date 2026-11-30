@@ -1,14 +1,15 @@
-"use client";
+﻿"use client";
 
 import { AudioLines, Mail, ShieldCheck } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import { GithubIcon } from "@/components/site/icons";
 import { useCopy } from "@/lib/i18n";
 
+const RELEASES_URL = "https://github.com/FacundoMajda/talkitdown/releases";
 const GITHUB_URL = "https://github.com/FacundoMajda/talkitdown";
 
 const COLUMN_HREFS: string[][] = [
-  ["#download", "#features", "#pricing", "#how"],
+  [RELEASES_URL, "#product", "#pricing", "#how"],
   ["#use-cases", "#use-cases", "#use-cases", "#use-cases"],
   ["#compare", "#faq", "#privacy", GITHUB_URL],
   ["#about", "mailto:hello@talkitdown.dev"],

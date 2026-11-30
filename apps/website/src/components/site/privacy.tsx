@@ -36,6 +36,33 @@ export function Privacy() {
             </div>
           ))}
         </div>
+
+        <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_auto] lg:items-start">
+          <div className="max-w-[70ch] border-l-2 border-primary/60 pl-5">
+            <p className="t-body text-sm leading-relaxed text-muted-foreground">
+              {copy.privacy.byok}
+            </p>
+          </div>
+
+          <div className="w-full max-w-sm border border-border bg-card lg:w-sm">
+            <div className="border-b border-border px-5 py-3">
+              <span className="t-label text-muted-foreground">
+                {copy.privacy.reqTitle}
+              </span>
+            </div>
+            <dl className="divide-y divide-border">
+              {copy.privacy.req.map(([k, v]) => (
+                <div
+                  key={k}
+                  className="flex items-center justify-between px-5 py-3"
+                >
+                  <dt className="t-meta text-muted-foreground">{k}</dt>
+                  <dd className="t-meta font-medium text-foreground">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
       </div>
     </section>
   );

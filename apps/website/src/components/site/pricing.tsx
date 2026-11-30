@@ -161,7 +161,7 @@ export function Pricing() {
       tagline: t.free.tagline,
       features: t.free.features,
       cta: t.free.cta,
-      mailto: "#download",
+      mailto: "https://github.com/FacundoMajda/talkitdown/releases",
       soon: true,
     },
     {
@@ -298,16 +298,47 @@ export function Pricing() {
               : copy.pricing.noteUsd}
         </p>
 
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-5">
-          {TIERS.map((tier) => (
-            <TierCard key={tier.name} tier={tier} mode={mode} rate={rate} />
-          ))}
+        <div>
+          <p className="t-label mb-4 text-foreground">
+            {copy.pricing.available}
+          </p>
+          <div className="grid gap-5 md:grid-cols-2">
+            {TIERS.filter((tier) => !tier.soon).map((tier) => (
+              <TierCard key={tier.name} tier={tier} mode={mode} rate={rate} />
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-10 border border-border bg-background">
+          <div className="border-b border-border px-5 py-3">
+            <span className="t-label text-muted-foreground">
+              {copy.pricing.coming}
+            </span>
+          </div>
+          <div className="divide-y divide-border">
+            {TIERS.filter((tier) => tier.soon).map((tier) => (
+              <div
+                key={tier.name}
+                className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4"
+              >
+                <span className="t-title text-xs text-foreground">
+                  {tier.name}
+                </span>
+                <span className="t-body flex-1 text-sm text-muted-foreground sm:px-6">
+                  {tier.tagline}
+                </span>
+                <span className="t-label border border-border px-1.5 py-0.5 text-muted-foreground">
+                  Soon
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="mt-10 flex flex-col items-center gap-3 text-center">
           <Separator className="mb-2" />
           <p className="t-meta text-muted-foreground">
-            {copy.pricing.footer}
+            {ars ? copy.pricing.noteArs : copy.pricing.noteUsd}
           </p>
           <p className="t-body text-sm text-muted-foreground">
             <span className="font-mono text-primary">

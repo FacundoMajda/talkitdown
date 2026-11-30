@@ -16,12 +16,27 @@ export function Comparison() {
   const locale = useLocale();
   const yes = locale === "es" ? "Sí" : "Yes";
   const no = locale === "es" ? "No" : "No";
+  const varies = locale === "es" ? "Varía según el producto" : "Varies by product";
 
-  const isYes = (value: string) =>
-    value === yes || value === (locale === "es" ? "Sí, por diseño" : "Yes, by design");
-  const isNo = (value: string) =>
-    value.startsWith(no) ||
-    value === (locale === "es" ? "Un bot se une" : "Bot joins");
+  const cell = (value: string) => {
+    if (value === yes || value.startsWith(yes)) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <Check className="size-4 shrink-0 text-primary" />
+          {value}
+        </span>
+      );
+    }
+    if (value === no) {
+      return (
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <X className="size-4 shrink-0 text-red-500" />
+          {value}
+        </span>
+      );
+    }
+    return <span className="text-sm text-muted-foreground">{value}</span>;
+  };
 
   return (
     <section
@@ -44,7 +59,7 @@ export function Comparison() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="t-label w-[30%] text-muted-foreground">
+                <TableHead className="t-label w-[26%] text-muted-foreground">
                   {copy.compare.colFeature}
                 </TableHead>
                 <TableHead className="t-label bg-secondary text-foreground">
@@ -54,7 +69,7 @@ export function Comparison() {
                   {copy.compare.colCloud}
                 </TableHead>
                 <TableHead className="t-label text-muted-foreground">
-                  {copy.compare.colDiy}
+                  {copy.compare.colLocal}
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -65,29 +80,10 @@ export function Comparison() {
                     {row.feature}
                   </TableCell>
                   <TableCell className="bg-secondary/60">
-                    <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                      {isYes(row.tid) && (
-                        <Check className="size-4 shrink-0 text-primary" />
-                      )}
-                      {row.tid}
-                    </span>
+                    {cell(row.tid)}
                   </TableCell>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                      {isNo(row.cloud) && (
-                        <X className="size-4 shrink-0 text-red-500" />
-                      )}
-                      {row.cloud}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-                      {isNo(row.diy) && (
-                        <X className="size-4 shrink-0 text-red-500" />
-                      )}
-                      {row.diy}
-                    </span>
-                  </TableCell>
+                  <TableCell>{cell(row.cloud)}</TableCell>
+                  <TableCell>{cell(row.local)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

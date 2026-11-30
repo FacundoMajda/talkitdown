@@ -39,7 +39,7 @@
 }
 
 :root {
-  /* Portfolio design system: warm paper, ink, one blue accent */
+  
   --background: hsl(40 20% 98%);
   --foreground: hsl(240 6% 10%);
   --card: hsl(40 10% 96%);
@@ -62,7 +62,7 @@
 }
 
 .dark {
-  /* Portfolio dark: pure black, brighter blue */
+  
   --background: hsl(0 0% 2%);
   --foreground: hsl(0 0% 96%);
   --card: hsl(0 0% 4%);
@@ -98,14 +98,7 @@
   }
 }
 
-/*
- * Type scale — one family per role, so nothing drifts.
- *   display : the name, and only the name
- *   title   : section and entry headings
- *   label   : section markers, in brackets
- *   meta    : dates, counts, tabular figures
- *   body    : prose
- */
+
 @layer components {
   .t-display {
     font-family: var(--font-space-grotesk), sans-serif;
@@ -142,7 +135,7 @@
   }
 }
 
-/* Subtle blueprint grid behind the hero, straight from the portfolio */
+
 .bg-grid-faint {
   background-image:
     linear-gradient(to right, hsl(0 0% 50% / 7%) 1px, transparent 1px),
@@ -150,10 +143,7 @@
   background-size: 24px 24px;
 }
 
-/*
- * Numbered tile grid: each tile is an entry in an index, not a card in a pile.
- * Same ink, same hairline; hover moves the hairline to the accent.
- */
+
 .systems-grid {
   counter-reset: system;
 }
