@@ -166,12 +166,30 @@ impl EngineState {
 
         let transcriber = tid_transcribe::session::start(model, feeds, session_settings, {
             let emitter = Arc::clone(&self.emit);
+            let db_path = settings::app_data_dir().ok().map(|d| d.join("sessions").join("index.db"));
+            let session_id_for_db = session_id.clone();
             move |event| {
-                if dictation
-                    && event.event == tid_protocol::event_names::FINAL_TRANSCRIPT
-                {
+                if event.event == tid_protocol::event_names::FINAL_TRANSCRIPT {
                     if let Some(text) = event.data["text"].as_str() {
                         if !text.trim().is_empty() {
+                            let start = event.data["start"].as_f64();
+                            let end = event.data["end"].as_f64();
+                            let source = event.data["source"].as_str().unwrap_or("system");
+                            if let Some(ref db_path) = db_path {
+                                if let Ok(conn) = rusqlite::Connection::open(db_path) {
+                                    let _ = conn.execute(
+                                        "INSERT INTO transcript_lines (session_id, start_sec, end_sec, text, type, source) VALUES (?, ?, ?, ?, 'final', ?)",
+                                        rusqlite::params![session_id_for_db, start, end, text, source],
+                                    );
+                                    let row_id = conn.last_insert_rowid();
+                                    let _ = conn.execute(
+                                        "INSERT INTO transcript_fts(rowid, text) VALUES (?, ?)",
+                                        rusqlite::params![row_id, text],
+                                    );
+                                }
+                            }
+                        }
+                        if dictation {
                             let _ = crate::dictation::inject_text(text, paste_mode);
                         }
                     }
