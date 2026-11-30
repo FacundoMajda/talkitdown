@@ -29,10 +29,14 @@ export function Hero() {
             <span className="text-primary">{copy.hero.titleB}</span>
           </h1>
           <p className="t-title mt-4 text-xl text-foreground md:text-2xl">
-            {copy.hero.speakHear}
+            {copy.hero.signature}
           </p>
           <p className="t-body mt-4 max-w-[58ch] text-lg text-muted-foreground">
             {copy.hero.body}
+          </p>
+          <p className="t-meta mt-5 inline-flex items-center gap-2 text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-emerald-600 animate-pulse-dot" />
+            {copy.hero.boundary}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-2">

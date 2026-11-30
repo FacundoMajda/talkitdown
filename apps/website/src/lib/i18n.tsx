@@ -25,11 +25,12 @@ const en = {
   },
   hero: {
     kicker: "100% OFFLINE · CPU-ONLY · WINDOWS / MAC / LINUX",
-    titleA: "Your voice, ",
-    titleB: "both ways.",
-    speakHear: "Speak or hear. Text appears.",
+    titleA: "Your voice assistant, ",
+    titleB: "privacy first.",
+    signature: "Your voice, both ways.",
     body:
-      "Dictate into any app. Transcribe audio from your speakers. Everything runs locally on your CPU — no account, no telemetry.",
+      "Dictate into any app, transcribe what your speakers play, keep everything on your disk — on your CPU by default.",
+    boundary: "No audio ever leaves your machine. There are no servers.",
     tags: ["Dictation", "System audio transcription", "Local processing"],
     ctaWin: "Download for Windows",
     secondary: "macOS · Linux · GitHub",
@@ -258,11 +259,12 @@ const es: typeof en = {
   },
   hero: {
     kicker: "100% OFFLINE · SOLO CPU · WINDOWS / MAC / LINUX",
-    titleA: "Tu voz, ",
-    titleB: "en ambas direcciones.",
-    speakHear: "Hablás o escuchás. El texto aparece.",
+    titleA: "Tu asistente de voz con ",
+    titleB: "privacidad primero.",
+    signature: "Your voice, both ways.",
     body:
-      "Dictá en cualquier app. Transcribí el audio de tus parlantes. Todo corre localmente en tu CPU — sin cuenta, sin telemetría.",
+      "Dictá en cualquier app, transcribí lo que suenan tus parlantes y guardalo en tu disco — en tu CPU por defecto.",
+    boundary: "Ningún audio sale de tu máquina. No hay servidores.",
     tags: ["Dictado", "Transcripción de audio del sistema", "Procesamiento local"],
     ctaWin: "Descargar para Windows",
     secondary: "macOS · Linux · GitHub",
