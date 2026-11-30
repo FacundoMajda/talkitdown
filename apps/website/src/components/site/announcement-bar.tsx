@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import { useCopy } from "@/lib/i18n";
 
 export function AnnouncementBar() {

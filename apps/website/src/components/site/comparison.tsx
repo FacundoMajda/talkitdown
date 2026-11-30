@@ -16,7 +16,6 @@ export function Comparison() {
   const locale = useLocale();
   const yes = locale === "es" ? "Sí" : "Yes";
   const no = locale === "es" ? "No" : "No";
-  const varies = locale === "es" ? "Varía según el producto" : "Varies by product";
 
   const cell = (value: string) => {
     if (value === yes || value.startsWith(yes)) {

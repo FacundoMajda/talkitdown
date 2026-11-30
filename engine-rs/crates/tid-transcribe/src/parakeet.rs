@@ -75,6 +75,19 @@ pub struct TensorIo {
 impl ParakeetModel {
     pub fn load(paths: &ModelPaths) -> Result<ParakeetModel, ModelError> {
         paths.validate()?;
+        if std::env::var("ORT_INITIALIZED").is_err() {
+            let dll_dir = std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(|p| p.to_path_buf()))
+                .unwrap_or_default();
+            let dll_path = dll_dir.join("onnxruntime.dll");
+            if dll_path.exists() {
+                ort::environment::init_from(dll_path.to_string_lossy().to_string())
+                    .commit()
+                    .map_err(|e| ModelError::Ort(e))?;
+            }
+            std::env::set_var("ORT_INITIALIZED", "1");
+        }
         let raw = std::fs::read_to_string(paths.dir.join(VOCAB_FILE))?;
         let mut vocab: Vec<Option<String>> = Vec::new();
         for line in raw.lines() {
