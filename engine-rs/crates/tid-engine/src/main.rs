@@ -74,6 +74,7 @@ fn main() -> std::io::Result<()> {
             })
             .ok();
     }
+    tid_transcribe::init_debug_log();
     let stdin = std::io::stdin().lock();
     let stdout = std::io::stdout().lock();
     run(stdin, stdout, &dispatch::Registry::production(state))

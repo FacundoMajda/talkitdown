@@ -1,9 +1,8 @@
 param([string]$OnnxruntimeDll)
 
-$ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:USERPROFILE\AppData\Local\msys64\mingw64\bin;$env:Path"
-cargo build --release --manifest-path "$repo\engine-rs\Cargo.toml" -p tid-engine
+cargo build --release --manifest-path "$repo\engine-rs\Cargo.toml" -p tid-engine 2>&1
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 $exe = "$repo\engine-rs\target\release\tid-engine.exe"
 if (-not (Test-Path $exe)) { throw "tid-engine.exe not found at $exe" }

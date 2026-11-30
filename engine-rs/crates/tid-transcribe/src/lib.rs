@@ -4,6 +4,29 @@ pub mod decode;
 pub mod model_manager;
 pub mod parakeet;
 pub mod pipeline;
+pub mod session;
+
+use std::sync::OnceLock;
+
+static DEBUG_FILE: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+pub fn init_debug_log() {
+    let dir = std::env::temp_dir().join("talkitdown-debug");
+    std::fs::create_dir_all(&dir).ok();
+    DEBUG_FILE.set(dir.join("pipeline.log")).ok();
+}
+
+pub fn debug_log(message: &str) {
+    let Some(path) = DEBUG_FILE.get() else { return };
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        use std::io::Write as _;
+        let _ = writeln!(f, "{:.3} {}", ts, message);
+    }
+}
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -303,4 +326,3 @@ mod tests {
         assert!(queue.audit().is_clean());
     }
 }
-pub mod session;

@@ -75,9 +75,11 @@ pub fn start(
                 if stop_for_source.load(Ordering::SeqCst) {
                     return;
                 }
-                let timestamp = samples_16k.len() as f64 / f64::from(crate::audio::TARGET_RATE);
-                if let Some(window) = buffer.add(&samples_16k, timestamp) {
-                    if crate::pipeline::has_speech(&window.samples, vad_threshold) {
+                    let timestamp = samples_16k.len() as f64 / f64::from(crate::audio::TARGET_RATE);
+                    if let Some(window) = buffer.add(&samples_16k, timestamp) {
+                        let rms = (window.samples.iter().map(|s| s * s).sum::<f32>() / window.samples.len() as f32).sqrt();
+                        eprintln!("DEBUG_PIPELINE window source={} frames={} rms={:.6} threshold={}", source_name, window.samples.len(), rms, vad_threshold);
+                        if crate::pipeline::has_speech(&window.samples, vad_threshold) {
                         queue_for_source.push((source_name.to_owned(), window));
                     }
                 }
@@ -110,6 +112,7 @@ fn run_worker(
         let hint = language_hint.as_deref();
         match model.lock().expect("model mutex poisoned").transcribe(&window.samples, hint) {
             Ok(transcript) => {
+                eprintln!("DEBUG_PIPELINE transcribed source={} text_len={}", source, transcript.text.len());
                 let dedup = dedup_by_source.entry(source.clone()).or_default();
                 let result = finish_window(&window, dedup, &transcript);
                 for event in transcript_events(&result, &source) {
@@ -117,6 +120,7 @@ fn run_worker(
                 }
             }
             Err(error) => {
+                eprintln!("DEBUG_PIPELINE transcribe error: {}", error);
                 emit(Event::error(&format!("transcription window failed: {error}")));
             }
         }
